@@ -32,7 +32,8 @@ jobs:
         uses: actions/checkout@v6
       - name: Validate preparation script
         run: |
-          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py
+          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py
+          python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           python3 scripts/ci/prepare_custom_prefix_test.py
           git diff --check
           grep -q 'applicationId "com.termux.dev"' app/build.gradle
@@ -80,6 +81,16 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
           grep -n 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"' scripts/properties.sh
+
+      - name: Apply guarded pinned-upstream bootstrap compatibility patch
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py scripts/build-bootstraps.sh
+          bash -n scripts/build-bootstraps.sh
+          sha256sum scripts/build-bootstraps.sh | tee bootstrap-compat-patch.sha256
+          grep -n -A12 -B3 'TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH=' scripts/build-bootstraps.sh
 
       - name: Diagnose AppArmor and Docker runner tooling
         shell: bash
@@ -215,5 +226,6 @@ jobs:
             termux-app/termux-app_custom-prefix_arm64-v8a.apk
             termux-app/custom-prefix-arm64.sha256
             termux-app/bootstrap-aarch64.sha256
+            termux-packages/bootstrap-compat-patch.sha256
             termux-app/custom-prefix-build-info.txt
           retention-days: 14
