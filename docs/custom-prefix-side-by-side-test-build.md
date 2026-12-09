@@ -49,13 +49,15 @@ Before running the upstream bootstrap builder, CI applies the narrowly scoped
 copy of `scripts/build-bootstraps.sh`. It:
 
 - requires exactly one expected upstream cleanup block and refuses source drift or an existing assignment;
-- initializes the cleanup target from the script's configured
-  `TERMUX_BUILT_PACKAGES_DIRECTORY`;
-- requires the resulting path to equal the expected container path
-  `/data/data/.built-packages` and creates that directory before cleanup;
+- aliases the missing cleanup variable to the configured
+  `TERMUX_BUILT_PACKAGES_DIRECTORY` only inside the forced-build cleanup block;
+- requires the configured value to be non-empty and exactly
+  `/data/data/.built-packages`, rejects a symlinked target, creates the directory,
+  and verifies it is a real directory before deleting marker files;
 - leaves the pinned upstream commit unchanged and records the patched script SHA-256
   as a build artifact.
 
 The patch is applied only inside the ephemeral Actions checkout. It does not modify
-the upstream repository or the pinned revision. Unit tests cover the exact-match
-guard, inserted path validation, and refusal behavior.
+the upstream repository or the pinned revision. Tests cover source-drift and duplicate-assignment refusal, plus shell-level checks
+that a valid temporary directory is cleaned and empty, unexpected, or symlinked
+targets are rejected before cleanup.
