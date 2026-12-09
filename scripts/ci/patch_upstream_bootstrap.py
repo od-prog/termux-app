@@ -43,21 +43,43 @@ PATCH = PATCH_TEMPLATE.replace(
     EXPECTED_BUILT_PACKAGES_DIRECTORY,
 )
 
+ARCHIVE_MOVE_ANCHOR = '\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"\n'
+
+ARCHIVE_MOVE_PATCH = (
+    '\t# run-docker.sh loads a restricted AppArmor profile that only allows writes\n'
+    '\t# under the build output directory, so keep the archive on that writable path.\n'
+    '\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"\n'
+    '\tif [[ ! -s "$TERMUX_BUILT_DEBS_DIRECTORY/bootstrap-${1}.zip" ]]; then\n'
+    '\t\techo "[!] Failed to move bootstrap archive into the build output directory." >&2\n'
+    '\t\treturn 1\n'
+    '\tfi\n'
+)
+
 def patch_text(source: str) -> str:
     if source.count(ANCHOR) != 1:
         raise SystemExit(
             "Expected exactly one unpatched forced-build cleanup block; "
             "upstream source drift or an already-applied patch was detected."
         )
+    if source.count(ARCHIVE_MOVE_ANCHOR) != 1:
+        raise SystemExit(
+            "Expected exactly one unpatched bootstrap archive move; "
+            "upstream source drift or an already-applied patch was detected."
+        )
     if "TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH=" in source:
         raise SystemExit("The target variable already has an assignment; refusing to patch.")
+    if 'bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"' in source:
+        raise SystemExit("The bootstrap archive move already targets the output directory; refusing to patch.")
     patched = source.replace(ANCHOR, PATCH, 1)
+    patched = patched.replace(ARCHIVE_MOVE_ANCHOR, ARCHIVE_MOVE_PATCH, 1)
     if patched.count('TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH="${TERMUX_BUILT_PACKAGES_DIRECTORY:-}"') != 1:
         raise SystemExit("Patched per-build directory assignment validation failed.")
     if patched.count(f'!= "{EXPECTED_BUILT_PACKAGES_DIRECTORY}"') != 1:
         raise SystemExit("Patched cleanup-path guard validation failed.")
     if patched.count('if [[ -L "$TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH" ]]') != 1:
         raise SystemExit("Patched symlink guard validation failed.")
+    if patched.count('TERMUX_BUILT_DEBS_DIRECTORY/bootstrap-${1}.zip') != 1:
+        raise SystemExit("Patched bootstrap archive destination validation failed.")
     return patched
 
 def main() -> None:

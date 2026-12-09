@@ -136,9 +136,10 @@ jobs:
           echo "=== Docker builder output directory ==="
           stat -c 'before: %A %a %U:%G %n' "$output_dir"
           # run-docker.sh uses the image's builder account (UID 1001 on the
-          # pinned package-builder image). Its output archive is moved into
-          # the mounted checkout root, so that directory must be writable by
-          # the container account. The runner workspace is ephemeral.
+          # pinned package-builder image). It creates its build output and the
+          # bootstrap archive under the mounted checkout, so that directory must
+          # be writable by the container account. The runner workspace is
+          # ephemeral.
           sudo chmod 0777 "$output_dir"
           stat -c 'after:  %A %a %U:%G %n' "$output_dir"
           test -w "$output_dir"
@@ -162,11 +163,18 @@ jobs:
           if [ "$build_status" -ne 0 ]; then
             exit "$build_status"
           fi
-          test -s bootstrap-aarch64.zip
-          sha256sum bootstrap-aarch64.zip | tee bootstrap-aarch64.sha256
+          # build-bootstraps.sh writes the archive into the build output
+          # directory because run-docker.sh's restricted AppArmor profile
+          # denies writes elsewhere in the mounted checkout.
+          archive="output/bootstrap-aarch64.zip"
+          if [ ! -s "$archive" ]; then
+            echo "Bootstrap archive was not produced at '$archive'" >&2
+            exit 1
+          fi
+          sha256sum "$archive" | tee bootstrap-aarch64.sha256
           rm -rf "$RUNNER_TEMP/custom-bootstrap-check"
           mkdir -p "$RUNNER_TEMP/custom-bootstrap-check"
-          unzip -q bootstrap-aarch64.zip -d "$RUNNER_TEMP/custom-bootstrap-check"
+          unzip -q "$archive" -d "$RUNNER_TEMP/custom-bootstrap-check"
           if ! grep -aR -lF '/data/data/com.termux.dev/files/usr' "$RUNNER_TEMP/custom-bootstrap-check" >/dev/null; then
             echo "No embedded custom prefix found in bootstrap payload" >&2
             exit 1
@@ -175,7 +183,7 @@ jobs:
             echo "Production Termux prefix found in custom bootstrap payload" >&2
             exit 1
           fi
-          install -D bootstrap-aarch64.zip ../termux-app/app/src/main/cpp/bootstrap-aarch64.zip
+          install -D "$archive" ../termux-app/app/src/main/cpp/bootstrap-aarch64.zip
           cp bootstrap-aarch64.sha256 ../termux-app/bootstrap-aarch64.sha256
 
       - name: Upload AppArmor diagnostic trace
