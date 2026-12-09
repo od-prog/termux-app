@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Prepare a CI-only Termux side-by-side build without changing tracked source files."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "app"
+
+def replace_once(path: Path, old: str, new: str) -> None:
+    data = path.read_text()
+    count = data.count(old)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one occurrence in {path.relative_to(ROOT)}; found {count}: {old!r}")
+    path.write_text(data.replace(old, new, 1))
+
+# Keep the Java namespace/package (com.termux) unchanged. Only Android's install identity
+# and Termux's runtime package/prefix identity are changed for this isolated test build.
+gradle = APP / "build.gradle"
+replace_once(
+    gradle,
+    '    defaultConfig {\n        minSdkVersion',
+    '    defaultConfig {\n        applicationId "com.termux.dev"\n        minSdkVersion',
+)
+replace_once(
+    gradle,
+    'manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"',
+    'manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux.dev"',
+)
+replace_once(
+    gradle,
+    'manifestPlaceholders.TERMUX_APP_NAME = "Termux"',
+    'manifestPlaceholders.TERMUX_APP_NAME = "Termux Dev Test"',
+)
+replace_once(
+    gradle,
+    "include 'x86', 'x86_64', 'armeabi-v7a', 'arm64-v8a'",
+    "include 'arm64-v8a'",
+)
+
+# The custom-prefix bootstrap is built in the preceding job step. Do not let the
+# normal upstream download/checksum task overwrite it with com.termux archives.
+data = gradle.read_text()
+pattern = re.compile(r'task downloadBootstraps\(\) \{.*?\n\}\n\nafterEvaluate \{', re.S)
+replacement = '''task downloadBootstraps() {
+    doLast {
+        def customBootstrap = new File(projectDir, "src/main/cpp/bootstrap-aarch64.zip")
+        if (!customBootstrap.isFile() || customBootstrap.length() == 0) {
+            throw new GradleException("Missing custom-prefix ARM64 bootstrap: " + customBootstrap)
+        }
+        logger.lifecycle("Using custom-prefix bootstrap: " + customBootstrap)
+    }
+}
+
+afterEvaluate {'''
+data, count = pattern.subn(replacement, data, count=1)
+if count != 1:
+    raise SystemExit("Could not safely replace the upstream downloadBootstraps task")
+gradle.write_text(data)
+
+# TermuxConstants controls app-private paths, permissions and provider names.
+constants = ROOT / "termux-shared/src/main/java/com/termux/shared/termux/TermuxConstants.java"
+replace_once(
+    constants,
+    'public static final String TERMUX_PACKAGE_NAME = "com.termux";',
+    'public static final String TERMUX_PACKAGE_NAME = "com.termux.dev";',
+)
+
+# Resource entities drive manifest labels and runtime diagnostics.
+app_strings = APP / "src/main/res/values/strings.xml"
+replace_once(app_strings, '<!ENTITY TERMUX_PACKAGE_NAME "com.termux">', '<!ENTITY TERMUX_PACKAGE_NAME "com.termux.dev">')
+replace_once(app_strings, '<!ENTITY TERMUX_APP_NAME "Termux">', '<!ENTITY TERMUX_APP_NAME "Termux Dev Test">')
+
+shared_strings = ROOT / "termux-shared/src/main/res/values/strings.xml"
+replace_once(shared_strings, '<!ENTITY TERMUX_PACKAGE_NAME "com.termux">', '<!ENTITY TERMUX_PACKAGE_NAME "com.termux.dev">')
+replace_once(shared_strings, '<!ENTITY TERMUX_PREFIX_DIR_PATH "/data/data/com.termux/files/usr">',
+              '<!ENTITY TERMUX_PREFIX_DIR_PATH "/data/data/com.termux.dev/files/usr">')
+
+# Android static shortcuts do not support manifest placeholders for targetPackage.
+shortcuts = APP / "src/main/res/xml/shortcuts.xml"
+replace_once(shortcuts, 'android:targetPackage="com.termux"', 'android:targetPackage="com.termux.dev"')
+replace_once(shortcuts, 'android:name="com.termux.app.failsafe_session"',
+              'android:name="com.termux.dev.app.failsafe_session"')
+
+# The app's private preference file is package-derived too.
+for path in (APP / "src/main/res").rglob("*.xml"):
+    original = path.read_text()
+    updated = original.replace("com.termux_preferences", "com.termux.dev_preferences")
+    if updated != original:
+        path.write_text(updated)
+
+# Record the build contract in the CI workspace for artifact inspection.
+(ROOT / "custom-prefix-build-info.txt").write_text(
+    "application_id=com.termux.dev\n"
+    "termux_package_name=com.termux.dev\n"
+    "termux_prefix=/data/data/com.termux.dev/files/usr\n"
+    "bootstrap_arch=aarch64\n"
+    "bootstrap_source=termux/termux-packages:scripts/build-bootstraps.sh\n"
+)
+print("Prepared isolated application ID and custom Termux prefix: com.termux.dev")
