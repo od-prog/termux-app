@@ -1,6 +1,12 @@
 name: Custom Prefix Side-by-Side Test Build
 
 on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/custom_prefix_test_build.yml"
+      - "scripts/ci/**"
   workflow_dispatch:
     inputs:
       termux_packages_ref:
@@ -17,7 +23,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-build-preparation:
+    if: github.event_name == 'pull_request'
+    name: Validate package-identity preparation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+      - name: Validate preparation script
+        run: |
+          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py
+          python3 scripts/ci/prepare_custom_prefix_test.py
+          git diff --check
+          grep -q 'applicationId "com.termux.dev"' app/build.gradle
+          grep -q 'namespace "com.termux"' app/build.gradle
+          grep -q 'TERMUX_PACKAGE_NAME = "com.termux.dev"' termux-shared/src/main/java/com/termux/shared/termux/TermuxConstants.java
+          grep -q 'com.termux.dev/files/usr' termux-shared/src/main/res/values/strings.xml
+
   build-custom-prefix-arm64:
+    if: github.event_name == 'workflow_dispatch'
     name: Build isolated ARM64 test APK
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -111,10 +135,10 @@ jobs:
         run: |
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*arm64-v8a.apk' -print -quit)"
           test -n "$APK"
-          aapt dump badging "$APK" | tee "$RUNNER_TEMP/apk-badging.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/apk-badging.txt"
           grep -q "package: name='com.termux.dev'" "$RUNNER_TEMP/apk-badging.txt"
-          apksigner verify --verbose "$APK"
-          aapt dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -q 'com.termux.dev.permission.RUN_COMMAND' "$RUNNER_TEMP/manifest.txt"
           grep -q 'com.termux.dev.documents' "$RUNNER_TEMP/manifest.txt"
           grep -q 'com.termux.dev.files' "$RUNNER_TEMP/manifest.txt"
