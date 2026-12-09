@@ -13,6 +13,14 @@ def replace_once(path: Path, old: str, new: str) -> None:
         raise SystemExit(f"Expected exactly one occurrence in {path.relative_to(ROOT)}; found {count}: {old!r}")
     path.write_text(data.replace(old, new, 1))
 
+
+def replace_expected(path: Path, old: str, new: str, expected: int) -> None:
+    data = path.read_text()
+    count = data.count(old)
+    if count != expected:
+        raise SystemExit(f"Expected {expected} occurrences in {path.relative_to(ROOT)}; found {count}: {old!r}")
+    path.write_text(data.replace(old, new))
+
 # Keep the Java namespace/package (com.termux) unchanged. Only Android's install identity
 # and Termux's runtime package/prefix identity are changed for this isolated test build.
 gradle = APP / "build.gradle"
@@ -77,7 +85,7 @@ replace_once(shared_strings, '<!ENTITY TERMUX_PREFIX_DIR_PATH "/data/data/com.te
 
 # Android static shortcuts do not support manifest placeholders for targetPackage.
 shortcuts = APP / "src/main/res/xml/shortcuts.xml"
-replace_once(shortcuts, 'android:targetPackage="com.termux"', 'android:targetPackage="com.termux.dev"')
+replace_expected(shortcuts, 'android:targetPackage="com.termux"', 'android:targetPackage="com.termux.dev"', 3)
 replace_once(shortcuts, 'android:name="com.termux.app.failsafe_session"',
               'android:name="com.termux.dev.app.failsafe_session"')
 
