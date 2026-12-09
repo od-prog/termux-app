@@ -127,6 +127,22 @@ jobs:
           echo "=== Docker ==="
           docker version
 
+      - name: Prepare writable bootstrap output directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          output_dir="$GITHUB_WORKSPACE/termux-packages"
+          test -d "$output_dir"
+          echo "=== Docker builder output directory ==="
+          stat -c 'before: %A %a %U:%G %n' "$output_dir"
+          # run-docker.sh uses the image's builder account (UID 1001 on the
+          # pinned package-builder image). Its output archive is moved into
+          # the mounted checkout root, so that directory must be writable by
+          # the container account. The runner workspace is ephemeral.
+          sudo chmod 0777 "$output_dir"
+          stat -c 'after:  %A %a %U:%G %n' "$output_dir"
+          test -w "$output_dir"
+
       - name: Build custom-prefix ARM64 bootstrap using upstream scripts
         working-directory: termux-packages
         shell: bash
