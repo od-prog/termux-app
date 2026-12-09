@@ -34,3 +34,28 @@ Until a separately built and maintained custom package repository is provided, u
 - Never change the official app's application ID, signing key or data directory.
 - Do not publish this custom-prefix APK as a production release.
 - Remove only the `com.termux.dev` test app if the experiment is no longer needed; its own app data will be removed with it.
+
+
+## Pinned-upstream bootstrap compatibility patch
+
+The pinned upstream revision `4ab6d15787bd8e7bf697f78e73c008bad0037c55` references
+`TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH` in the forced-build cleanup block without
+initializing it. The sourced `termux_step_handle_buildarch` helper does not define
+that variable. With an empty value, the cleanup glob can expand to filesystem-root
+entries.
+
+Before running the upstream bootstrap builder, CI applies the narrowly scoped
+`scripts/ci/patch_upstream_bootstrap.py` compatibility patch to the checked-out
+copy of `scripts/build-bootstraps.sh`. It:
+
+- requires exactly one expected upstream cleanup block and refuses source drift or an existing assignment;
+- initializes the cleanup target from the script's configured
+  `TERMUX_BUILT_PACKAGES_DIRECTORY`;
+- requires the resulting path to equal the expected container path
+  `/data/data/.built-packages` and creates that directory before cleanup;
+- leaves the pinned upstream commit unchanged and records the patched script SHA-256
+  as a build artifact.
+
+The patch is applied only inside the ephemeral Actions checkout. It does not modify
+the upstream repository or the pinned revision. Unit tests cover the exact-match
+guard, inserted path validation, and refusal behavior.
