@@ -81,11 +81,60 @@ jobs:
           PY
           grep -n 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"' scripts/properties.sh
 
+      - name: Diagnose AppArmor and Docker runner tooling
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y strace
+
+          echo "=== Runner identity ==="
+          uname -a
+          cat /etc/os-release
+
+          echo "=== AppArmor parser ==="
+          if command -v apparmor_parser >/dev/null 2>&1; then
+            command -V apparmor_parser
+            readlink -f "$(command -v apparmor_parser)"
+            sudo apparmor_parser --version
+          else
+            echo "apparmor_parser is not installed"
+          fi
+
+          echo "=== AppArmor status ==="
+          if command -v aa-status >/dev/null 2>&1; then
+            sudo aa-status || true
+            sudo aa-status --enabled || true
+          else
+            echo "aa-status is not installed"
+          fi
+
+          echo "=== rm executable ==="
+          command -V rm
+          readlink -f "$(command -v rm)"
+
+          echo "=== Docker ==="
+          docker version
+
       - name: Build custom-prefix ARM64 bootstrap using upstream scripts
         working-directory: termux-packages
         shell: bash
         run: |
-          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 -f
+          set +e
+          sudo strace -f -s 512 -e trace=execve,execveat \
+            -o "$RUNNER_TEMP/run-docker-execve.log" \
+            ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 -f
+          build_status=$?
+          set -e
+
+          echo "=== run-docker exit status: $build_status ==="
+          if [ -f "$RUNNER_TEMP/run-docker-execve.log" ]; then
+            echo "=== Executed commands near failure (last 200 trace lines) ==="
+            tail -n 200 "$RUNNER_TEMP/run-docker-execve.log"
+          fi
+          if [ "$build_status" -ne 0 ]; then
+            exit "$build_status"
+          fi
           test -s bootstrap-aarch64.zip
           sha256sum bootstrap-aarch64.zip | tee bootstrap-aarch64.sha256
           rm -rf "$RUNNER_TEMP/custom-bootstrap-check"
@@ -101,6 +150,16 @@ jobs:
           fi
           install -D bootstrap-aarch64.zip ../termux-app/app/src/main/cpp/bootstrap-aarch64.zip
           cp bootstrap-aarch64.sha256 ../termux-app/bootstrap-aarch64.sha256
+
+      - name: Upload AppArmor diagnostic trace
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: apparmor-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/run-docker-execve.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Prepare isolated Android package identity
         working-directory: termux-app
