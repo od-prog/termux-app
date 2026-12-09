@@ -1,0 +1,136 @@
+name: Custom Prefix Side-by-Side Test Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      termux_packages_ref:
+        description: "Pinned termux/termux-packages commit"
+        required: true
+        type: string
+        default: "4ab6d15787bd8e7bf697f78e73c008bad0037c55"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-prefix-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-custom-prefix-arm64:
+    name: Build isolated ARM64 test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+        with:
+          path: termux-app
+
+      - name: Checkout pinned upstream termux-packages
+        uses: actions/checkout@v6
+        with:
+          repository: termux/termux-packages
+          ref: ${{ inputs.termux_packages_ref }}
+          path: termux-packages
+
+      - name: Verify pinned upstream revision
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ inputs.termux_packages_ref }}"
+          echo "TERMUX_PACKAGES_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Configure custom Termux package identity in upstream build system
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("scripts/properties.sh")
+          s = p.read_text()
+          old = 'TERMUX_APP__PACKAGE_NAME="com.termux"'
+          new = 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"'
+          if s.count(old) != 1:
+              raise SystemExit("Upstream package identity declaration changed; refusing an unsafe patch")
+          p.write_text(s.replace(old, new, 1))
+          PY
+          grep -n 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"' scripts/properties.sh
+
+      - name: Build custom-prefix ARM64 bootstrap using upstream scripts
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 -f
+          test -s bootstrap-aarch64.zip
+          sha256sum bootstrap-aarch64.zip | tee bootstrap-aarch64.sha256
+          rm -rf "$RUNNER_TEMP/custom-bootstrap-check"
+          mkdir -p "$RUNNER_TEMP/custom-bootstrap-check"
+          unzip -q bootstrap-aarch64.zip -d "$RUNNER_TEMP/custom-bootstrap-check"
+          if ! grep -aR -lF '/data/data/com.termux.dev/files/usr' "$RUNNER_TEMP/custom-bootstrap-check" >/dev/null; then
+            echo "No embedded custom prefix found in bootstrap payload" >&2
+            exit 1
+          fi
+          if grep -aR -lF '/data/data/com.termux/files/usr' "$RUNNER_TEMP/custom-bootstrap-check" >/dev/null; then
+            echo "Production Termux prefix found in custom bootstrap payload" >&2
+            exit 1
+          fi
+          install -D bootstrap-aarch64.zip ../termux-app/app/src/main/cpp/bootstrap-aarch64.zip
+          cp bootstrap-aarch64.sha256 ../termux-app/bootstrap-aarch64.sha256
+
+      - name: Prepare isolated Android package identity
+        working-directory: termux-app
+        run: python3 scripts/ci/prepare_custom_prefix_test.py
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+
+      - name: Build custom-prefix ARM64 APK
+        working-directory: termux-app
+        env:
+          TERMUX_PACKAGE_VARIANT: apt-android-7
+          TERMUX_APP_VERSION_NAME: 0.118.0+custom.${{ github.sha }}
+          TERMUX_APK_VERSION_TAG: custom-prefix-${{ github.sha }}
+        run: |
+          ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
+          find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print
+
+      - name: Validate package identity, signature and APK metadata
+        working-directory: termux-app
+        shell: bash
+        run: |
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*arm64-v8a.apk' -print -quit)"
+          test -n "$APK"
+          aapt dump badging "$APK" | tee "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "package: name='com.termux.dev'" "$RUNNER_TEMP/apk-badging.txt"
+          apksigner verify --verbose "$APK"
+          aapt dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -q 'com.termux.dev.permission.RUN_COMMAND' "$RUNNER_TEMP/manifest.txt"
+          grep -q 'com.termux.dev.documents' "$RUNNER_TEMP/manifest.txt"
+          grep -q 'com.termux.dev.files' "$RUNNER_TEMP/manifest.txt"
+          ! grep -q 'com.termux.permission.RUN_COMMAND' "$RUNNER_TEMP/manifest.txt"
+          sha256sum "$APK" | tee custom-prefix-arm64.sha256
+          cp "$APK" ./termux-app_custom-prefix_arm64-v8a.apk
+          cat custom-prefix-build-info.txt
+          cat ../termux-packages/bootstrap-aarch64.sha256
+
+      - name: Upload isolated test APK and build evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: termux-custom-prefix-arm64-${{ github.sha }}
+          path: |
+            termux-app/termux-app_custom-prefix_arm64-v8a.apk
+            termux-app/custom-prefix-arm64.sha256
+            termux-app/bootstrap-aarch64.sha256
+            termux-app/custom-prefix-build-info.txt
+          retention-days: 14
