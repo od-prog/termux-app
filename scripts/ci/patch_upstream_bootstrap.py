@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply a guarded compatibility fix to the pinned Termux bootstrap script."""
 from __future__ import annotations
+
 import hashlib
 import sys
 from pathlib import Path
@@ -14,12 +15,12 @@ ANCHOR = '''\t\tif [[ $FORCE_BUILD_PACKAGES == "1" ]]; then
 \t\tfi
 '''
 
-PATCH = '''\t\tif [[ $FORCE_BUILD_PACKAGES == "1" ]]; then
+PATCH_TEMPLATE = '''\t\tif [[ $FORCE_BUILD_PACKAGES == "1" ]]; then
 \t\t\t# The pinned revision references this variable without defining it.
 \t\t\t# Build markers are stored in TERMUX_BUILT_PACKAGES_DIRECTORY.
 \t\t\tTERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH="${TERMUX_BUILT_PACKAGES_DIRECTORY:-}"
 \t\t\tif [[ -z "$TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH" ||
-\t\t\t\t"$TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH" != "${EXPECTED_BUILT_PACKAGES_DIRECTORY}" ]]; then
+\t\t\t\t"$TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH" != "@EXPECTED_BUILT_PACKAGES_DIRECTORY@" ]]; then
 \t\t\t\techo "[!] Refusing unsafe built-packages cleanup path: '$TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH'" >&2
 \t\t\t\texit 1
 \t\t\tfi
@@ -37,9 +38,17 @@ PATCH = '''\t\tif [[ $FORCE_BUILD_PACKAGES == "1" ]]; then
 \t\tfi
 '''
 
+PATCH = PATCH_TEMPLATE.replace(
+    "@EXPECTED_BUILT_PACKAGES_DIRECTORY@",
+    EXPECTED_BUILT_PACKAGES_DIRECTORY,
+)
+
 def patch_text(source: str) -> str:
     if source.count(ANCHOR) != 1:
-        raise SystemExit("Expected exactly one unpatched forced-build cleanup block; upstream source drift or an already-applied patch was detected.")
+        raise SystemExit(
+            "Expected exactly one unpatched forced-build cleanup block; "
+            "upstream source drift or an already-applied patch was detected."
+        )
     if "TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH=" in source:
         raise SystemExit("The target variable already has an assignment; refusing to patch.")
     patched = source.replace(ANCHOR, PATCH, 1)
