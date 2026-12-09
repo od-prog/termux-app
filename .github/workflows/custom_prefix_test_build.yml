@@ -43,7 +43,7 @@ jobs:
   build-custom-prefix-arm64:
     if: github.event_name == 'workflow_dispatch'
     name: Build isolated ARM64 test APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
       - name: Checkout Termux app fork
