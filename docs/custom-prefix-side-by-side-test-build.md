@@ -1,0 +1,36 @@
+# Custom-prefix side-by-side Termux test build
+
+This is an experimental CI-only build path. It does not replace or modify the normal `com.termux` build.
+
+## Identity and isolation
+
+The workflow creates an ARM64 APK with Android application ID `com.termux.dev` and the matching Termux runtime package identity. Its private data and prefix are therefore expected under:
+
+```text
+/data/data/com.termux.dev/files/usr
+```
+
+The Java namespace remains `com.termux`; changing it would unnecessarily move application classes and break the established source/package layout.
+
+The bootstrap is built from the pinned `termux/termux-packages` revision using its own `scripts/run-docker.sh` and `scripts/build-bootstraps.sh` scripts. The workflow changes `TERMUX_APP__PACKAGE_NAME` in that checkout before building, forces package rebuilds, and checks the resulting archive for the custom prefix before the app build consumes it.
+
+## Run
+
+After this PR is merged, open **Actions → Custom Prefix Side-by-Side Test Build → Run workflow**. The default upstream package-source revision is pinned to:
+
+`4ab6d15787bd8e7bf697f78e73c008bad0037c55`
+
+Keep the full commit SHA pinned for reproducibility. The workflow builds only ARM64 because the target device is ARM64. Artifacts are retained for 14 days and are not releases.
+
+## Important package-repository limitation
+
+This workflow builds the bootstrap for the custom prefix; it does **not** create and host a complete custom Termux package repository. Official Termux repository packages are compiled for the official `com.termux` prefix and must not be installed into this custom-prefix environment.
+
+Until a separately built and maintained custom package repository is provided, use this APK to validate installation, first-launch bootstrap extraction, terminal startup and isolation only. Do not run `pkg upgrade` or install packages from the official Termux mirrors in this test app. The F-Droid `com.termux` installation remains the supported daily environment.
+
+## Safety
+
+- Never uninstall the F-Droid Termux app to install this test APK.
+- Never change the official app's application ID, signing key or data directory.
+- Do not publish this custom-prefix APK as a production release.
+- Remove only the `com.termux.dev` test app if the experiment is no longer needed; its own app data will be removed with it.
