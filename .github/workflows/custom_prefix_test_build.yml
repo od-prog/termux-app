@@ -85,10 +85,10 @@ jobs:
       - name: Restore pinned termux-am Gradle dependency cache
         uses: actions/cache@v4
         with:
-          path: termux-packages/.ci-gradle-cache
-          key: termux-gradle-${{ runner.os }}-aarch64-${{ inputs.termux_packages_ref }}-${{ hashFiles('termux-packages/packages/termux-am/build.sh', 'termux-app/scripts/ci/patch_termux_am_gradle.py') }}
+          path: termux-packages/output/.ci-gradle-cache
+          key: termux-gradle-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref }}-${{ hashFiles('termux-packages/packages/termux-am/build.sh', 'termux-app/scripts/ci/patch_termux_am_gradle.py') }}
           restore-keys: |
-            termux-gradle-${{ runner.os }}-aarch64-${{ inputs.termux_packages_ref }}-
+            termux-gradle-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref }}-
 
       - name: Patch pinned termux-am Gradle mirror and retry policy
         working-directory: termux-packages
@@ -98,6 +98,7 @@ jobs:
           python3 ../termux-app/scripts/ci/patch_termux_am_gradle.py packages/termux-am/build.sh
           bash -n packages/termux-am/build.sh
           grep -n -E 'maven.aliyun.com|mavenCentral|GRADLE_USER_HOME|attempt in 1 2 3 4' packages/termux-am/build.sh
+          grep -qF 'GRADLE_USER_HOME="$TERMUX_PKGS__BUILD__REPO_ROOT_DIR/output/.ci-gradle-cache"' packages/termux-am/build.sh
           curl --fail --silent --show-error --location --retry 2 --retry-all-errors --output /dev/null \
             https://maven.aliyun.com/repository/central/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom
           echo "Maven mirror preflight succeeded; Maven Central remains configured as fallback."
@@ -158,17 +159,43 @@ jobs:
           echo "=== Docker ==="
           docker version
 
-      - name: Prepare writable bootstrap output directory
+      - name: Prepare writable bootstrap output and Gradle cache directories
         shell: bash
         run: |
           set -euo pipefail
-          output_dir="$GITHUB_WORKSPACE/termux-packages"
-          test -d "$output_dir"
-          echo "=== Docker builder output directory ==="
-          stat -c 'before: %A %a %U:%G %n' "$output_dir"
-          sudo chmod 0777 "$output_dir"
-          stat -c 'after:  %A %a %U:%G %n' "$output_dir"
+          repo_dir="$GITHUB_WORKSPACE/termux-packages"
+          output_dir="$repo_dir/output"
+          cache_dir="$output_dir/.ci-gradle-cache"
+          test -d "$repo_dir"
+          if [ -e "$repo_dir/.ci-gradle-cache" ]; then
+            echo "Unexpected root-level Gradle cache; refusing to continue." >&2
+            exit 1
+          fi
+          sudo chmod 0777 "$repo_dir"
+          sudo install -d -m 0777 "$output_dir" "$cache_dir"
+          sudo chmod 0777 "$output_dir" "$cache_dir"
+          sudo chmod -R a+rwX "$cache_dir"
+          echo "=== Docker builder output and cache directories ==="
+          stat -c '%A %a %U:%G %n' "$repo_dir" "$output_dir" "$cache_dir"
           test -w "$output_dir"
+          test -w "$cache_dir"
+          find "$cache_dir" -mindepth 1 -maxdepth 1 | wc -l | sed 's/^/cache entries: /'
+
+      - name: Preflight container Gradle cache write access
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo ./scripts/run-docker.sh bash -c '
+            set -euo pipefail
+            cache=/home/builder/termux-packages/output/.ci-gradle-cache
+            test -d "$cache"
+            test -w "$cache"
+            probe="$cache/.write-probe-$$"
+            : > "$probe"
+            rm -f "$probe"
+            echo "Container Gradle cache is writable as uid=$(id -u) gid=$(id -g): $cache"
+          '
 
       - name: Build custom-prefix ARM64 bootstrap using upstream scripts
         working-directory: termux-packages
