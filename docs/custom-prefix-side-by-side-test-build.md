@@ -85,3 +85,24 @@ package build. The `actions/cache` key includes the runner OS, architecture, cus
 package identity, pinned upstream revision, and hashes of the relevant build-script
 inputs.
 
+## Cached custom-built packages
+
+The bootstrap build compiles the dependency tree from the pinned sources, which is
+the slowest part of the job. When the cache is valid, CI reuses the `.deb` files
+produced by a previous successful build instead of recompiling them.
+
+The cache key includes the runner OS, architecture, custom package identity, pinned
+`termux-packages` revision, the resolved digest of the builder image, and hashes of
+the workflow and patch scripts. The builder image is pulled and pinned by digest for
+the run, so a toolchain change invalidates the cache instead of mixing artifacts.
+
+Cached debs are stored under `output/.ci-deb-cache` with a SHA-256 manifest and a
+completeness marker. Before reuse, CI verifies the manifest and the deb files; if the
+cache is missing, incomplete, or corrupt, the job falls back to a full source build.
+The `.reuse-debs` marker is created only after that validation, and the patched
+bootstrap script skips a package only when its deb passes `dpkg-deb` validation.
+
+Use the `force_rebuild` workflow input to ignore the cache and force the previous
+build-everything behavior (`-f`). If a cache entry is corrupt and repeated runs keep
+restoring it, delete that cache entry in the Actions cache list, or bump the
+`termux-debs-v1` key version in the workflow, and re-run.
