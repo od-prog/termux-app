@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v6
       - name: Validate preparation script
         run: |
-          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py
+          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py scripts/ci/patch_termux_am_gradle.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           python3 scripts/ci/prepare_custom_prefix_test.py
           git diff --check
@@ -81,6 +81,26 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
           grep -n 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"' scripts/properties.sh
+
+      - name: Restore pinned termux-am Gradle dependency cache
+        uses: actions/cache@v4
+        with:
+          path: termux-packages/.ci-gradle-cache
+          key: termux-gradle-${{ runner.os }}-aarch64-${{ inputs.termux_packages_ref }}-${{ hashFiles('termux-packages/packages/termux-am/build.sh', 'termux-app/scripts/ci/patch_termux_am_gradle.py') }}
+          restore-keys: |
+            termux-gradle-${{ runner.os }}-aarch64-${{ inputs.termux_packages_ref }}-
+
+      - name: Patch pinned termux-am Gradle mirror and retry policy
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../termux-app/scripts/ci/patch_termux_am_gradle.py packages/termux-am/build.sh
+          bash -n packages/termux-am/build.sh
+          grep -n -E 'maven.aliyun.com|mavenCentral|GRADLE_USER_HOME|attempt in 1 2 3 4' packages/termux-am/build.sh
+          curl --fail --silent --show-error --location --retry 2 --retry-all-errors --output /dev/null \
+            https://maven.aliyun.com/repository/central/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom
+          echo "Maven mirror preflight succeeded; Maven Central remains configured as fallback."
 
       - name: Patch transient nano source mirror in pinned upstream checkout
         working-directory: termux-packages
