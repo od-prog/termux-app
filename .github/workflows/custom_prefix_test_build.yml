@@ -136,14 +136,14 @@ jobs:
             https://maven.aliyun.com/repository/central/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom
           echo "Maven mirror preflight succeeded; Maven Central remains configured as fallback."
 
-      - name: Patch transient nano source mirror in pinned upstream checkout
+      - name: Pin nano source to the canonical GNU mirror in pinned upstream checkout
         working-directory: termux-packages
         shell: bash
         run: |
           set -euo pipefail
           test -f packages/nano/build.sh
           python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py --nano-source packages/nano/build.sh
-          grep -n 'TERMUX_PKG_SRCURL="https://ftpmirror.gnu.org/nano/nano-' packages/nano/build.sh
+          grep -n 'TERMUX_PKG_SRCURL="https://ftp.gnu.org/gnu/nano/nano-' packages/nano/build.sh
           bash -n packages/nano/build.sh
 
       - name: Apply guarded pinned-upstream bootstrap compatibility patch

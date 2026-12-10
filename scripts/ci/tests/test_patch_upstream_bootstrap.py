@@ -12,6 +12,7 @@ from patch_upstream_bootstrap import (
     ARCHIVE_MOVE_PATCH,
     EXPECTED_BUILT_PACKAGES_DIRECTORY,
     PATCH,
+    patch_nano_source,
     patch_text,
 )
 
@@ -84,6 +85,19 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
                                      capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Refusing symlinked built-packages cleanup directory", result.stderr)
+
+    def test_patch_nano_source_uses_canonical_gnu_ftp(self):
+        for host in ("nano-editor.org", "www.nano-editor.org"):
+            with self.subTest(host=host):
+                result = patch_nano_source(
+                    f'TERMUX_PKG_SRCURL="https://{host}/dist/latest/nano-9.3.tar.xz"\n'
+                )
+                self.assertIn('TERMUX_PKG_SRCURL="https://ftp.gnu.org/gnu/nano/nano-9.3.tar.xz"', result)
+                self.assertNotIn("nano-editor.org", result)
+
+    def test_patch_nano_source_refuses_unexpected_source(self):
+        with self.assertRaises(SystemExit):
+            patch_nano_source('TERMUX_PKG_SRCURL="https://example.com/nano-9.3.tar.xz"\n')
 
     def test_refuses_unexpected_source_shape(self):
         with self.assertRaises(SystemExit):
