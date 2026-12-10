@@ -6,17 +6,42 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from patch_upstream_bootstrap import ANCHOR, EXPECTED_BUILT_PACKAGES_DIRECTORY, PATCH, patch_text
+from patch_upstream_bootstrap import (
+    ANCHOR,
+    ARCHIVE_MOVE_ANCHOR,
+    ARCHIVE_MOVE_PATCH,
+    EXPECTED_BUILT_PACKAGES_DIRECTORY,
+    PATCH,
+    patch_text,
+)
+
+
+def _base_source() -> str:
+    return "# preamble\n" + ARCHIVE_MOVE_ANCHOR + "\n" + ANCHOR + "# trailing\n"
 
 
 class BootstrapCompatibilityPatchTests(unittest.TestCase):
     def test_inserts_guarded_alias_inside_force_cleanup_block(self):
-        result = patch_text("# preamble\n" + ANCHOR + "# trailing\n")
+        result = patch_text(_base_source())
         self.assertIn('TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH="${TERMUX_BUILT_PACKAGES_DIRECTORY:-}"', result)
         self.assertIn(f'!= "{EXPECTED_BUILT_PACKAGES_DIRECTORY}"', result)
         self.assertIn('if [[ -L "$TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH" ]]', result)
         self.assertEqual(result.count('rm -f "$TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH"/*'), 1)
         self.assertTrue(result.index('if [[ $FORCE_BUILD_PACKAGES') < result.index('TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH='))
+
+    def test_redirects_bootstrap_archive_into_output_directory(self):
+        result = patch_text(_base_source())
+        self.assertIn('mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"', result)
+        self.assertNotIn('mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"', result)
+        self.assertEqual(result.count("Failed to move bootstrap archive"), 1)
+
+    def test_refuses_duplicate_archive_move(self):
+        with self.assertRaises(SystemExit):
+            patch_text(ARCHIVE_MOVE_ANCHOR + ARCHIVE_MOVE_ANCHOR + ANCHOR)
+
+    def test_refuses_already_redirected_archive(self):
+        with self.assertRaises(SystemExit):
+            patch_text(ARCHIVE_MOVE_PATCH + ANCHOR)
 
     def test_runtime_cleanup_removes_files_in_validated_directory(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -66,7 +91,7 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
 
     def test_refuses_already_assigned_variable(self):
         with self.assertRaises(SystemExit):
-            patch_text('TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH="/tmp"\n' + ANCHOR)
+            patch_text(ARCHIVE_MOVE_ANCHOR + 'TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH="/tmp"\n' + ANCHOR)
 
 
 if __name__ == "__main__":

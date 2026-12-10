@@ -54,10 +54,15 @@ copy of `scripts/build-bootstraps.sh`. It:
 - requires the configured value to be non-empty and exactly
   `/data/data/.built-packages`, rejects a symlinked target, creates the directory,
   and verifies it is a real directory before deleting marker files;
+- redirects the final `bootstrap-aarch64.zip` move into the build output
+  directory, because the restricted AppArmor profile loaded by `run-docker.sh`
+  denies writes to other paths in the mounted checkout, and fails the build if
+  the archive was not actually moved;
 - leaves the pinned upstream commit unchanged and records the patched script SHA-256
   as a build artifact.
 
 The patch is applied only inside the ephemeral Actions checkout. It does not modify
-the upstream repository or the pinned revision. Tests cover source-drift and duplicate-assignment refusal, plus shell-level checks
-that a valid temporary directory is cleaned and empty, unexpected, or symlinked
-targets are rejected before cleanup.
+the upstream repository or the pinned revision. Tests cover source-drift and
+duplicate-assignment refusal, the single archive-move redirection into the output
+directory, plus shell-level checks that a valid temporary directory is cleaned and
+empty, unexpected, or symlinked targets are rejected before cleanup.
