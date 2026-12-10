@@ -66,3 +66,22 @@ the upstream repository or the pinned revision. Tests cover source-drift and
 duplicate-assignment refusal, the single archive-move redirection into the output
 directory, plus shell-level checks that a valid temporary directory is cleaned and
 empty, unexpected, or symlinked targets are rejected before cleanup.
+
+## Gradle dependency cache
+
+The pinned `termux-am` package builds with Gradle, which downloads dependencies at
+build time. CI stores that download cache and reuses it across workflow runs.
+
+The cache is kept at `output/.ci-gradle-cache` inside the pinned checkout. The
+restricted AppArmor profile loaded by `run-docker.sh` only permits writes under
+`/home/builder/termux-packages/output`; a cache at the checkout root fails with
+`Permission denied` even when the host directory is world-writable. The leading
+dot also keeps the directory out of the coarse `rm -f output/*` bootstrap cleanup.
+
+Before the full bootstrap build, CI creates and widens the cache directory, then
+runs a short container-side write probe using the same restricted profile. A
+permission or profile regression therefore fails in seconds instead of after a long
+package build. The `actions/cache` key includes the runner OS, architecture, custom
+package identity, pinned upstream revision, and hashes of the relevant build-script
+inputs.
+

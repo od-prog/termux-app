@@ -26,11 +26,19 @@ class TermuxAmGradlePatchTests(unittest.TestCase):
         patched = patch_text(upstream_build_sh())
         self.assertIn("maven.aliyun.com/repository/central", patched)
         self.assertIn("mavenCentral()", patched)
-        self.assertIn('GRADLE_USER_HOME="$TERMUX_PKGS__BUILD__REPO_ROOT_DIR/.ci-gradle-cache"', patched)
+        self.assertIn(
+            'GRADLE_USER_HOME="$TERMUX_PKGS__BUILD__REPO_ROOT_DIR/output/.ci-gradle-cache"',
+            patched,
+        )
+        self.assertIn('mkdir -p "$GRADLE_USER_HOME"', patched)
+        self.assertNotIn('REPO_ROOT_DIR/.ci-gradle-cache"', patched)
         self.assertIn("for attempt in 1 2 3 4; do", patched)
         self.assertIn("status code (429|5[0-9][0-9])", patched)
         self.assertIn('sleep "$delay"', patched)
         self.assertIn(":app:assembleRelease", patched)
+        self.assertIn('if "${gradle_cmd[@]}" >"$log_file" 2>&1; then', patched)
+        self.assertIn("retrying in ${delay}s.", patched)
+        self.assertNotIn("\\${gradle_cmd[@]}", patched)
 
     def test_refuses_upstream_source_drift(self):
         with self.assertRaises(SystemExit):
