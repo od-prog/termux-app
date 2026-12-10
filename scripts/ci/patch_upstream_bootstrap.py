@@ -55,7 +55,7 @@ ARCHIVE_MOVE_PATCH = (
 NANO_SOURCE_RE = re.compile(
     r'https://(?:www\.)?nano-editor\.org/dist/latest/(nano-(?:[^/\"\s]+\.tar\.xz))'
 )
-NANO_SOURCE_REPLACEMENT = r'https://ftpmirror.gnu.org/nano/\1'
+NANO_SOURCE_REPLACEMENT = r'https://ftp.gnu.org/gnu/nano/\1'
 
 
 def patch_text(source: str) -> str:
@@ -85,7 +85,7 @@ def patch_nano_source(source: str) -> str:
         raise SystemExit(f"Expected exactly one nano latest-source URL; found {count}")
     if "nano-editor.org/dist/latest/" in patched:
         raise SystemExit("Nano latest-source URL remains after patch")
-    if patched.count("https://ftpmirror.gnu.org/nano/nano-") != 1:
+    if patched.count("https://ftp.gnu.org/gnu/nano/nano-") != 1:
         raise SystemExit("Patched nano source URL validation failed")
     return patched
 
