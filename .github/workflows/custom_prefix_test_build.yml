@@ -82,6 +82,16 @@ jobs:
           PY
           grep -n 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"' scripts/properties.sh
 
+      - name: Patch transient nano source mirror in pinned upstream checkout
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f packages/nano/build.sh
+          python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py --nano-source packages/nano/build.sh
+          grep -n 'TERMUX_PKG_SRCURL="https://ftpmirror.gnu.org/nano/nano-' packages/nano/build.sh
+          bash -n packages/nano/build.sh
+
       - name: Apply guarded pinned-upstream bootstrap compatibility patch
         working-directory: termux-packages
         shell: bash
@@ -107,6 +117,7 @@ jobs:
           if command -v apparmor_parser >/dev/null 2>&1; then
             command -V apparmor_parser
             readlink -f "$(command -v apparmor_parser)"
+            sudo apparmor_parser --version
             sudo apparmor_parser --version
           else
             echo "apparmor_parser is not installed"
@@ -135,11 +146,6 @@ jobs:
           test -d "$output_dir"
           echo "=== Docker builder output directory ==="
           stat -c 'before: %A %a %U:%G %n' "$output_dir"
-          # run-docker.sh uses the image's builder account (UID 1001 on the
-          # pinned package-builder image). It creates its build output and the
-          # bootstrap archive under the mounted checkout, so that directory must
-          # be writable by the container account. The runner workspace is
-          # ephemeral.
           sudo chmod 0777 "$output_dir"
           stat -c 'after:  %A %a %U:%G %n' "$output_dir"
           test -w "$output_dir"
@@ -163,9 +169,7 @@ jobs:
           if [ "$build_status" -ne 0 ]; then
             exit "$build_status"
           fi
-          # build-bootstraps.sh writes the archive into the build output
-          # directory because run-docker.sh's restricted AppArmor profile
-          # denies writes elsewhere in the mounted checkout.
+
           archive="output/bootstrap-aarch64.zip"
           if [ ! -s "$archive" ]; then
             echo "Bootstrap archive was not produced at '$archive'" >&2
@@ -179,10 +183,7 @@ jobs:
             echo "No embedded custom prefix found in bootstrap payload" >&2
             exit 1
           fi
-          # Documentation may describe the standard Termux prefix without
-          # using it as an installed/runtime path. Keep checking all executable,
-          # configuration, and package data files, but do not treat such prose
-          # in share/doc, share/man, or share/info as a production-prefix leak.
+
           python3 - "$RUNNER_TEMP/custom-bootstrap-check" <<'PY'
           from pathlib import Path
           import sys
