@@ -179,10 +179,45 @@ jobs:
             echo "No embedded custom prefix found in bootstrap payload" >&2
             exit 1
           fi
-          if grep -aR -lF '/data/data/com.termux/files/usr' "$RUNNER_TEMP/custom-bootstrap-check" >/dev/null; then
-            echo "Production Termux prefix found in custom bootstrap payload" >&2
-            exit 1
-          fi
+          # Documentation may describe the standard Termux prefix without
+          # using it as an installed/runtime path. Keep checking all executable,
+          # configuration, and package data files, but do not treat such prose
+          # in share/doc, share/man, or share/info as a production-prefix leak.
+          python3 - "$RUNNER_TEMP/custom-bootstrap-check" <<'PY'
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+          production_prefix = b"/data/data/com.termux/files/usr"
+          documentation_dirs = {"doc", "man", "info"}
+          offenders = []
+          documentation_references = []
+          for path in root.rglob("*"):
+              if not path.is_file():
+                  continue
+              try:
+                  content = path.read_bytes()
+              except OSError as error:
+                  raise SystemExit(f"Could not inspect bootstrap file {path}: {error}")
+              if production_prefix not in content:
+                  continue
+              relative = path.relative_to(root)
+              if len(relative.parts) > 1 and relative.parts[0] == "share" and relative.parts[1] in documentation_dirs:
+                  documentation_references.append(relative.as_posix())
+              else:
+                  offenders.append(relative.as_posix())
+
+          if documentation_references:
+              print("Ignoring standard-prefix references in documentation:")
+              for name in documentation_references:
+                  print(f"  {name}")
+          if offenders:
+              print("Production Termux prefix found in non-documentation bootstrap files:", file=sys.stderr)
+              for name in offenders:
+                  print(f"  {name}", file=sys.stderr)
+              raise SystemExit(1)
+          print("No production Termux prefix found in runtime/package payload files")
+          PY
           install -D "$archive" ../termux-app/app/src/main/cpp/bootstrap-aarch64.zip
           cp bootstrap-aarch64.sha256 ../termux-app/bootstrap-aarch64.sha256
 
