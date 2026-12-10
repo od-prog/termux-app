@@ -14,6 +14,11 @@ on:
         required: true
         type: string
         default: "4ab6d15787bd8e7bf697f78e73c008bad0037c55"
+      force_rebuild:
+        description: "Ignore the cached custom-built debs and rebuild everything"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,7 +37,7 @@ jobs:
         uses: actions/checkout@v6
       - name: Validate preparation script
         run: |
-          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py scripts/ci/patch_termux_am_gradle.py
+          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py scripts/ci/patch_termux_am_gradle.py scripts/ci/patch_upstream_deb_cache.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           python3 scripts/ci/prepare_custom_prefix_test.py
           git diff --check
@@ -66,6 +71,26 @@ jobs:
           test "$(git rev-parse HEAD)" = "${{ inputs.termux_packages_ref }}"
           echo "TERMUX_PACKAGES_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      - name: Resolve and pin builder image digest
+        id: builder-image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/termux/package-builder:latest"
+          docker pull "$image"
+          digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" \
+            | sed -n 's|^ghcr.io/termux/package-builder@\(sha256:[0-9a-f]\{64\}\)$|\1|p' | head -n 1)"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Could not resolve a valid builder image digest: '$digest'" >&2
+            exit 1
+          fi
+          pinned="ghcr.io/termux/package-builder@$digest"
+          docker image inspect "$pinned" >/dev/null
+          echo "TERMUX_BUILDER_IMAGE_NAME=$pinned" >> "$GITHUB_ENV"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
+          echo "Using pinned builder image: $pinned"
+
       - name: Configure custom Termux package identity in upstream build system
         working-directory: termux-packages
         shell: bash
@@ -89,6 +114,14 @@ jobs:
           key: termux-gradle-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref }}-${{ hashFiles('termux-packages/packages/termux-am/build.sh', 'termux-app/scripts/ci/patch_termux_am_gradle.py') }}
           restore-keys: |
             termux-gradle-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref }}-
+
+      - name: Restore custom-built dependency deb cache
+        id: deb-cache
+        if: inputs.force_rebuild != true
+        uses: actions/cache/restore@v4
+        with:
+          path: termux-packages/output/.ci-deb-cache
+          key: termux-debs-v1-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref }}-${{ steps.builder-image.outputs.digest }}-${{ hashFiles('termux-app/.github/workflows/custom_prefix_test_build.yml', 'termux-app/scripts/ci/patch_upstream_bootstrap.py', 'termux-app/scripts/ci/patch_termux_am_gradle.py', 'termux-app/scripts/ci/patch_upstream_deb_cache.py') }}
 
       - name: Patch pinned termux-am Gradle mirror and retry policy
         working-directory: termux-packages
@@ -120,8 +153,24 @@ jobs:
           set -euo pipefail
           python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py scripts/build-bootstraps.sh
           bash -n scripts/build-bootstraps.sh
-          sha256sum scripts/build-bootstraps.sh | tee bootstrap-compat-patch.sha256
           grep -n -A12 -B3 'TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH=' scripts/build-bootstraps.sh
+
+      - name: Apply guarded cached-deb reuse patch
+        if: inputs.force_rebuild != true
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../termux-app/scripts/ci/patch_upstream_deb_cache.py scripts/build-bootstraps.sh
+          bash -n scripts/build-bootstraps.sh
+          grep -n -A20 -B2 '\.reuse-debs' scripts/build-bootstraps.sh
+
+      - name: Record patched bootstrap script digest
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum scripts/build-bootstraps.sh | tee bootstrap-compat-patch.sha256
 
       - name: Diagnose AppArmor and Docker runner tooling
         shell: bash
@@ -175,18 +224,44 @@ jobs:
           sudo install -d -m 0777 "$output_dir" "$cache_dir"
           sudo chmod 0777 "$output_dir" "$cache_dir"
           sudo chmod -R a+rwX "$cache_dir"
+          rm -f "$output_dir/.reuse-debs"
           echo "=== Docker builder output and cache directories ==="
           stat -c '%A %a %U:%G %n' "$repo_dir" "$output_dir" "$cache_dir"
           test -w "$output_dir"
           test -w "$cache_dir"
           find "$cache_dir" -mindepth 1 -maxdepth 1 | wc -l | sed 's/^/cache entries: /'
 
+      - name: Validate and stage cached debs
+        id: stage-debs
+        if: inputs.force_rebuild != true && steps.deb-cache.outputs.cache-hit == 'true'
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="output/.ci-deb-cache"
+          output="output"
+          reused="false"
+          if [[ -f "$cache/DEB_CACHE_COMPLETE" ]] && (cd "$cache" && sha256sum -c sha256sums); then
+            count=$(find "$cache" -maxdepth 1 -type f -name '*.deb' | wc -l)
+            if [[ "$count" -gt 0 ]]; then
+              find "$cache" -maxdepth 1 -type f -name '*.deb' -exec cp -f {} "$output/" \;
+              touch "$output/.reuse-debs"
+              reused="true"
+              echo "Reusing $count verified cached debs ($(du -sh "$cache" | cut -f1))."
+            else
+              echo "Cached deb set is empty; ignoring it." >&2
+            fi
+          else
+            echo "Cached deb set failed verification; rebuilding from source." >&2
+          fi
+          echo "reused=$reused" >> "$GITHUB_OUTPUT"
+
       - name: Preflight container Gradle cache write access
         working-directory: termux-packages
         shell: bash
         run: |
           set -euo pipefail
-          sudo ./scripts/run-docker.sh bash -c '
+          sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" ./scripts/run-docker.sh bash -c '
             set -euo pipefail
             cache=/home/builder/termux-packages/output/.ci-gradle-cache
             test -d "$cache"
@@ -201,10 +276,15 @@ jobs:
         working-directory: termux-packages
         shell: bash
         run: |
+          force_args=()
+          if [[ "${{ inputs.force_rebuild }}" == "true" ]]; then
+            force_args=(-f)
+          fi
           set +e
-          sudo strace -f -s 512 -e trace=execve,execveat \
+          sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" \
+            strace -f -s 512 -e trace=execve,execveat \
             -o "$RUNNER_TEMP/run-docker-execve.log" \
-            ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 -f
+            ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --architectures aarch64 "${force_args[@]}"
           build_status=$?
           set -e
 
@@ -268,6 +348,36 @@ jobs:
           PY
           install -D "$archive" ../termux-app/app/src/main/cpp/bootstrap-aarch64.zip
           cp bootstrap-aarch64.sha256 ../termux-app/bootstrap-aarch64.sha256
+
+      - name: Stage custom-built debs for caching
+        id: stage-debs-for-save
+        if: success() && inputs.force_rebuild != true && steps.stage-debs.outputs.reused != 'true'
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf output/.ci-deb-cache
+          mkdir -p output/.ci-deb-cache
+          shopt -s nullglob
+          debs=(output/*.deb)
+          shopt -u nullglob
+          if (( ${#debs[@]} == 0 )); then
+            echo "No debs found; skipping deb cache save." >&2
+            echo "has_debs=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cp -f "${debs[@]}" output/.ci-deb-cache/
+          (cd output/.ci-deb-cache && sha256sum -- *.deb > sha256sums)
+          touch output/.ci-deb-cache/DEB_CACHE_COMPLETE
+          echo "has_debs=true" >> "$GITHUB_OUTPUT"
+          echo "Staged ${#debs[@]} debs ($(du -sh output/.ci-deb-cache | cut -f1)) for caching."
+
+      - name: Save custom-built dependency deb cache
+        if: success() && inputs.force_rebuild != true && steps.stage-debs-for-save.outputs.has_debs == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: termux-packages/output/.ci-deb-cache
+          key: termux-debs-v1-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref }}-${{ steps.builder-image.outputs.digest }}-${{ hashFiles('termux-app/.github/workflows/custom_prefix_test_build.yml', 'termux-app/scripts/ci/patch_upstream_bootstrap.py', 'termux-app/scripts/ci/patch_termux_am_gradle.py', 'termux-app/scripts/ci/patch_upstream_deb_cache.py') }}
 
       - name: Upload AppArmor diagnostic trace
         if: always()
