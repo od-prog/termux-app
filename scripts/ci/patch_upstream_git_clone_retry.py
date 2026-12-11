@@ -34,8 +34,8 @@ REPLACEMENT = '''\t\t# Retry only transient transport/server failures. Authentic
 \t\t\telse
 \t\t\t\tclone_status=$?
 \t\t\t\tcat "$clone_log" >&2
-\t\t\t\tif (( clone_attempt >= clone_max_attempts )) || ! grep -Eiq \\\
-\t\t\t\t\t'HTTP (429|500|502|503|504)|returned error: (429|500|502|503|504)|remote end hung up unexpectedly|Connection (timed out|reset)|Operation timed out|Could not resolve host|Failed to connect|TLS connection was non-properly terminated|unexpected disconnect while reading sideband packet' \\\
+\t\t\t\tif (( clone_attempt >= clone_max_attempts )) || ! grep -Eiq \
+\t\t\t\t\t'HTTP (429|500|502|503|504)|returned error: (429|500|502|503|504)|remote end hung up unexpectedly|Connection (timed out|reset)|Operation timed out|Could not resolve host|Failed to connect|TLS connection was non-properly terminated|unexpected disconnect while reading sideband packet' \
 \t\t\t\t\t"$clone_log"; then
 \t\t\t\t\trm -f "$clone_log"
 \t\t\t\t\treturn "$clone_status"
