@@ -21,6 +21,10 @@ class CustomPrefixDebPathTests(unittest.TestCase):
     def test_rejects_parent_directory_as_regular_file(self):
         self.assertFalse(valid_payload_path("data", is_directory=False))
 
+    def test_accepts_prefix_root_only_as_directory(self):
+        self.assertTrue(valid_payload_path(CUSTOM_PREFIX, is_directory=True))
+        self.assertFalse(valid_payload_path(CUSTOM_PREFIX, is_directory=False))
+
     def test_accepts_files_inside_custom_prefix(self):
         self.assertTrue(valid_payload_path(CUSTOM_PREFIX + "/share/LICENSES/GPL-3.0.txt"))
 
@@ -56,6 +60,12 @@ class CustomPrefixDebPathTests(unittest.TestCase):
         self.assertFalse(link_target_stays_in_prefix(
             CUSTOM_PREFIX + "/bin/tool",
             "/system/bin/sh",
+        ))
+
+    def test_rejects_nul_in_link_target(self):
+        self.assertFalse(link_target_stays_in_prefix(
+            CUSTOM_PREFIX + "/bin/tool",
+            "/data/data/com.termux.dev/files/usr/lib/tool\x00evil",
         ))
 
 

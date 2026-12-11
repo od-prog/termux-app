@@ -1,0 +1,91 @@
+name: Verify custom-prefix Debian package archives
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/verify_custom_prefix_debs.yml"
+      - "scripts/ci/validate_custom_prefix_deb.py"
+      - "scripts/ci/tests/test_validate_custom_prefix_deb.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-cached-debs:
+    name: Audit cached custom-prefix debs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DEB_CACHE_KEY: termux-debs-v1-Linux-aarch64-com.termux.dev-4ab6d15787bd8e7bf697f78e73c008bad0037c55-sha256:670ab362bcc1d35872370544e2df3d413fb227c9ac15bbb28caa88eb65938dd8-ad28e900b1acd9811584ff82046f5299c10651418ef83528a740a3608d60564c
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+        with:
+          path: termux-app
+
+      - name: Restore verified custom-prefix deb cache
+        uses: actions/cache/restore@v4
+        with:
+          path: termux-packages/output/.ci-deb-cache
+          key: ${{ env.DEB_CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Run validator unit tests
+        working-directory: termux-app
+        run: python3 -m unittest discover -s scripts/ci/tests -p 'test_validate_custom_prefix_deb.py' -v
+
+      - name: Audit cached debs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="termux-packages/output/.ci-deb-cache"
+          test -f "$cache/DEB_CACHE_COMPLETE"
+          (cd "$cache" && sha256sum -c sha256sums)
+
+          shopt -s nullglob
+          licenses=("$cache"/termux-licenses_*_all.deb)
+          tools=("$cache"/termux-tools_*_aarch64.deb)
+          bash_pkgs=("$cache"/bash_*_aarch64.deb)
+          shopt -u nullglob
+
+          assert_one() {
+            local label="$1"
+            shift
+            if [[ "$#" -ne 1 ]]; then
+              echo "Expected exactly one $label deb; found $#" >&2
+              printf '%s\n' "$@" >&2
+              exit 1
+            fi
+          }
+
+          assert_one "termux-licenses" "${licenses[@]}"
+          assert_one "termux-tools" "${tools[@]}"
+          assert_one "bash" "${bash_pkgs[@]}"
+
+          mkdir -p custom-prefix-audit
+          python3 termux-app/scripts/ci/validate_custom_prefix_deb.py \
+            "${licenses[0]}" \
+            --report custom-prefix-audit/termux-licenses.json
+          python3 termux-app/scripts/ci/validate_custom_prefix_deb.py \
+            "${tools[0]}" \
+            --expected-package termux-tools \
+            --expected-architecture aarch64 \
+            --skip-licenses-check \
+            --report custom-prefix-audit/termux-tools.json
+          python3 termux-app/scripts/ci/validate_custom_prefix_deb.py \
+            "${bash_pkgs[0]}" \
+            --expected-package bash \
+            --expected-architecture aarch64 \
+            --skip-licenses-check \
+            --report custom-prefix-audit/bash.json
+          sha256sum "${licenses[0]}" "${tools[0]}" "${bash_pkgs[0]}" > custom-prefix-audit/SHA256SUMS
+
+      - name: Upload audit reports
+        uses: actions/upload-artifact@v6
+        with:
+          name: custom-prefix-deb-audits-${{ github.sha }}
+          path: custom-prefix-audit
+          retention-days: 14
