@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v6
       - name: Validate preparation script
         run: |
-          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py scripts/ci/patch_termux_am_gradle.py scripts/ci/patch_upstream_deb_cache.py
+          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py scripts/ci/patch_termux_am_gradle.py scripts/ci/patch_upstream_deb_cache.py scripts/ci/validate_custom_prefix_deb.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           python3 scripts/ci/prepare_custom_prefix_test.py
           git diff --check
@@ -369,6 +369,31 @@ jobs:
           install -D "$archive" ../termux-app/app/src/main/cpp/bootstrap-aarch64.zip
           cp bootstrap-aarch64.sha256 ../termux-app/bootstrap-aarch64.sha256
 
+      - name: Build and audit a minimal custom-prefix Debian package
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" \
+            ./scripts/run-docker.sh ./build-package.sh -a aarch64 -f termux-licenses
+
+          shopt -s nullglob
+          debs=(output/termux-licenses_*_all.deb)
+          shopt -u nullglob
+          if (( ${#debs[@]} != 1 )); then
+            echo "Expected exactly one termux-licenses *_all.deb; found ${#debs[@]}" >&2
+            printf '%s\n' "${debs[@]}" >&2
+            exit 1
+          fi
+
+          mkdir -p ../termux-app/custom-prefix-proof
+          cp "${debs[0]}" ../termux-app/custom-prefix-proof/
+          deb_name="$(basename "${debs[0]}")"
+          python3 ../termux-app/scripts/ci/validate_custom_prefix_deb.py \
+            "output/$deb_name" \
+            --report ../termux-app/custom-prefix-proof/custom-prefix-deb-audit.json
+          sha256sum "${debs[0]}" | tee ../termux-app/custom-prefix-proof/SHA256SUMS
+
       - name: Stage custom-built debs for caching
         id: stage-debs-for-save
         if: success() && inputs.force_rebuild != true && steps.stage-debs.outputs.reused != 'true'
@@ -467,4 +492,7 @@ jobs:
             termux-app/bootstrap-aarch64.sha256
             termux-packages/bootstrap-compat-patch.sha256
             termux-app/custom-prefix-build-info.txt
+            termux-app/custom-prefix-proof/*.deb
+            termux-app/custom-prefix-proof/custom-prefix-deb-audit.json
+            termux-app/custom-prefix-proof/SHA256SUMS
           retention-days: 14
