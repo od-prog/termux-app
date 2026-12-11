@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply guarded compatibility fixes to the pinned Termux bootstrap script and nano package."""
+"""Apply guarded compatibility fixes to pinned Termux bootstrap inputs."""
 from __future__ import annotations
 
 import hashlib
@@ -57,6 +57,35 @@ NANO_SOURCE_RE = re.compile(
 )
 NANO_SOURCE_REPLACEMENT = r'https://ftp.gnu.org/gnu/nano/\1'
 
+TERMUX_TOOLS_PRE_CONFIGURE_ANCHOR = (
+    "termux_step_pre_configure() {\n"
+    "\tautoreconf -vfi\n"
+    "}\n"
+)
+TERMUX_TOOLS_PRE_CONFIGURE_PATCH = (
+    "termux_step_pre_configure() {\n"
+    "\t# The pinned autotools helper passes --prefix but does not export the\n"
+    "\t# Termux identity variables that termux-tools' configure.ac reads.\n"
+    "\texport TERMUX_APP_PACKAGE=\"$TERMUX_APP__PACKAGE_NAME\"\n"
+    "\texport TERMUX_BASE_DIR=\"$TERMUX__ROOTFS\"\n"
+    "\texport TERMUX_CACHE_DIR=\"$TERMUX__CACHE_DIR\"\n"
+    "\texport TERMUX_ANDROID_HOME=\"$TERMUX__HOME\"\n"
+    "\texport TERMUX_PREFIX\n"
+    "\tautoreconf -vfi\n"
+    "}\n"
+)
+
+TERMUX_EXEC_INSTALL_LICENSE_ANCHOR = "termux_step_install_license() {\n"
+TERMUX_EXEC_PREFIX_SOURCE_PATCH = (
+    "termux_step_post_get_source() {\n"
+    "\t# Installed headers and helper scripts contain production-prefix examples.\n"
+    "\t# Rewrite them to the custom CI prefix so the bootstrap payload is consistent.\n"
+    "\tfind \"$TERMUX_PKG_SRCDIR\" -type f \\( -name '*.h' -o -name '*.in' -o -name '*.c' \\) -print0 | \\\n"
+    "\t\txargs -0 -r sed -i \"s|/data/data/com.termux/files/usr|$TERMUX_PREFIX|g\"\n"
+    "}\n\n"
+    "termux_step_install_license() {\n"
+)
+
 
 def patch_text(source: str) -> str:
     if source.count(ANCHOR) != 1:
@@ -90,6 +119,43 @@ def patch_nano_source(source: str) -> str:
     return patched
 
 
+def patch_termux_tools_env(source: str) -> str:
+    if source.count(TERMUX_TOOLS_PRE_CONFIGURE_ANCHOR) != 1:
+        raise SystemExit(
+            "Expected exactly one unpatched termux-tools pre-configure block; "
+            "upstream source drift or an already-applied patch was detected."
+        )
+    if 'export TERMUX_APP_PACKAGE="$TERMUX_APP__PACKAGE_NAME"' in source:
+        raise SystemExit("The termux-tools custom-prefix environment is already exported; refusing to patch.")
+    patched = source.replace(TERMUX_TOOLS_PRE_CONFIGURE_ANCHOR, TERMUX_TOOLS_PRE_CONFIGURE_PATCH, 1)
+    for marker in (
+        'export TERMUX_APP_PACKAGE="$TERMUX_APP__PACKAGE_NAME"',
+        'export TERMUX_BASE_DIR="$TERMUX__ROOTFS"',
+        'export TERMUX_CACHE_DIR="$TERMUX__CACHE_DIR"',
+        'export TERMUX_ANDROID_HOME="$TERMUX__HOME"',
+        "export TERMUX_PREFIX",
+    ):
+        if patched.count(marker) != 1:
+            raise SystemExit(f"Patched termux-tools environment validation failed for: {marker}")
+    return patched
+
+
+def patch_termux_exec_prefix(source: str) -> str:
+    if source.count(TERMUX_EXEC_INSTALL_LICENSE_ANCHOR) != 1:
+        raise SystemExit(
+            "Expected exactly one termux-exec install-license block; "
+            "upstream source drift or an already-applied patch was detected."
+        )
+    if "termux_step_post_get_source() {" in source:
+        raise SystemExit("The termux-exec source-prefix rewrite is already present; refusing to patch.")
+    patched = source.replace(TERMUX_EXEC_INSTALL_LICENSE_ANCHOR, TERMUX_EXEC_PREFIX_SOURCE_PATCH, 1)
+    if patched.count("termux_step_post_get_source() {") != 1:
+        raise SystemExit("Patched termux-exec source-prefix function validation failed.")
+    if patched.count('s|/data/data/com.termux/files/usr|$TERMUX_PREFIX|g') != 1:
+        raise SystemExit("Patched termux-exec source-prefix substitution validation failed.")
+    return patched
+
+
 def main() -> None:
     if len(sys.argv) == 3 and sys.argv[1] == "--nano-source":
         path = Path(sys.argv[2])
@@ -100,8 +166,30 @@ def main() -> None:
         print(f"SHA256: {hashlib.sha256(patched.encode('utf-8')).hexdigest()}")
         return
 
+    if len(sys.argv) == 3 and sys.argv[1] == "--termux-tools-env":
+        path = Path(sys.argv[2])
+        source = path.read_text(encoding="utf-8")
+        patched = patch_termux_tools_env(source)
+        path.write_text(patched, encoding="utf-8")
+        print(f"Patched termux-tools configure environment: {path}")
+        print(f"SHA256: {hashlib.sha256(patched.encode('utf-8')).hexdigest()}")
+        return
+
+    if len(sys.argv) == 3 and sys.argv[1] == "--termux-exec-prefix":
+        path = Path(sys.argv[2])
+        source = path.read_text(encoding="utf-8")
+        patched = patch_termux_exec_prefix(source)
+        path.write_text(patched, encoding="utf-8")
+        print(f"Patched termux-exec source prefix handling: {path}")
+        print(f"SHA256: {hashlib.sha256(patched.encode('utf-8')).hexdigest()}")
+        return
+
     if len(sys.argv) > 2:
-        raise SystemExit("Usage: patch_upstream_bootstrap.py [path-to-build-bootstraps.sh] | --nano-source [path-to-nano/build.sh]")
+        raise SystemExit(
+            "Usage: patch_upstream_bootstrap.py [path-to-build-bootstraps.sh] | "
+            "--nano-source <nano/build.sh> | --termux-tools-env <termux-tools/build.sh> | "
+            "--termux-exec-prefix <termux-exec/build.sh>"
+        )
     path = Path(sys.argv[1]) if len(sys.argv) == 2 else TARGET
     source = path.read_text(encoding="utf-8")
     patched = patch_text(source)
