@@ -58,14 +58,24 @@ copy of `scripts/build-bootstraps.sh`. It:
   directory, because the restricted AppArmor profile loaded by `run-docker.sh`
   denies writes to other paths in the mounted checkout, and fails the build if
   the archive was not actually moved;
+- pins the nano source URL to `https://ftp.gnu.org/gnu/nano/`, because the
+  `ftpmirror.gnu.org` redirect can land on a mirror with a certificate that does
+  not match the mirror hostname;
+- exports the custom Termux identity variables required by the pinned
+  `termux-tools` autotools configure script, which otherwise falls back to the
+  production `com.termux` prefix for its generated login, package-manager, and
+  maintenance scripts;
+- adds a guarded `termux-exec` source rewrite that replaces production-prefix
+  examples in its installed headers and helper scripts with the custom prefix;
 - leaves the pinned upstream commit unchanged and records the patched script SHA-256
   as a build artifact.
 
 The patch is applied only inside the ephemeral Actions checkout. It does not modify
 the upstream repository or the pinned revision. Tests cover source-drift and
 duplicate-assignment refusal, the single archive-move redirection into the output
-directory, plus shell-level checks that a valid temporary directory is cleaned and
-empty, unexpected, or symlinked targets are rejected before cleanup.
+directory, the custom-prefix environment export, the termux-exec source rewrite,
+plus shell-level checks that a valid temporary directory is cleaned and empty,
+unexpected, or symlinked targets are rejected before cleanup.
 
 ## Gradle dependency cache
 

@@ -12,13 +12,25 @@ from patch_upstream_bootstrap import (
     ARCHIVE_MOVE_PATCH,
     EXPECTED_BUILT_PACKAGES_DIRECTORY,
     PATCH,
+    TERMUX_EXEC_INSTALL_LICENSE_ANCHOR,
+    TERMUX_TOOLS_PRE_CONFIGURE_ANCHOR,
     patch_nano_source,
+    patch_termux_exec_prefix,
+    patch_termux_tools_env,
     patch_text,
 )
 
 
 def _base_source() -> str:
     return "# preamble\n" + ARCHIVE_MOVE_ANCHOR + "\n" + ANCHOR + "# trailing\n"
+
+
+def _termux_tools_source() -> str:
+    return "# preamble\n" + TERMUX_TOOLS_PRE_CONFIGURE_ANCHOR + "# trailing\n"
+
+
+def _termux_exec_source() -> str:
+    return "# preamble\n" + TERMUX_EXEC_INSTALL_LICENSE_ANCHOR + "\tcp LICENSE .\n}\n"
 
 
 class BootstrapCompatibilityPatchTests(unittest.TestCase):
@@ -98,6 +110,45 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
     def test_patch_nano_source_refuses_unexpected_source(self):
         with self.assertRaises(SystemExit):
             patch_nano_source('TERMUX_PKG_SRCURL="https://example.com/nano-9.3.tar.xz"\n')
+
+    def test_termux_tools_exports_custom_prefix_environment(self):
+        result = patch_termux_tools_env(_termux_tools_source())
+        for marker in (
+            'export TERMUX_APP_PACKAGE="$TERMUX_APP__PACKAGE_NAME"',
+            'export TERMUX_BASE_DIR="$TERMUX__ROOTFS"',
+            'export TERMUX_CACHE_DIR="$TERMUX__CACHE_DIR"',
+            'export TERMUX_ANDROID_HOME="$TERMUX__HOME"',
+            "export TERMUX_PREFIX",
+        ):
+            self.assertIn(marker, result)
+        self.assertEqual(result.count("export TERMUX_PREFIX"), 1)
+        self.assertIn("autoreconf -vfi", result)
+
+    def test_termux_tools_refuses_missing_pre_configure_block(self):
+        with self.assertRaises(SystemExit):
+            patch_termux_tools_env("# changed upstream source\n")
+
+    def test_termux_tools_refuses_already_exported_environment(self):
+        with self.assertRaises(SystemExit):
+            patch_termux_tools_env(
+                TERMUX_TOOLS_PRE_CONFIGURE_ANCHOR
+                + 'export TERMUX_APP_PACKAGE="$TERMUX_APP__PACKAGE_NAME"\n'
+            )
+
+    def test_termux_exec_adds_source_prefix_rewrite(self):
+        result = patch_termux_exec_prefix(_termux_exec_source())
+        self.assertIn("termux_step_post_get_source() {", result)
+        self.assertIn('s|/data/data/com.termux/files/usr|$TERMUX_PREFIX|g', result)
+        self.assertIn("termux_step_install_license() {", result)
+        self.assertEqual(result.count("termux_step_install_license() {"), 1)
+
+    def test_termux_exec_refuses_missing_install_license_block(self):
+        with self.assertRaises(SystemExit):
+            patch_termux_exec_prefix("# changed upstream source\n")
+
+    def test_termux_exec_refuses_already_patched_source(self):
+        with self.assertRaises(SystemExit):
+            patch_termux_exec_prefix("termux_step_post_get_source() {\n}\n" + TERMUX_EXEC_INSTALL_LICENSE_ANCHOR)
 
     def test_refuses_unexpected_source_shape(self):
         with self.assertRaises(SystemExit):

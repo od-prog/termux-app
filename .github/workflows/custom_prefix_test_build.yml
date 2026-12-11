@@ -146,6 +146,26 @@ jobs:
           grep -n 'TERMUX_PKG_SRCURL="https://ftp.gnu.org/gnu/nano/nano-' packages/nano/build.sh
           bash -n packages/nano/build.sh
 
+      - name: Export custom prefix variables for termux-tools configure
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f packages/termux-tools/build.sh
+          python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py --termux-tools-env packages/termux-tools/build.sh
+          grep -n 'export TERMUX_PREFIX' packages/termux-tools/build.sh
+          bash -n packages/termux-tools/build.sh
+
+      - name: Rewrite production prefix in termux-exec sources
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f packages/termux-exec/build.sh
+          python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py --termux-exec-prefix packages/termux-exec/build.sh
+          grep -n 'termux_step_post_get_source' packages/termux-exec/build.sh
+          bash -n packages/termux-exec/build.sh
+
       - name: Apply guarded pinned-upstream bootstrap compatibility patch
         working-directory: termux-packages
         shell: bash
