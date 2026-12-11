@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import io
 import subprocess
 import tarfile
 import tempfile
@@ -38,7 +39,7 @@ def main() -> None:
     members = []
     offenders = []
     with tempfile.TemporaryDirectory(prefix="termux-deb-audit-") as temp:
-        with tarfile.open(fileobj=__import__("io").BytesIO(payload), mode="r:*") as archive:
+        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:*") as archive:
             for member in archive.getmembers():
                 name = member.name.removeprefix("./").rstrip("/")
                 if not name:
@@ -55,7 +56,6 @@ def main() -> None:
                         offenders.append(f"official prefix embedded in payload file: {member.name}")
 
         control_dir = Path(temp) / "control"
-        control_dir.mkdir()
         run("dpkg-deb", "--control", str(deb), str(control_dir))
         control_files = []
         for path in sorted(control_dir.rglob("*")):
