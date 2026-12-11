@@ -9,7 +9,7 @@ import posixpath
 import subprocess
 import tarfile
 import tempfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 CUSTOM_PREFIX = "data/data/com.termux.dev/files/usr"
 CUSTOM_ABSOLUTE_PREFIX = "/" + CUSTOM_PREFIX
@@ -40,7 +40,7 @@ def valid_payload_path(name: str, is_directory: bool = False) -> bool:
 
 
 def link_target_stays_in_prefix(member_name: str, target: str, hardlink: bool = False) -> bool:
-    if not target or "\\x00" in target:
+    if not target or "\x00" in target:
         return False
     if target.startswith("/"):
         normalized = posixpath.normpath(target)
