@@ -34,9 +34,11 @@ def normalize_member(name: str) -> str:
 
 def valid_payload_path(name: str, is_directory: bool = False) -> bool:
     normalized = normalize_member(name)
+    if normalized == CUSTOM_PREFIX:
+        return is_directory
     if normalized in PARENT_DIRECTORIES:
         return is_directory
-    return normalized == CUSTOM_PREFIX or normalized.startswith(CUSTOM_PREFIX + "/")
+    return normalized.startswith(CUSTOM_PREFIX + "/")
 
 
 def link_target_stays_in_prefix(member_name: str, target: str, hardlink: bool = False) -> bool:
@@ -54,14 +56,21 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("deb", type=Path)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--expected-package", default="termux-licenses")
+    parser.add_argument("--expected-architecture", default="all")
+    parser.add_argument("--skip-licenses-check", action="store_true")
     args = parser.parse_args()
 
     deb = args.deb.resolve(strict=True)
     package = run("dpkg-deb", "--field", str(deb), "Package").strip()
     architecture = run("dpkg-deb", "--field", str(deb), "Architecture").strip()
     version = run("dpkg-deb", "--field", str(deb), "Version").strip()
-    if package != "termux-licenses" or architecture != "all":
-        raise SystemExit(f"Unexpected proof package identity: {package}:{architecture}")
+    depends = run("dpkg-deb", "--field", str(deb), "Depends").strip()
+    if package != args.expected_package or architecture != args.expected_architecture:
+        raise SystemExit(
+            f"Unexpected package identity: {package}:{architecture} "
+            f"(expected {args.expected_package}:{args.expected_architecture})"
+        )
 
     payload = subprocess.run(
         ["dpkg-deb", "--fsys-tarfile", str(deb)],
@@ -106,24 +115,28 @@ def main() -> None:
 
     if not members:
         offenders.append("package payload is empty")
-    if not any(name.startswith(CUSTOM_PREFIX + "/share/LICENSES/") for name in members):
+    if not args.skip_licenses_check and not any(
+        name.startswith(CUSTOM_PREFIX + "/share/LICENSES/") for name in members
+    ):
         offenders.append("expected LICENSES payload was not found under custom prefix")
     if offenders:
-        raise SystemExit("Custom-prefix .deb audit failed:\\n- " + "\\n- ".join(offenders))
+        raise SystemExit("Custom-prefix .deb audit failed:\n- " + "\n- ".join(offenders))
 
     report = {
         "package": package,
         "architecture": architecture,
         "version": version,
         "deb": deb.name,
+        "depends": [item.strip() for item in depends.split(",") if item.strip()],
         "payload_member_count": len(members),
         "payload_root": CUSTOM_PREFIX,
         "control_files": control_files,
         "conffiles": conffile_paths,
+        "licenses_check": not args.skip_licenses_check,
         "official_prefix_occurrences": 0,
         "result": "PASS",
     }
-    args.report.write_text(json.dumps(report, indent=2) + "\\n")
+    args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 
 
