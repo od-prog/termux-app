@@ -3,20 +3,51 @@
 from __future__ import annotations
 
 import argparse
-import json
 import io
+import json
+import posixpath
 import subprocess
 import tarfile
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 CUSTOM_PREFIX = "data/data/com.termux.dev/files/usr"
+CUSTOM_ABSOLUTE_PREFIX = "/" + CUSTOM_PREFIX
 OFFICIAL_PREFIX = b"/data/data/com.termux/files/usr"
+PARENT_DIRECTORIES = {".", "data", "data/data", "data/data/com.termux.dev",
+                      "data/data/com.termux.dev/files"}
 
 
 def run(*args: str, stdout=None) -> str:
     result = subprocess.run(args, check=True, text=True, stdout=stdout, capture_output=stdout is None)
     return result.stdout if stdout is None else ""
+
+
+def normalize_member(name: str) -> str:
+    """Normalize tar member names without allowing traversal above archive root."""
+    name = name.removeprefix("./")
+    normalized = posixpath.normpath(name)
+    if normalized == ".." or normalized.startswith("../") or normalized.startswith("/"):
+        return normalized
+    return normalized
+
+
+def valid_payload_path(name: str, is_directory: bool = False) -> bool:
+    normalized = normalize_member(name)
+    if normalized in PARENT_DIRECTORIES:
+        return is_directory
+    return normalized == CUSTOM_PREFIX or normalized.startswith(CUSTOM_PREFIX + "/")
+
+
+def link_target_stays_in_prefix(member_name: str, target: str, hardlink: bool = False) -> bool:
+    if not target or "\\x00" in target:
+        return False
+    if target.startswith("/"):
+        normalized = posixpath.normpath(target)
+        return normalized == CUSTOM_ABSOLUTE_PREFIX or normalized.startswith(CUSTOM_ABSOLUTE_PREFIX + "/")
+    base = "" if hardlink else posixpath.dirname(normalize_member(member_name))
+    resolved = posixpath.normpath(posixpath.join(base, target))
+    return resolved == CUSTOM_PREFIX or resolved.startswith(CUSTOM_PREFIX + "/")
 
 
 def main() -> None:
@@ -36,20 +67,22 @@ def main() -> None:
         ["dpkg-deb", "--fsys-tarfile", str(deb)],
         check=True, stdout=subprocess.PIPE,
     ).stdout
-    members = []
-    offenders = []
+    members: list[str] = []
+    offenders: list[str] = []
     with tempfile.TemporaryDirectory(prefix="termux-deb-audit-") as temp:
         with tarfile.open(fileobj=io.BytesIO(payload), mode="r:*") as archive:
             for member in archive.getmembers():
-                name = member.name.removeprefix("./").rstrip("/")
-                if not name:
+                normalized = normalize_member(member.name)
+                if not normalized or normalized == ".":
                     continue
-                members.append(name)
-                if name != CUSTOM_PREFIX and not name.startswith(CUSTOM_PREFIX + "/"):
+                members.append(normalized)
+                if not valid_payload_path(member.name, member.isdir()):
                     offenders.append(f"payload path outside custom prefix: {member.name}")
                 if member.issym() or member.islnk():
                     if OFFICIAL_PREFIX.decode() in member.linkname:
                         offenders.append(f"official-prefix link target: {member.name} -> {member.linkname}")
+                    if not link_target_stays_in_prefix(member.name, member.linkname, member.islnk()):
+                        offenders.append(f"link target escapes custom prefix: {member.name} -> {member.linkname}")
                 if member.isfile():
                     stream = archive.extractfile(member)
                     if stream and OFFICIAL_PREFIX in stream.read():
@@ -68,7 +101,7 @@ def main() -> None:
         conffiles = control_dir / "conffiles"
         conffile_paths = conffiles.read_text().splitlines() if conffiles.exists() else []
         for path in conffile_paths:
-            if not path.startswith("/data/data/com.termux.dev/files/usr/"):
+            if not path.startswith(CUSTOM_ABSOLUTE_PREFIX + "/"):
                 offenders.append(f"conffile outside custom prefix: {path}")
 
     if not members:
@@ -76,7 +109,7 @@ def main() -> None:
     if not any(name.startswith(CUSTOM_PREFIX + "/share/LICENSES/") for name in members):
         offenders.append("expected LICENSES payload was not found under custom prefix")
     if offenders:
-        raise SystemExit("Custom-prefix .deb audit failed:\n- " + "\n- ".join(offenders))
+        raise SystemExit("Custom-prefix .deb audit failed:\\n- " + "\\n- ".join(offenders))
 
     report = {
         "package": package,
@@ -90,7 +123,7 @@ def main() -> None:
         "official_prefix_occurrences": 0,
         "result": "PASS",
     }
-    args.report.write_text(json.dumps(report, indent=2) + "\n")
+    args.report.write_text(json.dumps(report, indent=2) + "\\n")
     print(json.dumps(report, indent=2))
 
 
