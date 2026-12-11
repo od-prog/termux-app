@@ -1,0 +1,63 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from validate_custom_prefix_deb import (
+    CUSTOM_PREFIX,
+    link_target_stays_in_prefix,
+    valid_payload_path,
+)
+
+
+class CustomPrefixDebPathTests(unittest.TestCase):
+    def test_accepts_valid_parent_directories_required_by_tar(self):
+        for path in (".", "./data", "./data/data",
+                     "./data/data/com.termux.dev",
+                     "./data/data/com.termux.dev/files"):
+            with self.subTest(path=path):
+                self.assertTrue(valid_payload_path(path, is_directory=True))
+
+    def test_rejects_parent_directory_as_regular_file(self):
+        self.assertFalse(valid_payload_path("data", is_directory=False))
+
+    def test_accepts_files_inside_custom_prefix(self):
+        self.assertTrue(valid_payload_path(CUSTOM_PREFIX + "/share/LICENSES/GPL-3.0.txt"))
+
+    def test_rejects_malicious_outside_prefix_files(self):
+        for path in ("etc/profile", "data/data/com.termux/files/usr/bin/sh",
+                     "data/data/com.termux.dev/files/usr/../../../../outside"):
+            with self.subTest(path=path):
+                self.assertFalse(valid_payload_path(path))
+
+    def test_accepts_relative_link_resolving_inside_prefix(self):
+        self.assertTrue(link_target_stays_in_prefix(
+            CUSTOM_PREFIX + "/share/doc/termux-licenses/copyright",
+            "../../LICENSES/GPL-3.0.txt",
+        ))
+
+    def test_rejects_relative_link_escaping_prefix(self):
+        self.assertFalse(link_target_stays_in_prefix(
+            CUSTOM_PREFIX + "/share/doc/termux-licenses/copyright",
+            "../../../../../../etc/passwd",
+        ))
+
+    def test_accepts_absolute_custom_prefix_link(self):
+        self.assertTrue(link_target_stays_in_prefix(
+            CUSTOM_PREFIX + "/bin/tool",
+            "/data/data/com.termux.dev/files/usr/lib/tool",
+        ))
+
+    def test_rejects_official_or_other_absolute_link(self):
+        self.assertFalse(link_target_stays_in_prefix(
+            CUSTOM_PREFIX + "/bin/tool",
+            "/data/data/com.termux/files/usr/lib/tool",
+        ))
+        self.assertFalse(link_target_stays_in_prefix(
+            CUSTOM_PREFIX + "/bin/tool",
+            "/system/bin/sh",
+        ))
+
+
+if __name__ == "__main__":
+    unittest.main()
