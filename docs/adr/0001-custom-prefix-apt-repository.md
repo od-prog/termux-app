@@ -1,6 +1,6 @@
 # ADR 0001: Build custom-prefix APT packages with the upstream identity model
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 - Issue: #14
 
@@ -82,7 +82,25 @@ Evidence runs:
   `https://github.com/od-prog/termux-app/actions/runs/48752348779`
 - Custom-prefix deb audit and APK validation:
   `https://github.com/od-prog/termux-app/actions/runs/48826593545`
-- Cached-deb verification workflow: `.github/workflows/verify_custom_prefix_debs.yml`
+- Cached-deb verification workflow:
+  `https://github.com/od-prog/termux-app/actions/runs/48842669952`
+
+## Verification results
+
+The cached-deb audit workflow passed for all three proof packages:
+
+- `termux-licenses_2.2_all.deb`: 47 payload members, only `control`, no
+  conffiles, `official_prefix_occurrences=0`.
+- `termux-tools_1.46.0+really1.45.0-1_aarch64.deb`: 130 payload members,
+  control files `conffiles`, `control`, `preinst`; conffiles point inside the
+  custom prefix; `official_prefix_occurrences=0`.
+- `bash_5.3.20_aarch64.deb`: 143 payload members, control files `conffiles`,
+  `control`; conffiles point inside the custom prefix;
+  `official_prefix_occurrences=0`.
+
+All three reports have `payload_root=data/data/com.termux.dev/files/usr` and
+`result=PASS`. The reports also record Debian dependency metadata, including
+`termux-tools` depending on `termux-core`, `termux-exec`, and `termux-am`.
 
 ## Decision
 
