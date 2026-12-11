@@ -82,7 +82,6 @@ jobs:
           python3 ../termux-app/scripts/ci/patch_upstream_git_clone_retry.py scripts/build/get_source/termux_git_clone_src.sh
           bash -n scripts/build/get_source/termux_git_clone_src.sh
           grep -n -A35 -B5 'clone_max_attempts=4' scripts/build/get_source/termux_git_clone_src.sh
-          grep -qF 'The requested URL returned error: 500' /dev/null && exit 1 || true
           echo "Pinned source-fetch retry policy: four attempts, 2/4/8-second backoff; permanent Git errors fail immediately."
 
       - name: Resolve and pin builder image digest
