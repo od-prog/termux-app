@@ -132,6 +132,18 @@ jobs:
           PY
           grep -n 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"' scripts/properties.sh
 
+      - name: Apply guarded custom-prefix patches to closure packages
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py \
+            --termux-tools-env packages/termux-tools/build.sh
+          python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py \
+            --termux-exec-prefix packages/termux-exec/build.sh
+          grep -n -A8 'termux_step_post_get_source' packages/termux-exec/build.sh
+          grep -n -A10 'termux_step_pre_configure' packages/termux-tools/build.sh
+
       - name: Resolve package set and cache identity
         id: package-set
         working-directory: termux-app
@@ -319,6 +331,15 @@ jobs:
             echo "The libllvm build did not produce the expected clang subpackage" >&2
             exit 1
           fi
+          shopt -s nullglob
+          for deb in output/*.deb; do
+            base="$(basename "$deb")"
+            safe="${base//:/%3A}"
+            if [[ "$safe" != "$base" ]]; then
+              mv -- "$deb" "output/$safe"
+            fi
+          done
+          shopt -u nullglob
           find output -maxdepth 1 -type f -name '*.deb' -printf '%f\n' | sort
 
       - name: Audit every generated custom-prefix Debian archive
@@ -452,7 +473,7 @@ jobs:
           retention-days: 14
 
       - name: Upload custom-prefix package archives
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: termux-custom-prefix-debs-${{ github.sha }}
@@ -463,4 +484,5 @@ jobs:
             termux-packages/output/provenance
             termux-packages/output/logs
             termux-packages/output/SHA256SUMS
+          if-no-files-found: warn
           retention-days: 14

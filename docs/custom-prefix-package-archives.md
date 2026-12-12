@@ -47,18 +47,24 @@ The workflow:
 1. Checks out the app fork and the pinned `termux-packages` revision.
 2. Resolves and pins the builder image by digest.
 3. Patches the upstream package identity from `com.termux` to
-   `com.termux.dev`.
+   `com.termux.dev`, then applies the guarded `termux-tools` environment and
+   `termux-exec` source-prefix patches used by the bootstrap proof.
 4. Restores a cache only when its manifest matches the source revision, builder
    digest, architecture, app identity, package-set hash, and workflow hash.
 5. Seeds valid cached debs into the builder container and writes built-package
    markers.
 6. Builds the target closure with `build-package.sh -a aarch64`.
-7. Audits every generated `.deb` for custom-prefix payload paths and forbidden
+7. Replaces Debian epoch colons in generated archive filenames with `%3A` so
+   the GitHub artifact uploader accepts them; the control `Version` metadata is
+   unchanged.
+8. Audits every generated `.deb` for custom-prefix payload paths and forbidden
    official-prefix paths.
-8. Verifies that every generated package dependency resolves within the
+9. Verifies that every generated package dependency resolves within the
    generated package set.
-9. Writes per-package provenance and split build logs.
-10. Uploads archives, audit reports, provenance, logs, and SHA-256 sums.
+10. Writes per-package provenance and split build logs.
+11. Uploads archives, audit reports, provenance, logs, and SHA-256 sums.
+    Candidate archives are also uploaded when a later audit step fails, so a
+    failure can be reproduced without rebuilding the full closure.
 
 AppArmor and seccomp are not disabled. The workflow fails if the AppArmor
 profile files or Docker security options are missing, and it records an

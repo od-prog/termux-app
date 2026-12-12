@@ -204,6 +204,8 @@ Use `--expected-package`, `--expected-architecture`, and
 The broader closure proof is `.github/workflows/build_custom_prefix_packages.yml`.
 It builds `libllvm` (including `clang`), `ndk-sysroot`, `git`, `python`, `make`,
 and `cmake`, then audits every generated archive and verifies dependency
-resolution across the generated package set. See
+resolution across the generated package set. It also applies the same guarded
+`termux-tools` and `termux-exec` source patches used by the bootstrap proof
+before building. See
 [`custom-prefix-package-archives.md`](../custom-prefix-package-archives.md).
 This is an archive proof, not a published APT repository.
