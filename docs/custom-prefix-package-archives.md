@@ -109,6 +109,54 @@ A passing package-set report has `"result": "PASS"`, an empty
 `unresolved_dependencies` list, and an audit report for every archive. Every
 per-package audit must report `official_prefix_occurrences: 0`.
 
+## Installation proof
+
+Archive audits verify payload paths and declared dependencies. They cannot prove
+that a package actually runs. The **Install custom-prefix package proof**
+workflow (`.github/workflows/install_custom_prefix_packages.yml`) downloads a
+successful archive run, resolves the real installation closure, installs the
+selected archives into `/data/data/com.termux.dev/files/usr`, and exercises the
+package with the official Termux package tree quarantined.
+
+The workflow is deliberately separate from the build workflow. It runs
+`termux/termux-docker:aarch64` pinned by digest
+`sha256:cd3f166fad38077285a087a61564a1f69de87afab90312ee81033050a731f69a`
+under QEMU. The container keeps the AOSP runtime in `opt/aosp` because
+termux-docker maps `/system` to that directory; it moves the official package
+subtrees (`bin`, `lib`, `libexec`, `share`, `etc`, `include`, `var`, `tmp`, and
+`home`) aside before the second functional test.
+
+Run **Actions -> Install custom-prefix package proof -> Run workflow** with:
+
+- `package_run_id`: the successful archive run, for example `48967822223`;
+- `target_package`: `git` for the representative proof;
+- `network_test`: optional HTTPS transport test through custom
+  `libcurl`/`OpenSSL`.
+
+The proof artifact contains:
+- `closure.json`: selected packages and the reason each was added;
+- `dpkg-status.tsv` and `installed-packages.txt`;
+- `install.log`, `result.env`, `quarantined-official-dirs.txt`;
+- `network-ls-remote.txt` when the network test is enabled.
+
+The resolver is not just a control-dependency walk. It also follows ELF
+`DT_NEEDED` entries and maintainer-script shebangs. For the current `git`
+closure it found two requirements that the control audit does not express:
+
+- `libcurl` needs `libzstd.so.1` but does not declare a dependency on `zstd`;
+  the resolver adds `zstd` and its `liblzma` dependency;
+- the `less` maintainer scripts need the custom-prefix `sh`; the resolver adds
+  `dash`.
+
+Those additions are installation closure, not a change to the generated package
+set. The package archives remain the audited artifacts.
+
+If the QEMU container cannot run the Android/bionic environment on a CI runner,
+the workflow must be treated as blocked rather than passing. In that case the
+same `install_custom_prefix_packages.sh` can be run on an ARM64 Android device
+inside Termux with the selected debs mounted or copied into place; the captured
+`result.env` and logs are the required evidence.
+
 ## Local checks
 
 On a machine with Python 3 and `dpkg-deb`:
@@ -118,7 +166,8 @@ python3 -m py_compile \
   scripts/ci/seed_custom_prefix_deb_cache.py \
   scripts/ci/validate_custom_prefix_deb.py \
   scripts/ci/validate_custom_prefix_package_set.py \
-  scripts/ci/write_custom_prefix_provenance.py
+  scripts/ci/write_custom_prefix_provenance.py \
+  scripts/ci/resolve_custom_prefix_package_closure.py
 python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
 ```
 

@@ -1,0 +1,148 @@
+name: Install custom-prefix package proof
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_run_id:
+        description: "Successful custom-prefix package archive run id"
+        required: true
+        type: string
+        default: "48967822223"
+      target_package:
+        description: "Package to install and exercise"
+        required: true
+        type: string
+        default: "git"
+      network_test:
+        description: "Exercise the custom libcurl/OpenSSL HTTPS transport"
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/install_custom_prefix_packages.yml"
+      - "scripts/ci/resolve_custom_prefix_package_closure.py"
+      - "scripts/ci/install_custom_prefix_packages.sh"
+      - "scripts/ci/tests/test_resolve_custom_prefix_package_closure.py"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: custom-prefix-install-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-install-proof-scripts:
+    if: github.event_name == 'pull_request'
+    name: Validate installation proof scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+      - name: Compile and test Python scripts
+        run: |
+          python3 -m py_compile \
+            scripts/ci/resolve_custom_prefix_package_closure.py
+          python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
+          git diff --check
+
+  install-proof:
+    if: github.event_name == 'workflow_dispatch'
+    name: Install and exercise ${{ inputs.target_package }} at the custom prefix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TERMUX_DOCKER_IMAGE: termux/termux-docker@sha256:cd3f166fad38077285a087a61564a1f69de87afab90312ee81033050a731f69a
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+
+      - name: Download verified custom-prefix archives from the package run
+        uses: actions/download-artifact@v6
+        with:
+          pattern: termux-custom-prefix-debs-*
+          path: artifact
+          merge-multiple: true
+          run-id: ${{ inputs.package_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify downloaded archive evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f artifact/SHA256SUMS
+          test -d artifact/audits
+          test -d artifact/provenance
+          find artifact -maxdepth 1 -name '*.deb' | wc -l
+          ls -l artifact/SHA256SUMS artifact/package-set-audit.json
+
+      - name: Resolve the true installation closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p proof
+          python3 scripts/ci/resolve_custom_prefix_package_closure.py \
+            --debs artifact \
+            --audits artifact/audits \
+            --sha256sums artifact/SHA256SUMS \
+            --target "${{ inputs.target_package }}" \
+            --output install-debs \
+            --manifest proof/closure.json
+          cat proof/closure.json
+
+      - name: Install QEMU user emulation for arm64
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Pull the pinned Termux Docker image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/arm64 "$TERMUX_DOCKER_IMAGE"
+          docker image inspect "$TERMUX_DOCKER_IMAGE" --format '{{.Id}} {{.Os}}/{{.Architecture}}'
+
+      - name: Install and exercise the custom-prefix package
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --platform linux/arm64 \
+            --volume "$PWD/install-debs:/install-debs:ro" \
+            --volume "$PWD/scripts/ci/install_custom_prefix_packages.sh:/install-proof.sh:ro" \
+            --volume "$PWD/proof:/proof" \
+            --env TARGET_PACKAGE="${{ inputs.target_package }}" \
+            --env NETWORK_TEST="${{ inputs.network_test && '1' || '0' }}" \
+            --entrypoint /entrypoint_root.sh \
+            "$TERMUX_DOCKER_IMAGE" \
+            /system/bin/sh /install-proof.sh
+
+      - name: Upload installation proof
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: custom-prefix-install-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: proof
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Record installation proof in the job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Custom-prefix installation proof"
+            echo
+            if [[ -f proof/closure.json ]]; then
+              echo "Closure package count: $(python3 -c 'import json; print(json.load(open("proof/closure.json"))["package_count"])')"
+              echo "Closure total bytes: $(python3 -c 'import json; print(json.load(open("proof/closure.json"))["total_bytes"])')"
+            fi
+            if [[ -f proof/result.env ]]; then
+              echo '```'
+              cat proof/result.env
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

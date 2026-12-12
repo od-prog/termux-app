@@ -1,0 +1,188 @@
+#!/system/bin/sh
+# Install and exercise a verified custom-prefix package inside termux-docker.
+#
+# This script is intentionally run with /system/bin/sh from
+# /entrypoint_root.sh.  It installs the archives into
+# /data/data/com.termux.dev/files/usr, then quarantines the official package
+# subtrees and repeats the functional test.  The official opt/aosp tree is
+# preserved because termux-docker links /system to it; that tree is the Android
+# runtime, not an official Termux package installation.
+set -eu
+
+DEBS_DIR=${DEBS_DIR:-/install-debs}
+PREFIX=${PREFIX:-/data/data/com.termux.dev/files/usr}
+ADMINDIR=${ADMINDIR:-/data/data/com.termux.dev/dpkg}
+PROOF_DIR=${PROOF_DIR:-/proof}
+TARGET_PACKAGE=${TARGET_PACKAGE:-git}
+OFFICIAL_PREFIX=${OFFICIAL_PREFIX:-/data/data/com.termux/files/usr}
+NETWORK_TEST=${NETWORK_TEST:-0}
+
+mkdir -p "$PROOF_DIR"
+LOG="$PROOF_DIR/install.log"
+: > "$LOG"
+exec 3>&1
+exec >>"$LOG" 2>&1
+
+finish() {
+    status=$?
+    exec 1>&3 2>&3
+    echo "===== custom-prefix installation proof log ====="
+    if [ -f "$LOG" ]; then
+        /system/bin/cat "$LOG" 2>/dev/null || cat "$LOG" 2>/dev/null || true
+    fi
+    exit "$status"
+}
+trap finish EXIT
+
+log() {
+    printf '%s\n' "$*"
+}
+
+fail() {
+    printf 'ERROR: %s\n' "$*" >&2
+    exit 1
+}
+
+log "date: $(date -u 2>/dev/null || true)"
+log "target: $TARGET_PACKAGE"
+log "prefix: $PREFIX"
+log "official prefix: $OFFICIAL_PREFIX"
+log "system target: $(readlink /system 2>/dev/null || true)"
+log "uname: $(uname -a 2>/dev/null || true)"
+log "id: $(id 2>/dev/null || true)"
+
+test -d "$DEBS_DIR" || fail "Missing debs directory: $DEBS_DIR"
+test -f "$DEBS_DIR/SHA256SUMS.selected" || fail "Missing selected checksums"
+test -x "/system/bin/sh" || fail "Missing Android /system/bin/sh"
+test -x "/system/bin/linker64" || fail "Missing Android linker64"
+command -v dpkg >/dev/null 2>&1 || fail "dpkg is not available"
+
+log "=== Verifying selected archive checksums ==="
+(cd "$DEBS_DIR" && sha256sum -c SHA256SUMS.selected)
+
+log "=== Preparing isolated dpkg database ==="
+rm -rf "$ADMINDIR"
+mkdir -p "$ADMINDIR/info" "$ADMINDIR/updates" "$ADMINDIR/triggers" "$PREFIX"
+: > "$ADMINDIR/status"
+: > "$ADMINDIR/diversions"
+: > "$ADMINDIR/statoverride"
+: > "$ADMINDIR/available"
+
+log "=== Unpacking custom-prefix archives ==="
+dpkg --admindir="$ADMINDIR" --force-architecture --force-confnew --unpack "$DEBS_DIR"/*.deb
+
+log "=== Configuring custom-prefix archives ==="
+dpkg --admindir="$ADMINDIR" --force-confnew --configure -a
+
+log "=== Installed package status ==="
+dpkg-query --admindir="$ADMINDIR" -W -f='${Package}\t${Version}\t${Status}\n' \
+    > "$PROOF_DIR/dpkg-status.tsv"
+cat "$PROOF_DIR/dpkg-status.tsv"
+status_failure=0
+while IFS="$(printf '\t')" read -r package version status1 status2 status3; do
+    if [ "$status1/$status2/$status3" != "install/ok/installed" ]; then
+        log "Not installed: $package $version ($status1 $status2 $status3)"
+        status_failure=1
+    fi
+done < "$PROOF_DIR/dpkg-status.tsv"
+if [ "$status_failure" -ne 0 ]; then
+    fail "One or more selected packages are not installed"
+fi
+log "All selected packages are installed."
+dpkg-query --admindir="$ADMINDIR" -W -f='${Package}\n' | sort \
+    > "$PROOF_DIR/installed-packages.txt"
+
+export HOME="$PREFIX/home"
+export TMPDIR="$PREFIX/tmp"
+export PATH="$PREFIX/bin:/system/bin"
+export GIT_EXEC_PATH="$PREFIX/libexec/git-core"
+export GIT_PAGER=cat
+export PAGER=cat
+export GIT_TERMINAL_PROMPT=0
+export SSL_CERT_FILE="$PREFIX/etc/tls/cert.pem"
+mkdir -p "$HOME" "$TMPDIR"
+
+test -x "$PREFIX/bin/git" || fail "Git was not installed at the custom prefix"
+git_bin="$(command -v git)"
+test "$git_bin" = "$PREFIX/bin/git" || fail "Git resolves outside the custom prefix: $git_bin"
+
+log "=== Installed git binary ==="
+log "git path: $git_bin"
+log "git version: $(git --version)"
+log "git exec path: $(git --exec-path)"
+log "git runpath check: $(readlink -f "$git_bin")"
+
+run_git_proof() {
+    label=$1
+    work="$PREFIX/home/git-proof-$label"
+    rm -rf "$work"
+    mkdir -p "$work"
+    cd "$work" || fail "Cannot enter $work"
+    git init --initial-branch=main repo >>"$LOG" 2>&1
+    cd repo || fail "Cannot enter git repository"
+    git config user.name "Custom Prefix Installation Proof"
+    git config user.email "custom-prefix-proof@example.invalid"
+    printf 'custom-prefix installation proof: %s\n' "$label" > README.md
+    git add README.md
+    git commit -m "prove custom-prefix git installation ($label)" >>"$LOG" 2>&1
+    commit=$(git rev-parse HEAD)
+    git fsck --full >>"$LOG" 2>&1
+    status=$(git status --porcelain)
+    test -z "$status" || fail "Repository is not clean after $label commit"
+    printf '%s\n' "$commit"
+    return 0
+}
+
+log "=== Functional git test before official-prefix quarantine ==="
+commit_before=$(run_git_proof before)
+test -n "$commit_before" || fail "Could not create the before-quarantine commit"
+log "before commit: $commit_before"
+
+if [ "$NETWORK_TEST" = "1" ]; then
+    log "=== HTTPS transport test with custom libcurl/OpenSSL ==="
+    if git ls-remote https://github.com/git/git.git HEAD \
+        > "$PROOF_DIR/network-ls-remote.txt" 2>&1; then
+        log "HTTPS ls-remote passed."
+    else
+        fail "HTTPS ls-remote failed; see network-ls-remote.txt"
+    fi
+fi
+
+log "=== Quarantining official Termux package subtrees ==="
+QUARANTINE_ROOT="$OFFICIAL_PREFIX.disabled-by-install-proof"
+rm -rf "$QUARANTINE_ROOT"
+/system/bin/mkdir -p "$QUARANTINE_ROOT"
+: > "$PROOF_DIR/quarantined-official-dirs.txt"
+for name in bin lib libexec share etc include var tmp home; do
+    if [ -e "$OFFICIAL_PREFIX/$name" ]; then
+        /system/bin/mv "$OFFICIAL_PREFIX/$name" "$QUARANTINE_ROOT/$name"
+        printf '%s\n' "$name" >> "$PROOF_DIR/quarantined-official-dirs.txt"
+    fi
+done
+if [ -e "$OFFICIAL_PREFIX/opt/aosp" ]; then
+    log "Preserved official opt/aosp because /system resolves to it."
+    readlink -f /system > "$PROOF_DIR/system-target.txt" 2>/dev/null || true
+fi
+test ! -e "$OFFICIAL_PREFIX/bin/git" || fail "Official git is still accessible"
+test -x "$PREFIX/bin/git" || fail "Custom git disappeared during quarantine"
+
+log "=== Functional git test after official-prefix quarantine ==="
+commit_after=$(run_git_proof after)
+test -n "$commit_after" || fail "Could not create the after-quarantine commit"
+log "after commit: $commit_after"
+
+git_version=$(git --version)
+git_exec_path=$(git --exec-path)
+{
+    printf 'target_package=%s\n' "$TARGET_PACKAGE"
+    printf 'git_version=%s\n' "$git_version"
+    printf 'git_exec_path=%s\n' "$git_exec_path"
+    printf 'before_commit=%s\n' "$commit_before"
+    printf 'after_commit=%s\n' "$commit_after"
+    printf 'network_test=%s\n' "$NETWORK_TEST"
+    printf 'official_prefix_quarantined=%s\n' "$QUARANTINE_ROOT"
+    printf 'system_target=%s\n' "$(readlink -f /system 2>/dev/null || true)"
+} > "$PROOF_DIR/result.env"
+
+log "=== Installation proof completed ==="
+log "custom prefix works before and after official-prefix quarantine"

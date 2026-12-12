@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""Resolve the runtime and installation closure for a custom-prefix package.
+
+The package-set audit follows the control-file dependency graph.  That is not
+enough to install a package: an ELF may need a shared library that is not
+declared in Depends, and a maintainer script may need an interpreter from the
+custom prefix.  This resolver starts from one or more targets, follows control
+dependencies, inspects ELF DT_NEEDED entries, and inspects maintainer-script
+shebangs.  It then copies and verifies the selected archives.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import posixpath
+import struct
+import sys
+import tarfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from validate_custom_prefix_package_set import (  # noqa: E402
+    parse_dependency_field,
+    parse_provides,
+)
+
+CUSTOM_PREFIX = "data/data/com.termux.dev/files/usr"
+CUSTOM_PREFIX_SLASH = "/" + CUSTOM_PREFIX
+SYSTEM_SONAMES = {
+    "libc.so",
+    "libdl.so",
+    "libm.so",
+    "liblog.so",
+    "libandroid.so",
+    "libnativehelper.so",
+    "libutils.so",
+    "libcutils.so",
+    "libhardware.so",
+}
+MAINTAINER_SCRIPT_NAMES = {"preinst", "postinst", "prerm", "postrm"}
+
+
+@dataclass
+class Package:
+    name: str
+    deb: str
+    version: str
+    path: Path
+    depends: list[list[tuple[str, str | None, str | None]]] = field(default_factory=list)
+    pre_depends: list[list[tuple[str, str | None, str | None]]] = field(default_factory=list)
+    provides: list[tuple[str, str | None]] = field(default_factory=list)
+    symlinks: list[dict] = field(default_factory=list)
+    maintainer_scripts: list[str] = field(default_factory=list)
+
+
+def _control_value(value: object) -> str:
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value)
+    return str(value or "")
+
+
+def load_package_set(audits: Path) -> dict[str, Package]:
+    packages: dict[str, Package] = {}
+    for audit_path in sorted(audits.glob("*.json")):
+        try:
+            audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise SystemExit(f"Invalid audit report {audit_path}: {error}") from error
+        name = str(audit.get("package", "")).lower()
+        deb = str(audit.get("deb", ""))
+        if not name or not deb:
+            raise SystemExit(f"Audit report lacks package/deb fields: {audit_path}")
+        if name in packages:
+            raise SystemExit(f"Duplicate package in audit set: {name}")
+        packages[name] = Package(
+            name=name,
+            deb=deb,
+            version=str(audit.get("version", "")),
+            path=audits.parent / deb,
+            depends=parse_dependency_field(_control_value(audit.get("depends"))),
+            pre_depends=parse_dependency_field(_control_value(audit.get("pre_depends"))),
+            provides=parse_provides(_control_value(audit.get("provides"))),
+            symlinks=list(audit.get("symlinks") or []),
+            maintainer_scripts=list(audit.get("maintainer_scripts") or []),
+        )
+    return packages
+
+
+def ar_members(deb: Path) -> list[tuple[str, bytes]]:
+    data = deb.read_bytes()
+    if data[:8] != b"!<arch>\n":
+        raise SystemExit(f"Not a Debian archive: {deb}")
+    members: list[tuple[str, bytes]] = []
+    offset = 8
+    while offset < len(data):
+        header = data[offset : offset + 60]
+        if len(header) != 60:
+            raise SystemExit(f"Truncated ar member header in {deb}")
+        name = header[:16].decode("ascii", "replace").strip()
+        try:
+            size = int(header[48:58].decode("ascii").strip())
+        except ValueError as error:
+            raise SystemExit(f"Invalid ar member size in {deb}") from error
+        start = offset + 60
+        end = start + size
+        members.append((name.rstrip("/"), data[start:end]))
+        offset = end + (size & 1)
+    return members
+
+
+def deb_member(deb: Path, prefix: str) -> bytes:
+    for name, data in ar_members(deb):
+        if name.startswith(prefix):
+            return data
+    raise SystemExit(f"{deb} does not contain {prefix}")
+
+
+def data_tar(deb: Path) -> tarfile.TarFile:
+    return tarfile.open(fileobj=io.BytesIO(deb_member(deb, "data.tar")), mode="r:*")
+
+
+def control_tar(deb: Path) -> tarfile.TarFile:
+    return tarfile.open(fileobj=io.BytesIO(deb_member(deb, "control.tar")), mode="r:*")
+
+
+def _tar_member_basename(name: str) -> str:
+    return posixpath.basename(name.rstrip("/"))
+
+
+def payload_names(package: Package) -> set[str]:
+    names: set[str] = set()
+    with data_tar(package.path) as archive:
+        for member in archive.getmembers():
+            names.add(_tar_member_basename(member.name))
+            if member.issym():
+                names.add(_tar_member_basename(member.linkname))
+    return names
+
+
+def maintainer_script_interpreters(package: Package) -> set[str]:
+    interpreters: set[str] = set()
+    with control_tar(package.path) as archive:
+        for member in archive.getmembers():
+            if not member.isfile():
+                continue
+            if _tar_member_basename(member.name) not in MAINTAINER_SCRIPT_NAMES:
+                continue
+            extracted = archive.extractfile(member)
+            if extracted is None:
+                continue
+            first_line = extracted.readline().decode("utf-8", "replace").strip()
+            if not first_line.startswith("#!"):
+                continue
+            interpreter = first_line[2:].strip().split()[0]
+            if interpreter.startswith(CUSTOM_PREFIX_SLASH + "/"):
+                interpreters.add(posixpath.basename(interpreter))
+    return interpreters
+
+
+def _cstring(data: bytes, offset: int) -> str:
+    end = data.find(b"\0", offset)
+    if end < 0:
+        end = len(data)
+    return data[offset:end].decode("utf-8", "replace")
+
+
+def elf_needed(data: bytes) -> set[str]:
+    if data[:4] != b"\x7fELF":
+        return set()
+    if data[4] != 2 or data[5] != 1:
+        raise SystemExit("Expected 64-bit little-endian ELF in aarch64 package")
+    if len(data) < 0x40:
+        raise SystemExit("Truncated ELF header")
+    section_offset = struct.unpack_from("<Q", data, 0x28)[0]
+    section_size = struct.unpack_from("<H", data, 0x3A)[0]
+    section_count = struct.unpack_from("<H", data, 0x3C)[0]
+    string_section = struct.unpack_from("<H", data, 0x3E)[0]
+    if section_offset == 0 or section_count == 0 or string_section >= section_count:
+        return set()
+    sections = [
+        struct.unpack_from("<IIQQQQIIQQ", data, section_offset + index * section_size)
+        for index in range(section_count)
+    ]
+    section_header = sections[string_section]
+    section_names = data[section_header[4] : section_header[4] + section_header[5]]
+    by_name = {_cstring(section_names, section[0]): section for section in sections}
+    dynamic = by_name.get(".dynamic")
+    dynamic_strings = by_name.get(".dynstr")
+    if dynamic is None or dynamic_strings is None:
+        return set()
+    strings = data[dynamic_strings[4] : dynamic_strings[4] + dynamic_strings[5]]
+    needed: set[str] = set()
+    for offset in range(dynamic[4], dynamic[4] + dynamic[5], 16):
+        tag, value = struct.unpack_from("<QQ", data, offset)
+        if tag == 0:
+            break
+        if tag == 1:
+            needed.add(_cstring(strings, value))
+    return needed
+
+
+def elf_dependencies(package: Package) -> set[str]:
+    needed: set[str] = set()
+    with data_tar(package.path) as archive:
+        for member in archive.getmembers():
+            if not member.isfile() or member.size == 0:
+                continue
+            extracted = archive.extractfile(member)
+            if extracted is None:
+                continue
+            data = extracted.read()
+            if data[:4] == b"\x7fELF":
+                needed.update(elf_needed(data))
+    return needed
+
+
+def _alternative_package(
+    alternative: tuple[str, str | None, str | None],
+    packages: dict[str, Package],
+    virtual: dict[str, list[Package]],
+) -> Package | None:
+    name = alternative[0].lower()
+    if name in packages:
+        return packages[name]
+    candidates = virtual.get(name)
+    return candidates[0] if candidates else None
+
+
+def control_closure(
+    targets: list[str],
+    packages: dict[str, Package],
+    virtual: dict[str, list[Package]],
+) -> tuple[dict[str, Package], dict[str, set[str]], list[str]]:
+    selected: dict[str, Package] = {}
+    reasons: dict[str, set[str]] = {target: {"requested"} for target in targets}
+    missing: list[str] = []
+    queue: list[str] = list(targets)
+    while queue:
+        requested = queue.pop(0)
+        package = packages.get(requested)
+        if package is None:
+            candidates = virtual.get(requested)
+            package = candidates[0] if candidates else None
+        if package is None:
+            missing.append(requested)
+            continue
+        if package.name in selected:
+            continue
+        selected[package.name] = package
+        reasons.setdefault(package.name, set()).add("control")
+        for clause in package.pre_depends + package.depends:
+            dependency = next(
+                (
+                    resolved
+                    for resolved in (
+                        _alternative_package(alternative, packages, virtual)
+                        for alternative in clause
+                    )
+                    if resolved is not None
+                ),
+                None,
+            )
+            if dependency is None:
+                missing.append(" | ".join(alternative[0] for alternative in clause))
+                continue
+            reasons.setdefault(dependency.name, set()).add(f"control:{package.name}")
+            if dependency.name not in selected:
+                queue.append(dependency.name)
+    return selected, reasons, missing
+
+
+def _provider_from_symlinks(
+    soname: str,
+    packages: dict[str, Package],
+) -> Package | None:
+    for package in packages.values():
+        for symlink in package.symlinks:
+            if _tar_member_basename(symlink.get("path", "")) == soname:
+                return package
+            if _tar_member_basename(symlink.get("target", "")) == soname:
+                return package
+    return None
+
+
+def _provider_from_payload(
+    soname: str,
+    packages: dict[str, Package],
+    cache: dict[str, set[str]],
+) -> Package | None:
+    for name in sorted(packages):
+        package = packages[name]
+        if name not in cache:
+            cache[name] = payload_names(package)
+        if soname in cache[name]:
+            return package
+    return None
+
+
+def provider_for_soname(
+    soname: str,
+    packages: dict[str, Package],
+    payload_cache: dict[str, set[str]],
+) -> Package | None:
+    provider = _provider_from_symlinks(soname, packages)
+    if provider is not None:
+        return provider
+    return _provider_from_payload(soname, packages, payload_cache)
+
+
+def _merge_control_closure(
+    package_names: list[str],
+    packages: dict[str, Package],
+    virtual: dict[str, list[Package]],
+    selected: dict[str, Package],
+    reasons: dict[str, set[str]],
+    missing: list[str],
+) -> bool:
+    resolved, resolved_reasons, resolved_missing = control_closure(
+        package_names, packages, virtual
+    )
+    missing.extend(resolved_missing)
+    added = False
+    for name, package in resolved.items():
+        if name not in selected:
+            selected[name] = package
+            added = True
+        reasons.setdefault(name, set()).update(resolved_reasons.get(name, set()))
+    return added
+
+
+def resolve_installation_closure(
+    targets: list[str],
+    includes: list[str],
+    packages: dict[str, Package],
+    *,
+    allow_system_sonames: set[str] | None = None,
+) -> tuple[dict[str, Package], dict[str, set[str]], list[str], list[str]]:
+    allow_system_sonames = SYSTEM_SONAMES if allow_system_sonames is None else allow_system_sonames
+    virtual: dict[str, list[Package]] = {}
+    for package in packages.values():
+        for provided, _version in package.provides:
+            virtual.setdefault(provided, []).append(package)
+
+    selected, reasons, missing = control_closure(targets, packages, virtual)
+    for include in includes:
+        resolved = packages.get(include) or (virtual.get(include) or [None])[0]
+        if resolved is None:
+            missing.append(include)
+            continue
+        reasons.setdefault(resolved.name, set()).add("explicit")
+        _merge_control_closure(
+            [resolved.name], packages, virtual, selected, reasons, missing
+        )
+        reasons.setdefault(resolved.name, set()).discard("requested")
+
+    payload_cache: dict[str, set[str]] = {}
+    while True:
+        progress = False
+        provided_sonames: dict[str, str] = {}
+        for package in selected.values():
+            if package.name not in payload_cache:
+                payload_cache[package.name] = payload_names(package)
+            for name in payload_cache[package.name]:
+                provided_sonames.setdefault(name, package.name)
+
+        needed_by: dict[str, set[str]] = {}
+        for package in selected.values():
+            for soname in elf_dependencies(package):
+                if soname in provided_sonames or soname in allow_system_sonames:
+                    continue
+                needed_by.setdefault(soname, set()).add(package.name)
+
+        for soname, dependants in sorted(needed_by.items()):
+            provider = provider_for_soname(soname, packages, payload_cache)
+            if provider is None:
+                missing.append(soname)
+                continue
+            reasons.setdefault(provider.name, set()).add(f"elf:{soname}")
+            for dependant in dependants:
+                reasons.setdefault(dependant, set()).add(f"elf-needer:{soname}")
+            if _merge_control_closure(
+                [provider.name], packages, virtual, selected, reasons, missing
+            ):
+                progress = True
+            reasons.setdefault(provider.name, set()).discard("requested")
+            if provider.name not in selected:
+                missing.append(soname)
+
+        script_interpreters: dict[str, set[str]] = {}
+        for package in selected.values():
+            for interpreter in maintainer_script_interpreters(package):
+                script_interpreters.setdefault(interpreter, set()).add(package.name)
+        for interpreter, scripts in sorted(script_interpreters.items()):
+            if any(interpreter in payload_cache.get(name, set()) for name in selected):
+                continue
+            provider = provider_for_soname(interpreter, packages, payload_cache)
+            if provider is None:
+                missing.append(interpreter)
+                continue
+            reasons.setdefault(provider.name, set()).add(f"script:{interpreter}")
+            for script in scripts:
+                reasons.setdefault(script, set()).add(f"script-needer:{interpreter}")
+            if _merge_control_closure(
+                [provider.name], packages, virtual, selected, reasons, missing
+            ):
+                progress = True
+            reasons.setdefault(provider.name, set()).discard("requested")
+            if provider.name not in selected:
+                missing.append(interpreter)
+
+        if missing or not progress:
+            break
+
+    return selected, reasons, missing, sorted(allow_system_sonames)
+
+
+def read_sha256sums(path: Path) -> dict[str, str]:
+    checksums: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        digest, _, filename = line.partition("  ")
+        if not digest or not filename:
+            raise SystemExit(f"Invalid SHA256SUMS line: {line!r}")
+        checksums[posixpath.basename(filename)] = digest
+    return checksums
+
+
+def copy_selected_debs(
+    selected: dict[str, Package],
+    output: Path,
+    sha256sums: Path,
+) -> dict[str, dict]:
+    checksums = read_sha256sums(sha256sums)
+    output.mkdir(parents=True, exist_ok=True)
+    records: dict[str, dict] = {}
+    for package in selected.values():
+        expected = checksums.get(package.deb)
+        if expected is None:
+            raise SystemExit(f"Missing checksum for {package.deb} in {sha256sums}")
+        source = package.path
+        data = source.read_bytes()
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != expected:
+            raise SystemExit(
+                f"Checksum mismatch for {package.deb}: got {actual}, expected {expected}"
+            )
+        destination = output / package.deb
+        destination.write_bytes(data)
+        records[package.name] = {
+            "deb": package.deb,
+            "sha256": actual,
+            "size_bytes": len(data),
+        }
+    with (output / "SHA256SUMS.selected").open("w", encoding="utf-8", newline="\n") as handle:
+        for package in sorted(selected.values(), key=lambda item: item.deb):
+            handle.write(f"{records[package.name]['sha256']}  {package.deb}\n")
+    return records
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--debs", type=Path, required=True)
+    parser.add_argument("--audits", type=Path, required=True)
+    parser.add_argument("--sha256sums", type=Path, required=True)
+    parser.add_argument("--target", action="append", required=True)
+    parser.add_argument("--include", action="append", default=[])
+    parser.add_argument("--allow-system-soname", action="append", default=[])
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, required=True)
+    args = parser.parse_args()
+
+    packages = load_package_set(args.audits)
+    for package in packages.values():
+        package.path = args.debs / package.deb
+        if not package.path.is_file():
+            raise SystemExit(f"Missing archive: {package.path}")
+
+    allowed = set(SYSTEM_SONAMES)
+    allowed.update(args.allow_system_soname)
+    selected, reasons, missing, allowed_system = resolve_installation_closure(
+        args.target,
+        args.include,
+        packages,
+        allow_system_sonames=allowed,
+    )
+    if missing:
+        raise SystemExit("Unresolved installation requirements: " + ", ".join(sorted(set(missing))))
+
+    records = copy_selected_debs(selected, args.output, args.sha256sums)
+    manifest = {
+        "schema": 1,
+        "prefix": "/" + CUSTOM_PREFIX,
+        "targets": args.target,
+        "includes": args.include,
+        "package_count": len(selected),
+        "total_bytes": sum(record["size_bytes"] for record in records.values()),
+        "system_sonames": allowed_system,
+        "packages": [
+            {
+                "package": package.name,
+                "version": package.version,
+                "deb": package.deb,
+                "sha256": records[package.name]["sha256"],
+                "size_bytes": records[package.name]["size_bytes"],
+                "reasons": sorted(reasons.get(package.name, set())),
+            }
+            for package in sorted(selected.values(), key=lambda item: item.name)
+        ],
+    }
+    args.manifest.parent.mkdir(parents=True, exist_ok=True)
+    args.manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(
+        f"Selected {manifest['package_count']} packages "
+        f"({manifest['total_bytes']} bytes) for {', '.join(args.target)}"
+    )
+    for package in manifest["packages"]:
+        reasons = ",".join(package["reasons"])
+        print(f"  {package['package']:24} {package['deb']:55} {reasons}")
+
+
+if __name__ == "__main__":
+    main()
