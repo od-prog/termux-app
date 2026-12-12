@@ -1,0 +1,466 @@
+name: Build custom-prefix package archives
+
+on:
+  push:
+    branches:
+      - proof/custom-prefix-package-archives
+  pull_request:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/build_custom_prefix_packages.yml"
+      - "scripts/ci/**"
+  workflow_dispatch:
+    inputs:
+      termux_packages_ref:
+        description: "Pinned termux/termux-packages commit"
+        required: true
+        type: string
+        default: "4ab6d15787bd8e7bf697f78e73c008bad0037c55"
+      force_rebuild:
+        description: "Ignore the cached package set and rebuild from source"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-prefix-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-package-archive-workflow:
+    if: github.event_name == 'pull_request'
+    name: Validate package archive workflow
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+      - name: Compile and test CI scripts
+        run: |
+          python3 -m py_compile \
+            scripts/ci/seed_custom_prefix_deb_cache.py \
+            scripts/ci/validate_custom_prefix_deb.py \
+            scripts/ci/validate_custom_prefix_package_set.py \
+            scripts/ci/write_custom_prefix_provenance.py
+          python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = [
+              line.strip()
+              for line in Path("scripts/ci/custom-prefix-package-set.txt").read_text().splitlines()
+              if line.strip() and not line.lstrip().startswith("#")
+          ]
+          if not lines:
+              raise SystemExit("Package set is empty")
+          if len(lines) != len(set(lines)):
+              raise SystemExit(f"Package set contains duplicates: {lines}")
+          print("Package set targets: " + " ".join(lines))
+          PY
+          git diff --check
+
+  build-package-archives:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/proof/custom-prefix-package-archives')
+    name: Build and audit ARM64 custom-prefix package archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+        with:
+          path: termux-app
+
+      - name: Checkout pinned upstream termux-packages
+        uses: actions/checkout@v6
+        with:
+          repository: termux/termux-packages
+          ref: ${{ inputs.termux_packages_ref || '4ab6d15787bd8e7bf697f78e73c008bad0037c55' }}
+          path: termux-packages
+
+      - name: Verify pinned upstream revision
+        working-directory: termux-packages
+        shell: bash
+        env:
+          EXPECTED_REF: ${{ inputs.termux_packages_ref || '4ab6d15787bd8e7bf697f78e73c008bad0037c55' }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REF"
+          echo "TERMUX_PACKAGES_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Apply bounded retries to transient upstream Git source fetches
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../termux-app/scripts/ci/patch_upstream_git_clone_retry.py scripts/build/get_source/termux_git_clone_src.sh
+          bash -n scripts/build/get_source/termux_git_clone_src.sh
+          grep -n -A35 -B5 'clone_max_attempts=4' scripts/build/get_source/termux_git_clone_src.sh
+
+      - name: Resolve and pin builder image digest
+        id: builder-image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/termux/package-builder:latest"
+          docker pull "$image"
+          digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" \
+            | sed -n 's|^ghcr.io/termux/package-builder@\(sha256:[0-9a-f]\{64\}\)$|\1|p' | head -n 1)"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Could not resolve a valid builder image digest: '$digest'" >&2
+            exit 1
+          fi
+          pinned="ghcr.io/termux/package-builder@$digest"
+          docker image inspect "$pinned" >/dev/null
+          echo "TERMUX_BUILDER_IMAGE_NAME=$pinned" >> "$GITHUB_ENV"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
+
+      - name: Configure custom Termux package identity in upstream build system
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("scripts/properties.sh")
+          s = p.read_text()
+          old = 'TERMUX_APP__PACKAGE_NAME="com.termux"'
+          new = 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"'
+          if s.count(old) != 1:
+              raise SystemExit("Upstream package identity declaration changed; refusing an unsafe patch")
+          p.write_text(s.replace(old, new, 1))
+          PY
+          grep -n 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"' scripts/properties.sh
+
+      - name: Resolve package set and cache identity
+        id: package-set
+        working-directory: termux-app
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="scripts/ci/custom-prefix-package-set.txt"
+          mapfile -t packages < <(sed -e 's/#.*//' "$file" | sed '/^[[:space:]]*$/d' | xargs -r -n1)
+          if (( ${#packages[@]} == 0 )); then
+            echo "Package set is empty" >&2
+            exit 1
+          fi
+          duplicates="$(printf '%s\n' "${packages[@]}" | sort | uniq -d)"
+          if [[ -n "$duplicates" ]]; then
+            echo "Package set contains duplicate targets: $duplicates" >&2
+            exit 1
+          fi
+          hash="$(sha256sum "$file" | cut -d' ' -f1)"
+          {
+            echo "hash=$hash"
+            echo "targets=${packages[*]}"
+          } >> "$GITHUB_OUTPUT"
+          printf '%s\n' "${packages[@]}" > "$RUNNER_TEMP/package-targets.txt"
+          echo "Package targets: ${packages[*]}"
+          echo "Package set hash: $hash"
+
+      - name: Record workflow and audit-script digest
+        id: workflow-hash
+        working-directory: termux-app
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            .github/workflows/build_custom_prefix_packages.yml
+            scripts/ci/seed_custom_prefix_deb_cache.py
+            scripts/ci/validate_custom_prefix_deb.py
+            scripts/ci/validate_custom_prefix_package_set.py
+            scripts/ci/write_custom_prefix_provenance.py
+            scripts/ci/custom-prefix-package-set.txt
+          )
+          hash="$(sha256sum "${files[@]}" | sha256sum | cut -d' ' -f1)"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "Workflow hash: $hash"
+
+      - name: Restore custom-prefix package deb cache
+        id: deb-cache
+        if: inputs.force_rebuild != true
+        uses: actions/cache/restore@v4
+        with:
+          path: termux-packages/output/.ci-deb-cache
+          key: termux-pkg-debs-v1-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref || '4ab6d15787bd8e7bf697f78e73c008bad0037c55' }}-${{ steps.builder-image.outputs.digest }}-${{ steps.package-set.outputs.hash }}-${{ steps.workflow-hash.outputs.hash }}
+
+      - name: Reclaim runner disk space before the large LLVM build
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Diagnose and enforce AppArmor/seccomp isolation
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y strace
+          test -f scripts/profile.json
+          test -f scripts/profile-restricted.apparmor
+          grep -q -- '--security-opt seccomp=' scripts/run-docker.sh
+          grep -q -- '--security-opt apparmor=' scripts/run-docker.sh
+          command -v apparmor_parser
+          sudo apparmor_parser --version
+          sudo aa-status
+          sudo aa-status --enabled
+          docker version
+
+      - name: Prepare writable package output directories
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          output_dir="$PWD/output"
+          test -d "$PWD"
+          sudo install -d -m 0777 "$output_dir" "$output_dir/logs" "$output_dir/audits" "$output_dir/provenance"
+          sudo chmod -R a+rwX "$output_dir"
+          rm -f "$output_dir/.reuse-debs"
+          stat -c '%A %a %U:%G %n' "$output_dir" "$output_dir/logs" "$output_dir/audits" "$output_dir/provenance"
+
+      - name: Audit cached debs before extraction
+        if: inputs.force_rebuild != true && steps.deb-cache.outputs.cache-hit == 'true'
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          debs=(output/.ci-deb-cache/*.deb)
+          shopt -u nullglob
+          if (( ${#debs[@]} == 0 )); then
+            echo "Cached deb set is empty" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/cache-audits"
+          for deb in "${debs[@]}"; do
+            name="$(basename "$deb")"
+            package="$(dpkg-deb --field "$deb" Package)"
+            architecture="$(dpkg-deb --field "$deb" Architecture)"
+            python3 ../termux-app/scripts/ci/validate_custom_prefix_deb.py \
+              "$deb" \
+              --report "$RUNNER_TEMP/cache-audits/$name.json" \
+              --expected-package "$package" \
+              --expected-architecture "$architecture" \
+              --skip-licenses-check >/dev/null
+          done
+          echo "Audited ${#debs[@]} cached debs before extraction"
+
+      - name: Seed verified cached debs into builder container
+        if: inputs.force_rebuild != true && steps.deb-cache.outputs.cache-hit == 'true'
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -m 0644 ../termux-app/scripts/ci/seed_custom_prefix_deb_cache.py output/.ci-seed-debs.py
+          sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" \
+            ./scripts/run-docker.sh \
+            bash -c '
+              set -euo pipefail
+              sudo mkdir -p /data
+              sudo chown builder:builder /data
+              python3 /home/builder/termux-packages/output/.ci-seed-debs.py \
+                --cache /home/builder/termux-packages/output/.ci-deb-cache \
+                --output /home/builder/termux-packages/output \
+                --built-packages /data/data/.built-packages \
+                --prefix /data/data/com.termux.dev/files/usr \
+                --architecture aarch64 \
+                --source-ref "$1" \
+                --builder-digest "$2" \
+                --package-set-hash "$3" \
+                --workflow-hash "$4"
+            ' bash \
+              "$TERMUX_PACKAGES_SHA" \
+              "${{ steps.builder-image.outputs.digest }}" \
+              "${{ steps.package-set.outputs.hash }}" \
+              "${{ steps.workflow-hash.outputs.hash }}"
+
+      - name: Build representative custom-prefix package closure
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t packages < "$RUNNER_TEMP/package-targets.txt"
+          for package in "${packages[@]}"; do
+            if [[ ! -d "packages/$package" && ! -d "disabled-packages/$package" ]]; then
+              echo "Unknown upstream package target: $package" >&2
+              exit 1
+            fi
+          done
+          set +e
+          sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" \
+            strace -f -s 512 -e trace=execve,execveat \
+            -o "$RUNNER_TEMP/run-docker-execve.log" \
+            ./scripts/run-docker.sh \
+            ./build-package.sh -a aarch64 "${packages[@]}" 2>&1 \
+            | tee output/logs/build.log
+          build_status=${PIPESTATUS[0]}
+          set -e
+          echo "=== build-package exit status: $build_status ==="
+          if [[ -f "$RUNNER_TEMP/run-docker-execve.log" ]]; then
+            tail -n 200 "$RUNNER_TEMP/run-docker-execve.log"
+          fi
+          if [[ "$build_status" -ne 0 ]]; then
+            exit "$build_status"
+          fi
+          shopt -s nullglob
+          for package in "${packages[@]}"; do
+            matches=(output/"${package}"_*.deb)
+            if (( ${#matches[@]} == 0 )); then
+              echo "No .deb was produced for target: $package" >&2
+              exit 1
+            fi
+          done
+          clang_debs=(output/clang_*.deb)
+          shopt -u nullglob
+          if (( ${#clang_debs[@]} == 0 )); then
+            echo "The libllvm build did not produce the expected clang subpackage" >&2
+            exit 1
+          fi
+          find output -maxdepth 1 -type f -name '*.deb' -printf '%f\n' | sort
+
+      - name: Audit every generated custom-prefix Debian archive
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          debs=(output/*.deb)
+          shopt -u nullglob
+          if (( ${#debs[@]} == 0 )); then
+            echo "No .deb files found to audit" >&2
+            exit 1
+          fi
+          : > output/audits/audit.log
+          for deb in "${debs[@]}"; do
+            name="$(basename "$deb")"
+            package="$(dpkg-deb --field "$deb" Package)"
+            architecture="$(dpkg-deb --field "$deb" Architecture)"
+            dpkg-deb --info "$deb" >/dev/null
+            dpkg-deb --contents "$deb" >/dev/null
+            echo "=== Auditing $name ($package:$architecture) ===" | tee -a output/audits/audit.log
+            python3 ../termux-app/scripts/ci/validate_custom_prefix_deb.py \
+              "$deb" \
+              --report "output/audits/$name.json" \
+              --expected-package "$package" \
+              --expected-architecture "$architecture" \
+              --skip-licenses-check >> output/audits/audit.log 2>&1
+          done
+          python3 ../termux-app/scripts/ci/validate_custom_prefix_package_set.py \
+            --debs output \
+            --audits output/audits \
+            --expected-architecture aarch64 \
+            --report output/package-set-audit.json
+
+      - name: Record per-package provenance and logs
+        working-directory: termux-packages
+        shell: bash
+        env:
+          BUILDER_DIGEST: ${{ steps.builder-image.outputs.digest }}
+          PACKAGE_SET_HASH: ${{ steps.package-set.outputs.hash }}
+          WORKFLOW_HASH: ${{ steps.workflow-hash.outputs.hash }}
+        run: |
+          set -euo pipefail
+          export SOURCE_REF="$TERMUX_PACKAGES_SHA"
+          python3 ../termux-app/scripts/ci/write_custom_prefix_provenance.py \
+            --debs output \
+            --audits output/audits \
+            --out output/provenance \
+            --build-log output/logs/build.log \
+            --source-ref "$SOURCE_REF" \
+            --builder-digest "$BUILDER_DIGEST" \
+            --package-set-hash "$PACKAGE_SET_HASH" \
+            --workflow-hash "$WORKFLOW_HASH" \
+            --commit "${{ github.sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --run-attempt "${{ github.run_attempt }}" \
+            --prefix /data/data/com.termux.dev/files/usr
+          sha256sum output/*.deb | tee output/SHA256SUMS
+
+      - name: Stage package deb cache with provenance manifest
+        id: stage-cache
+        if: success() && inputs.force_rebuild != true && steps.deb-cache.outputs.cache-hit != 'true'
+        working-directory: termux-packages
+        shell: bash
+        env:
+          BUILDER_DIGEST: ${{ steps.builder-image.outputs.digest }}
+          PACKAGE_SET_HASH: ${{ steps.package-set.outputs.hash }}
+          WORKFLOW_HASH: ${{ steps.workflow-hash.outputs.hash }}
+        run: |
+          set -euo pipefail
+          export SOURCE_REF="$TERMUX_PACKAGES_SHA"
+          rm -rf output/.ci-deb-cache
+          mkdir -p output/.ci-deb-cache
+          cp -f output/*.deb output/.ci-deb-cache/
+          (cd output/.ci-deb-cache && sha256sum -- *.deb > sha256sums)
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          cache = Path("output/.ci-deb-cache")
+          debs = sorted(cache.glob("*.deb"))
+          manifest = {
+              "schema": 1,
+              "app_package": "com.termux.dev",
+              "prefix": "/data/data/com.termux.dev/files/usr",
+              "architecture": "aarch64",
+              "source_ref": os.environ["SOURCE_REF"],
+              "builder_digest": os.environ["BUILDER_DIGEST"],
+              "package_set_hash": os.environ["PACKAGE_SET_HASH"],
+              "workflow_hash": os.environ["WORKFLOW_HASH"],
+              "package_count": len(debs),
+              "total_bytes": sum(deb.stat().st_size for deb in debs),
+          }
+          (cache / "cache-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+          touch output/.ci-deb-cache/DEB_CACHE_COMPLETE
+          echo "has_cache=true" >> "$GITHUB_OUTPUT"
+          find output/.ci-deb-cache -maxdepth 1 -type f -name '*.deb' | wc -l | sed 's/^/cached debs: /'
+          du -sh output/.ci-deb-cache
+
+      - name: Save custom-prefix package deb cache
+        if: success() && inputs.force_rebuild != true && steps.deb-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: termux-packages/output/.ci-deb-cache
+          key: termux-pkg-debs-v1-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref || '4ab6d15787bd8e7bf697f78e73c008bad0037c55' }}-${{ steps.builder-image.outputs.digest }}-${{ steps.package-set.outputs.hash }}-${{ steps.workflow-hash.outputs.hash }}
+
+      - name: Upload AppArmor diagnostic trace
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: apparmor-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/run-docker-execve.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload build logs and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: custom-prefix-package-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            termux-packages/output/logs/build.log
+            termux-packages/output/audits
+            termux-packages/output/package-set-audit.json
+            termux-packages/output/provenance
+            termux-packages/output/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload custom-prefix package archives
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: termux-custom-prefix-debs-${{ github.sha }}
+          path: |
+            termux-packages/output/*.deb
+            termux-packages/output/audits
+            termux-packages/output/package-set-audit.json
+            termux-packages/output/provenance
+            termux-packages/output/logs
+            termux-packages/output/SHA256SUMS
+          retention-days: 14

@@ -200,3 +200,10 @@ python3 scripts/ci/validate_custom_prefix_deb.py path/to/package.deb --report re
 
 Use `--expected-package`, `--expected-architecture`, and
 `--skip-licenses-check` for packages other than the licenses proof package.
+
+The broader closure proof is `.github/workflows/build_custom_prefix_packages.yml`.
+It builds `libllvm` (including `clang`), `ndk-sysroot`, `git`, `python`, `make`,
+and `cmake`, then audits every generated archive and verifies dependency
+resolution across the generated package set. See
+[`custom-prefix-package-archives.md`](../custom-prefix-package-archives.md).
+This is an archive proof, not a published APT repository.

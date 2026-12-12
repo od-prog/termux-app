@@ -28,6 +28,8 @@ This workflow builds the bootstrap for the custom prefix; it does **not** create
 
 Until a separately built and maintained custom package repository is provided, use this APK to validate installation, first-launch bootstrap extraction, terminal startup and isolation only. Do not run `pkg upgrade` or install packages from the official Termux mirrors in this test app. The F-Droid `com.termux` installation remains the supported daily environment.
 
+See [`custom-prefix-package-archives.md`](custom-prefix-package-archives.md) for the separate proof that builds and audits a representative custom-prefix package closure, including `clang`, `git`, `python`, `make`, and `cmake`. That proof does not publish an APT repository.
+
 ## Safety
 
 - Never uninstall the F-Droid Termux app to install this test APK.

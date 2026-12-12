@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Write per-package provenance and split package-builder logs."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+BUILD_START_RE = re.compile(r"^termux - building (\S+) for arch (\S+)\.\.\.$")
+BUILD_DONE_RE = re.compile(r"^termux - build of '(.+)' done$")
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def deb_field(deb: Path, field: str) -> str:
+    return subprocess.run(
+        ["dpkg-deb", "--field", str(deb), field],
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stdout.strip()
+
+
+def split_log(build_log: Path, out_dir: Path) -> dict[str, Path]:
+    logs: dict[str, list[str]] = {}
+    current: str | None = None
+    if build_log.is_file():
+        for line in build_log.read_text(encoding="utf-8", errors="replace").splitlines():
+            start = BUILD_START_RE.match(line)
+            if start:
+                current = start.group(1)
+                logs.setdefault(current, []).append(line + "\n")
+                continue
+            done = BUILD_DONE_RE.match(line)
+            if done:
+                name = done.group(1)
+                logs.setdefault(name, []).append(line + "\n")
+                if current == name:
+                    current = None
+                continue
+            if current is not None:
+                logs.setdefault(current, []).append(line + "\n")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths: dict[str, Path] = {}
+    for name, lines in logs.items():
+        path = out_dir / f"{name}.log"
+        path.write_text("".join(lines), encoding="utf-8")
+        paths[name] = path
+    return paths
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--debs", type=Path, required=True)
+    parser.add_argument("--audits", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--build-log", type=Path, required=True)
+    parser.add_argument("--source-ref", required=True)
+    parser.add_argument("--builder-digest", required=True)
+    parser.add_argument("--package-set-hash", required=True)
+    parser.add_argument("--workflow-hash", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--run-attempt", required=True)
+    parser.add_argument("--prefix", default="/data/data/com.termux.dev/files/usr")
+    args = parser.parse_args()
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    package_logs = split_log(args.build_log, args.out / "logs")
+    created_at = datetime.now(timezone.utc).isoformat()
+    provenance_count = 0
+    for deb in sorted(args.debs.glob("*.deb")):
+        package = deb_field(deb, "Package")
+        audit_path = args.audits / f"{deb.name}.json"
+        audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        record = {
+            "schema": 1,
+            "deb": deb.name,
+            "sha256": sha256_file(deb),
+            "size_bytes": deb.stat().st_size,
+            "package": package,
+            "version": deb_field(deb, "Version"),
+            "architecture": deb_field(deb, "Architecture"),
+            "depends": deb_field(deb, "Depends"),
+            "pre_depends": deb_field(deb, "Pre-Depends"),
+            "provides": deb_field(deb, "Provides"),
+            "prefix": args.prefix,
+            "source_ref": args.source_ref,
+            "builder_digest": args.builder_digest,
+            "package_set_hash": args.package_set_hash,
+            "workflow_hash": args.workflow_hash,
+            "commit": args.commit,
+            "run_id": args.run_id,
+            "run_attempt": args.run_attempt,
+            "created_at": created_at,
+            "audit_report": audit_path.name,
+            "audit_result": audit["result"],
+            "package_log": (
+                str(package_logs[package].relative_to(args.out))
+                if package in package_logs else None
+            ),
+        }
+        (args.out / f"{package}.json").write_text(
+            json.dumps(record, indent=2) + "\n", encoding="utf-8"
+        )
+        provenance_count += 1
+    print(f"Wrote {provenance_count} provenance records and {len(package_logs)} package logs")
+
+
+if __name__ == "__main__":
+    main()
