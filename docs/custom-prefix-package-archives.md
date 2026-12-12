@@ -156,6 +156,33 @@ the workflow must be treated as blocked rather than passing. In that case the
 same `install_custom_prefix_packages.sh` can be run on an ARM64 Android device
 inside Termux with the selected debs mounted or copied into place; the captured
 `result.env` and logs are the required evidence.
+### Recorded installation proof
+
+Run [49011456055](https://github.com/od-prog/termux-app/actions/runs/49011456055)
+completed successfully at commit `a7f4248d875634302f7f3e07cbf4c9c279b4a488`.
+It installed the `git` closure from the successful archive run and produced the
+evidence artifact `custom-prefix-install-proof-49011456055-1`
+(`16632511840`).
+
+Captured results:
+
+- 17 packages selected, `11,784,660` bytes total;
+- every selected package reported `install ok installed`;
+- `git --version` reported `git version 2.56.1`;
+- `git --exec-path` reported
+  `/data/data/com.termux.dev/files/usr/libexec/git-core`;
+- commit before quarantine: `8b5121e7f8bd5e0edf940a58499391bd1f3a89c8`;
+- commit after quarantine: `f1953295e4bce1b3c6be449b186b309eac1c479e`;
+- official package directories quarantined: `bin`, `lib`, `libexec`, `share`,
+  `etc`, `include`, `var`, and `tmp`;
+- `/system` remained mapped to
+  `/data/data/com.termux/files/usr/opt/aosp`, the preserved AOSP runtime.
+
+The after-quarantine commit is the installation proof: the official package
+subtrees were unavailable, and the custom-prefix `git` still initialized a
+repository, created a commit, passed `git fsck --full`, and reported a clean
+working tree.
+
 
 ## Local checks
 
