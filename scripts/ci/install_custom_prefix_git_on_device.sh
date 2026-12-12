@@ -90,18 +90,19 @@ done < "$SCRIPT_DIR/dependencies.tsv"
 log "=== dpkg database health before install ==="
 dpkg --audit
 
+force_not_root=""
+if dpkg --force-help 2>/dev/null | grep -q 'not-root'; then
+    force_not_root="--force-not-root"
+fi
+
 log "=== Simulate install for dependency resolution ==="
-dpkg --no-act -i "$DEB"
+dpkg $force_not_root --no-act -i "$DEB"
 
 log "=== Back up dpkg state ==="
 cp "$PREFIX/var/lib/dpkg/status" "$PROOF_DIR/status.before"
 dpkg-query -W -f='${binary:Package}\t${Version}\n' > "$PROOF_DIR/packages.before.tsv"
 
 log "=== Install git only ==="
-force_not_root=""
-if dpkg --force-help 2>/dev/null | grep -q 'not-root'; then
-    force_not_root="--force-not-root"
-fi
 dpkg $force_not_root --force-confnew -i "$DEB"
 
 log "=== Verify installed git ==="
