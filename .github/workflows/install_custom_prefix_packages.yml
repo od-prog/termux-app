@@ -25,6 +25,7 @@ on:
       - ".github/workflows/install_custom_prefix_packages.yml"
       - "scripts/ci/resolve_custom_prefix_package_closure.py"
       - "scripts/ci/install_custom_prefix_packages.sh"
+      - "scripts/ci/install_custom_prefix_git_on_device.sh"
       - "scripts/ci/tests/test_resolve_custom_prefix_package_closure.py"
   pull_request:
     branches:
@@ -33,6 +34,7 @@ on:
       - ".github/workflows/install_custom_prefix_packages.yml"
       - "scripts/ci/resolve_custom_prefix_package_closure.py"
       - "scripts/ci/install_custom_prefix_packages.sh"
+      - "scripts/ci/install_custom_prefix_git_on_device.sh"
       - "scripts/ci/tests/test_resolve_custom_prefix_package_closure.py"
 
 permissions:
@@ -56,6 +58,7 @@ jobs:
           python3 -m py_compile \
             scripts/ci/resolve_custom_prefix_package_closure.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
+          sh -n scripts/ci/install_custom_prefix_git_on_device.sh
           git diff --check
 
   install-proof:
@@ -104,6 +107,63 @@ jobs:
             --output install-debs \
             --manifest proof/closure.json
           cat proof/closure.json
+
+      - name: Stage on-device git installation bundle
+        if: env.TARGET_PACKAGE == 'git'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import shutil
+
+          closure = json.loads(pathlib.Path("proof/closure.json").read_text())
+          target = closure["targets"][0]
+          if target != "git":
+              raise SystemExit(f"on-device installer is git-specific, got {target!r}")
+          package = next(p for p in closure["packages"] if p["package"] == target)
+          out = pathlib.Path("on-device-bundle")
+          out.mkdir(exist_ok=True)
+          shutil.copy2(pathlib.Path("install-debs") / package["deb"], out / package["deb"])
+          dependencies = [p for p in closure["packages"] if p["package"] != target]
+          (out / "dependencies.tsv").write_text(
+              "".join(f'{p["package"]}\t{p["version"]}\n' for p in dependencies)
+          )
+          (out / "SHA256SUMS.target").write_text(
+              f'{package["sha256"]}  {package["deb"]}\n'
+          )
+          (out / "target.env").write_text(
+              f'TARGET_PACKAGE={package["package"]}\n'
+              f'TARGET_VERSION={package["version"]}\n'
+              f'TARGET_DEB={package["deb"]}\n'
+              f'TARGET_SHA256={package["sha256"]}\n'
+          )
+          shutil.copy2(
+              "scripts/ci/install_custom_prefix_git_on_device.sh",
+              out / "install_git_on_device.sh",
+          )
+          shutil.copy2("proof/closure.json", out / "closure.json")
+          PY
+          (cd on-device-bundle && sha256sum -c SHA256SUMS.target)
+          ls -l on-device-bundle
+
+      - name: Upload on-device git installation bundle
+        if: env.TARGET_PACKAGE == 'git'
+        uses: actions/upload-artifact@v6
+        with:
+          name: custom-prefix-on-device-git-${{ github.run_id }}-${{ github.run_attempt }}
+          path: on-device-bundle
+          retention-days: 14
+
+      - name: Upload full closure as on-device fallback
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: custom-prefix-on-device-closure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: install-debs
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Install QEMU user emulation for arm64
         uses: docker/setup-qemu-action@v3
@@ -157,4 +217,7 @@ jobs:
               cat proof/result.env
               echo '```'
             fi
+            echo
+            echo "On-device git bundle: \`custom-prefix-on-device-git-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+            echo "Fallback closure bundle: \`custom-prefix-on-device-closure-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
           } >> "$GITHUB_STEP_SUMMARY"
