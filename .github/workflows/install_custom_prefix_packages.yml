@@ -18,6 +18,14 @@ on:
         required: false
         type: boolean
         default: false
+  push:
+    branches:
+      - proof/custom-prefix-package-archives
+    paths:
+      - ".github/workflows/install_custom_prefix_packages.yml"
+      - "scripts/ci/resolve_custom_prefix_package_closure.py"
+      - "scripts/ci/install_custom_prefix_packages.sh"
+      - "scripts/ci/tests/test_resolve_custom_prefix_package_closure.py"
   pull_request:
     branches:
       - master
@@ -51,12 +59,15 @@ jobs:
           git diff --check
 
   install-proof:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     name: Install and exercise ${{ inputs.target_package }} at the custom prefix
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       TERMUX_DOCKER_IMAGE: termux/termux-docker@sha256:cd3f166fad38077285a087a61564a1f69de87afab90312ee81033050a731f69a
+      PACKAGE_RUN_ID: ${{ inputs.package_run_id || '48967822223' }}
+      TARGET_PACKAGE: ${{ inputs.target_package || 'git' }}
+      NETWORK_TEST: ${{ inputs.network_test && '1' || '0' }}
     steps:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
@@ -67,7 +78,7 @@ jobs:
           pattern: termux-custom-prefix-debs-*
           path: artifact
           merge-multiple: true
-          run-id: ${{ inputs.package_run_id }}
+          run-id: ${{ env.PACKAGE_RUN_ID }}
           github-token: ${{ github.token }}
 
       - name: Verify downloaded archive evidence
@@ -89,7 +100,7 @@ jobs:
             --debs artifact \
             --audits artifact/audits \
             --sha256sums artifact/SHA256SUMS \
-            --target "${{ inputs.target_package }}" \
+            --target "$TARGET_PACKAGE" \
             --output install-debs \
             --manifest proof/closure.json
           cat proof/closure.json
@@ -114,8 +125,8 @@ jobs:
             --volume "$PWD/install-debs:/install-debs:ro" \
             --volume "$PWD/scripts/ci/install_custom_prefix_packages.sh:/install-proof.sh:ro" \
             --volume "$PWD/proof:/proof" \
-            --env TARGET_PACKAGE="${{ inputs.target_package }}" \
-            --env NETWORK_TEST="${{ inputs.network_test && '1' || '0' }}" \
+            --env TARGET_PACKAGE="$TARGET_PACKAGE" \
+            --env NETWORK_TEST="$NETWORK_TEST" \
             --entrypoint /entrypoint_root.sh \
             "$TERMUX_DOCKER_IMAGE" \
             /system/bin/sh /install-proof.sh
