@@ -60,7 +60,7 @@ jobs:
 
   install-proof:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
-    name: Install and exercise ${{ inputs.target_package }} at the custom prefix
+    name: Install and exercise ${{ inputs.target_package || 'git' }} at the custom prefix
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -127,6 +127,7 @@ jobs:
             --volume "$PWD/proof:/proof" \
             --env TARGET_PACKAGE="$TARGET_PACKAGE" \
             --env NETWORK_TEST="$NETWORK_TEST" \
+            --env CUSTOM_PREFIX=/data/data/com.termux.dev/files/usr \
             --entrypoint /entrypoint_root.sh \
             "$TERMUX_DOCKER_IMAGE" \
             /system/bin/sh /install-proof.sh

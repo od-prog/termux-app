@@ -10,7 +10,7 @@
 set -eu
 
 DEBS_DIR=${DEBS_DIR:-/install-debs}
-PREFIX=${PREFIX:-/data/data/com.termux.dev/files/usr}
+CUSTOM_PREFIX=${CUSTOM_PREFIX:-/data/data/com.termux.dev/files/usr}
 ADMINDIR=${ADMINDIR:-/data/data/com.termux.dev/dpkg}
 PROOF_DIR=${PROOF_DIR:-/proof}
 TARGET_PACKAGE=${TARGET_PACKAGE:-git}
@@ -45,7 +45,7 @@ fail() {
 
 log "date: $(date -u 2>/dev/null || true)"
 log "target: $TARGET_PACKAGE"
-log "prefix: $PREFIX"
+log "prefix: $CUSTOM_PREFIX"
 log "official prefix: $OFFICIAL_PREFIX"
 log "system target: $(readlink /system 2>/dev/null || true)"
 log "uname: $(uname -a 2>/dev/null || true)"
@@ -62,7 +62,7 @@ log "=== Verifying selected archive checksums ==="
 
 log "=== Preparing isolated dpkg database ==="
 rm -rf "$ADMINDIR"
-mkdir -p "$ADMINDIR/info" "$ADMINDIR/updates" "$ADMINDIR/triggers" "$PREFIX"
+mkdir -p "$ADMINDIR/info" "$ADMINDIR/updates" "$ADMINDIR/triggers" "$CUSTOM_PREFIX"
 : > "$ADMINDIR/status"
 : > "$ADMINDIR/diversions"
 : > "$ADMINDIR/statoverride"
@@ -79,9 +79,10 @@ dpkg-query --admindir="$ADMINDIR" -W -f='${Package}\t${Version}\t${Status}\n' \
     > "$PROOF_DIR/dpkg-status.tsv"
 cat "$PROOF_DIR/dpkg-status.tsv"
 status_failure=0
-while IFS="$(printf '\t')" read -r package version status1 status2 status3; do
-    if [ "$status1/$status2/$status3" != "install/ok/installed" ]; then
-        log "Not installed: $package $version ($status1 $status2 $status3)"
+while IFS="$(printf '\t')" read -r package version status; do
+    set -- $status
+    if [ "${1:-}/${2:-}/${3:-}" != "install/ok/installed" ]; then
+        log "Not installed: $package $version ($status)"
         status_failure=1
     fi
 done < "$PROOF_DIR/dpkg-status.tsv"
@@ -92,19 +93,20 @@ log "All selected packages are installed."
 dpkg-query --admindir="$ADMINDIR" -W -f='${Package}\n' | sort \
     > "$PROOF_DIR/installed-packages.txt"
 
-export HOME="$PREFIX/home"
-export TMPDIR="$PREFIX/tmp"
-export PATH="$PREFIX/bin:/system/bin"
-export GIT_EXEC_PATH="$PREFIX/libexec/git-core"
+export HOME="$CUSTOM_PREFIX/home"
+export TMPDIR="$CUSTOM_PREFIX/tmp"
+export PATH="$CUSTOM_PREFIX/bin:/system/bin"
+export PREFIX="$CUSTOM_PREFIX"
+export GIT_EXEC_PATH="$CUSTOM_PREFIX/libexec/git-core"
 export GIT_PAGER=cat
 export PAGER=cat
 export GIT_TERMINAL_PROMPT=0
-export SSL_CERT_FILE="$PREFIX/etc/tls/cert.pem"
+export SSL_CERT_FILE="$CUSTOM_PREFIX/etc/tls/cert.pem"
 mkdir -p "$HOME" "$TMPDIR"
 
-test -x "$PREFIX/bin/git" || fail "Git was not installed at the custom prefix"
+test -x "$CUSTOM_PREFIX/bin/git" || fail "Git was not installed at the custom prefix"
 git_bin="$(command -v git)"
-test "$git_bin" = "$PREFIX/bin/git" || fail "Git resolves outside the custom prefix: $git_bin"
+test "$git_bin" = "$CUSTOM_PREFIX/bin/git" || fail "Git resolves outside the custom prefix: $git_bin"
 
 log "=== Installed git binary ==="
 log "git path: $git_bin"
@@ -114,7 +116,7 @@ log "git runpath check: $(readlink -f "$git_bin")"
 
 run_git_proof() {
     label=$1
-    work="$PREFIX/home/git-proof-$label"
+    work="$CUSTOM_PREFIX/home/git-proof-$label"
     rm -rf "$work"
     mkdir -p "$work"
     cd "$work" || fail "Cannot enter $work"
@@ -164,7 +166,7 @@ if [ -e "$OFFICIAL_PREFIX/opt/aosp" ]; then
     readlink -f /system > "$PROOF_DIR/system-target.txt" 2>/dev/null || true
 fi
 test ! -e "$OFFICIAL_PREFIX/bin/git" || fail "Official git is still accessible"
-test -x "$PREFIX/bin/git" || fail "Custom git disappeared during quarantine"
+test -x "$CUSTOM_PREFIX/bin/git" || fail "Custom git disappeared during quarantine"
 
 log "=== Functional git test after official-prefix quarantine ==="
 commit_after=$(run_git_proof after)
