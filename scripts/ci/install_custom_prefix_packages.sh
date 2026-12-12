@@ -10,6 +10,8 @@
 set -eu
 
 DEBS_DIR=${DEBS_DIR:-/install-debs}
+# termux-docker exports PREFIX as the official prefix for its entrypoint, so
+# the proof uses a separate variable for the package tree under test.
 CUSTOM_PREFIX=${CUSTOM_PREFIX:-/data/data/com.termux.dev/files/usr}
 ADMINDIR=${ADMINDIR:-/data/data/com.termux.dev/dpkg}
 PROOF_DIR=${PROOF_DIR:-/proof}
