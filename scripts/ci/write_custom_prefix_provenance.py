@@ -22,13 +22,20 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def deb_field(deb: Path, field: str) -> str:
-    return subprocess.run(
+def deb_field(deb: Path, field: str, *, required: bool = True) -> str:
+    result = subprocess.run(
         ["dpkg-deb", "--field", str(deb), field],
-        check=True,
+        check=False,
         text=True,
         capture_output=True,
-    ).stdout.strip()
+    )
+    if result.returncode != 0:
+        if required:
+            raise SystemExit(
+                f"Could not read {field} from {deb.name}: {result.stderr.strip()}"
+            )
+        return ""
+    return result.stdout.strip()
 
 
 def split_log(build_log: Path, out_dir: Path) -> dict[str, Path]:
@@ -126,7 +133,7 @@ def main() -> None:
     provenance_count = 0
     for deb in sorted(args.debs.glob("*.deb")):
         package = deb_field(deb, "Package")
-        source_package = source_package_name(deb_field(deb, "Source"), package)
+        source_package = source_package_name(deb_field(deb, "Source", required=False), package)
         log_package = package_log_name(package, source_package, package_logs)
         audit_path = args.audits / f"{deb.name}.json"
         if not audit_path.is_file():
