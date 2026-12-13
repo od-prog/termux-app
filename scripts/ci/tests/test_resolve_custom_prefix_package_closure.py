@@ -89,12 +89,16 @@ def write_audit(
     provides=None,
     symlinks=None,
     scripts=None,
+    version="1.0",
+    architecture="aarch64",
+    multi_arch="",
 ):
     audit = {
         "package": name,
         "deb": deb,
-        "version": "1.0",
-        "architecture": "aarch64",
+        "version": version,
+        "architecture": architecture,
+        "multi_arch": multi_arch,
         "depends": depends or [],
         "pre_depends": pre_depends or [],
         "provides": provides or [],
@@ -294,7 +298,7 @@ class ClosureResolutionTests(unittest.TestCase):
             }.get(package.name, set())
 
         def fake_scripts(package):
-            return {"sh"} if package.name == "script-user" else set()
+            return {"bin/sh"} if package.name == "script-user" else set()
 
         with mock.patch.object(resolver, "elf_dependencies", side_effect=fake_elf), mock.patch.object(
             resolver, "maintainer_script_interpreters", side_effect=fake_scripts
@@ -309,7 +313,7 @@ class ClosureResolutionTests(unittest.TestCase):
             {"app", "libfoo", "zstd", "liblzma", "dash", "script-user"},
         )
         self.assertIn("elf:libzstd.so.1", reasons["zstd"])
-        self.assertIn("script:sh", reasons["dash"])
+        self.assertIn("script:bin/sh", reasons["dash"])
         self.assertIn("libc.so", system)
 
     def test_missing_runtime_library_is_reported(self):
@@ -349,6 +353,107 @@ class ClosureResolutionTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             resolver.copy_selected_debs({"app": package}, output, sums)
 
+    def test_control_closure_rejects_unsatisfied_version_constraint(self):
+        make_deb(self.debs, "app", files={"bin/app": b"app"})
+        make_deb(self.debs, "libfoo", files={"lib/libfoo.so": b"foo"})
+        write_audit(
+            self.audits,
+            "app",
+            "app_1.0_aarch64.deb",
+            depends=["libfoo (>= 2.0)"],
+        )
+        write_audit(
+            self.audits,
+            "libfoo",
+            "libfoo_1.0_aarch64.deb",
+            version="1.0",
+        )
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        selected, reasons, missing = resolver.control_closure(["app"], packages, {})
+        self.assertEqual(set(selected), {"app"})
+        self.assertIn("libfoo (>= 2.0)", missing)
+
+    def test_control_closure_enforces_explicit_architecture_qualifier(self):
+        make_deb(self.debs, "app", files={"bin/app": b"app"})
+        make_deb(self.debs, "libfoo", files={"lib/libfoo.so": b"foo"})
+        write_audit(
+            self.audits,
+            "app",
+            "app_1.0_aarch64.deb",
+            depends=["libfoo:armhf"],
+        )
+        write_audit(
+            self.audits,
+            "libfoo",
+            "libfoo_1.0_aarch64.deb",
+            architecture="aarch64",
+        )
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        selected, reasons, missing = resolver.control_closure(["app"], packages, {})
+        self.assertEqual(set(selected), {"app"})
+        self.assertIn("libfoo:armhf", missing)
+
+    def test_control_closure_requires_multi_arch_allowed_for_any(self):
+        make_deb(self.debs, "app", files={"bin/app": b"app"})
+        make_deb(self.debs, "libfoo", files={"lib/libfoo.so": b"foo"})
+        write_audit(
+            self.audits,
+            "app",
+            "app_1.0_aarch64.deb",
+            depends=["libfoo:any"],
+        )
+        write_audit(
+            self.audits,
+            "libfoo",
+            "libfoo_1.0_aarch64.deb",
+            multi_arch="",
+        )
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        selected, reasons, missing = resolver.control_closure(["app"], packages, {})
+        self.assertEqual(set(selected), {"app"})
+        self.assertIn("libfoo:any", missing)
+
+    def test_config_maintainer_script_interpreter_is_included(self):
+        path = make_deb(
+            self.debs,
+            "config-user",
+            files={"bin/config-user": b"binary"},
+            control_extra={"config": f"#!{SHEBANG_PREFIX}/bin/sh\\nexit 0\\n"},
+        )
+        package = resolver.Package(
+            name="config-user",
+            deb=path.name,
+            version="1.0",
+            path=path,
+        )
+        self.assertEqual(resolver.maintainer_script_interpreters(package), {"bin/sh"})
+
+    def test_script_interpreter_requires_exact_payload_path(self):
+        script_path = make_deb(
+            self.debs,
+            "script-user",
+            files={"bin/script-user": b"binary"},
+            control_extra={"postinst": f"#!{SHEBANG_PREFIX}/bin/sh\\nexit 0\\n"},
+        )
+        make_deb(self.debs, "wrong-shell", files={"libexec/sh": b"not the requested interpreter"})
+        write_audit(self.audits, "script-user", script_path.name, scripts=["postinst"])
+        write_audit(self.audits, "wrong-shell", "wrong-shell_1.0_aarch64.deb")
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        with mock.patch.object(resolver, "elf_dependencies", return_value=set()):
+            selected, reasons, missing, system = resolver.resolve_installation_closure(
+                ["script-user"], [], packages
+            )
+        self.assertEqual(set(selected), {"script-user"})
+        self.assertIn(f"{resolver.CUSTOM_PREFIX}/bin/sh", missing)
+
     def test_maintainer_script_shebang_is_read_from_control_archive(self):
         path = make_deb(
             self.debs,
@@ -362,7 +467,7 @@ class ClosureResolutionTests(unittest.TestCase):
             version="1.0",
             path=path,
         )
-        self.assertEqual(resolver.maintainer_script_interpreters(package), {"sh"})
+        self.assertEqual(resolver.maintainer_script_interpreters(package), {"bin/sh"})
 
 
 if __name__ == "__main__":
