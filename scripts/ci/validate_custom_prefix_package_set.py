@@ -126,6 +126,7 @@ def verify_audit(deb: Path, audits: Path, package: dict, expected_prefix: str) -
         "deb": deb.name,
         "package": package["name"],
         "architecture": package["architecture"],
+        "multi_arch": package["multi_arch"],
         "version": package["version"],
         "payload_root": expected_prefix,
         "result": "PASS",
