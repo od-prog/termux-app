@@ -275,7 +275,7 @@ def main() -> None:
                 "current_audit_result": audit["result"],
             }
             (args.out / f"{package}.json").write_text(
-                json.dumps(reused_record, indent=2) + "\\n", encoding="utf-8"
+                json.dumps(reused_record, indent=2) + "\n", encoding="utf-8"
             )
             provenance_count += 1
             continue
