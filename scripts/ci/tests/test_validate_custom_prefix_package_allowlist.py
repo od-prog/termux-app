@@ -61,5 +61,3 @@ class PackageAllowlistTests(unittest.TestCase):
             identities[(str(data), "Architecture")] = "aarch64"
             with self.assertRaisesRegex(SystemExit, "expected data-package:all"):
                 validate_debs(debs, allowlist)
-
-
