@@ -419,8 +419,17 @@ class ClosureResolutionTests(unittest.TestCase):
         packages = self.load()
         for package in packages.values():
             package.path = self.debs / package.deb
+        payload_path_calls = {}
+        original_payload_paths = resolver.payload_paths
+
+        def track_payload_paths(package):
+            payload_path_calls[package.name] = payload_path_calls.get(package.name, 0) + 1
+            return original_payload_paths(package)
+
         with mock.patch.object(
             resolver, "elf_dependencies", return_value=set()
+        ), mock.patch.object(
+            resolver, "payload_paths", side_effect=track_payload_paths
         ):
             selected, reasons, missing, _ = resolver.resolve_installation_closure(
                 ["script-app"], [], packages
@@ -428,6 +437,9 @@ class ClosureResolutionTests(unittest.TestCase):
         self.assertEqual(missing, [])
         self.assertIn("z-executable-shell", selected)
         self.assertNotIn("a-non-executable-shell", selected)
+        self.assertEqual(payload_path_calls["a-non-executable-shell"], 1)
+        self.assertEqual(payload_path_calls["script-app"], 2)
+        self.assertEqual(payload_path_calls["z-executable-shell"], 2)
 
     def test_control_closure_uses_alternatives_and_virtual_providers(self):
         make_deb(self.debs, "app", files={"bin/app": b"app"})
