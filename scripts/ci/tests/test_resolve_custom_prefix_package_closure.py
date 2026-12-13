@@ -117,7 +117,7 @@ def make_elf_without_sections(needed_names):
     total_size = string_offset + len(strings)
     base = 0x400000
     data = bytearray(total_size)
-    data[:4] = b"\\x7fELF"
+    data[:4] = b"\x7fELF"
     data[4:7] = bytes((2, 1, 1))
     struct.pack_into("<H", data, 16, 3)
     struct.pack_into("<H", data, 18, 183)
