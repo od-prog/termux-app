@@ -27,6 +27,12 @@ def _tar_bytes(files):
                 info.linkname = data[1]
                 archive.addfile(info)
                 continue
+            if isinstance(data, tuple) and data[0] == "hardlink":
+                info = tarfile.TarInfo(name)
+                info.type = tarfile.LNKTYPE
+                info.linkname = data[1]
+                archive.addfile(info)
+                continue
             payload = data.encode("utf-8") if isinstance(data, str) else data
             info = tarfile.TarInfo(name)
             info.size = len(payload)
@@ -168,6 +174,38 @@ class ClosureResolutionTests(unittest.TestCase):
 
     def load(self):
         return resolver.load_package_set(self.audits)
+
+    def test_payload_paths_accepts_valid_in_prefix_hardlinks(self):
+        path = make_deb(
+            self.debs,
+            "hardlink-provider",
+            files={
+                "lib/libexample.so.1.2": b"shared-library",
+                "lib/libexample.so.1": ("hardlink", f"{PREFIX}/lib/libexample.so.1.2"),
+            },
+        )
+        package = resolver.Package(
+            name="hardlink-provider", deb=path.name, version="1.0", path=path
+        )
+        paths = resolver.payload_paths(package)
+        self.assertIn(f"{resolver.CUSTOM_PREFIX}/lib/libexample.so.1", paths)
+        self.assertIn("libexample.so.1", resolver.payload_library_names(package))
+
+    def test_example_library_name_cannot_satisfy_elf_soname(self):
+        path = make_deb(
+            self.debs,
+            "example-only",
+            files={"share/examples/libmissing.so.1": b"not a loadable library"},
+        )
+        package = resolver.Package(
+            name="example-only", deb=path.name, version="1.0", path=path
+        )
+        self.assertNotIn("libmissing.so.1", resolver.payload_library_names(package))
+        self.assertIsNone(
+            resolver.provider_for_soname(
+                "libmissing.so.1", {"example-only": package}, {}
+            )
+        )
 
     def test_elf_dependencies_reads_dt_needed_from_deb_payload(self):
         elf = make_elf_without_sections(["libzstd.so.1"])
