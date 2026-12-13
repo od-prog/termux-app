@@ -613,7 +613,7 @@ def read_sha256sums(path: Path) -> dict[str, str]:
             or not re.fullmatch(r"[0-9a-f]{64}", digest)
             or not filename
             or filename.startswith("/")
-            or "\\\\" in filename
+            or "\\" in filename
             or posixpath.normpath(filename) != filename
             or any(part in {"", ".", ".."} for part in filename.split("/"))
             or not filename.endswith(".deb")
