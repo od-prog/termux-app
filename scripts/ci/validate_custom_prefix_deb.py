@@ -16,8 +16,7 @@ CUSTOM_ABSOLUTE_PREFIX = "/" + CUSTOM_PREFIX
 OFFICIAL_PREFIX = b"/data/data/com.termux/files/usr"
 PARENT_DIRECTORIES = {".", "data", "data/data", "data/data/com.termux.dev",
                       "data/data/com.termux.dev/files"}
-MAINTAINER_SCRIPTS = {"config", "postinst", "postrm", "preinst", "prerm",
-                      "templates", "triggers"}
+MAINTAINER_SCRIPTS = {"config", "postinst", "postrm", "preinst", "prerm"}
 
 
 def split_control_list(value: str) -> list[str]:
@@ -78,6 +77,7 @@ def main() -> None:
     depends = run("dpkg-deb", "--field", str(deb), "Depends").strip()
     pre_depends = run("dpkg-deb", "--field", str(deb), "Pre-Depends").strip()
     provides = run("dpkg-deb", "--field", str(deb), "Provides").strip()
+    multi_arch = run("dpkg-deb", "--field", str(deb), "Multi-Arch").strip()
     if package != args.expected_package or architecture != args.expected_architecture:
         raise SystemExit(
             f"Unexpected package identity: {package}:{architecture} "
@@ -147,6 +147,7 @@ def main() -> None:
     report = {
         "package": package,
         "architecture": architecture,
+        "multi_arch": multi_arch,
         "version": version,
         "deb": deb.name,
         "depends": split_control_list(depends),
