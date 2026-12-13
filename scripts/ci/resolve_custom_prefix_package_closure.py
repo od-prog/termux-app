@@ -254,15 +254,26 @@ def elf_needed(data: bytes) -> set[str]:
         return set()
     if len(data) < 0x40:
         raise SystemExit("Truncated ELF header")
-    if data[4] != 2 or data[5] != 1:
-        raise SystemExit("Expected 64-bit little-endian ELF in aarch64 package")
+    if data[4] != 2 or data[5] != 1 or data[6] != 1:
+        raise SystemExit("Expected 64-bit little-endian ELF with current ELF version")
+    elf_type = struct.unpack_from("<H", data, 0x10)[0]
+    machine = struct.unpack_from("<H", data, 0x12)[0]
+    if machine != 183:  # EM_AARCH64
+        raise SystemExit(f"Expected AArch64 ELF (e_machine=183), found {machine}")
+    if struct.unpack_from("<I", data, 0x14)[0] != 1:
+        raise SystemExit("Unsupported ELF header version")
+    header_size = struct.unpack_from("<H", data, 0x34)[0]
+    if header_size < 64:
+        raise SystemExit("Invalid ELF header size")
 
     phoff = struct.unpack_from("<Q", data, 0x20)[0]
     phentsize = struct.unpack_from("<H", data, 0x36)[0]
     phnum = struct.unpack_from("<H", data, 0x38)[0]
     if phnum == 0:
-        return set()
-    if phentsize < 56 or phoff + phentsize * phnum > len(data):
+        if elf_type == 1:  # ET_REL object files have no program-header table.
+            return set()
+        raise SystemExit("Executable ELF has no program-header table")
+    if phentsize < 56 or phoff < header_size or phoff + phentsize * phnum > len(data):
         raise SystemExit("Invalid or truncated ELF program-header table")
 
     load_segments: list[tuple[int, int, int]] = []
@@ -283,22 +294,30 @@ def elf_needed(data: bytes) -> set[str]:
         return set()
 
     dynamic_offset, dynamic_size = dynamic_segment
-    if dynamic_size % 16:
+    if dynamic_size == 0 or dynamic_size % 16:
         raise SystemExit("Malformed ELF PT_DYNAMIC segment")
     string_table_address: int | None = None
     string_table_size: int | None = None
     needed_offsets: list[int] = []
+    terminated = False
     for offset in range(dynamic_offset, dynamic_offset + dynamic_size, 16):
         tag, value = struct.unpack_from("<QQ", data, offset)
         if tag == 0:  # DT_NULL
+            terminated = True
             break
         if tag == 1:  # DT_NEEDED
             needed_offsets.append(value)
         elif tag == 5:  # DT_STRTAB
+            if string_table_address is not None and string_table_address != value:
+                raise SystemExit("ELF has conflicting DT_STRTAB entries")
             string_table_address = value
         elif tag == 10:  # DT_STRSZ
+            if string_table_size is not None and string_table_size != value:
+                raise SystemExit("ELF has conflicting DT_STRSZ entries")
             string_table_size = value
 
+    if not terminated:
+        raise SystemExit("ELF PT_DYNAMIC segment lacks DT_NULL terminator")
     if not needed_offsets:
         return set()
     if string_table_address is None or string_table_size is None:
@@ -309,9 +328,14 @@ def elf_needed(data: bytes) -> set[str]:
     for name_offset in needed_offsets:
         if name_offset >= len(strings):
             raise SystemExit("ELF DT_NEEDED string offset is out of bounds")
-        name = _cstring(strings, name_offset)
+        name_end = strings.find(b"\\0", name_offset)
+        if name_end < 0:
+            raise SystemExit("ELF DT_NEEDED string is not NUL-terminated")
+        name = strings[name_offset:name_end].decode("utf-8", "replace")
         if not name:
             raise SystemExit("ELF contains an empty DT_NEEDED entry")
+        if "/" in name:
+            raise SystemExit(f"Unsupported path-valued ELF DT_NEEDED entry: {name}")
         needed.add(name)
     return needed
 
