@@ -39,13 +39,16 @@ It bypasses the package-deb cache.
 ## Workflow
 
 Run **Actions → Build custom-prefix package archives → Run workflow** on branch
-`proof/custom-prefix-package-archives`, or push to that branch. Pull requests
-run only the fast Python validation job.
+`proof/custom-prefix-package-archives`. The ARM64 build is an explicit manual
+dispatch because a cold build can take several hours. Pull requests run the fast
+Python, shell-syntax, package-set, and diff validation jobs; they do not start a
+full package build.
 
 The workflow:
 
 1. Checks out the app fork and the pinned `termux-packages` revision.
-2. Resolves and pins the builder image by digest.
+2. Uses the builder image pinned to
+   `ghcr.io/termux/package-builder@sha256:670ab362bcc1d35872370544e2df3d413fb227c9ac15bbb28caa88eb65938dd8`.
 3. Patches the upstream package identity from `com.termux` to
    `com.termux.dev`, then applies the guarded `termux-tools` environment and
    `termux-exec` source-prefix patches used by the bootstrap proof.
@@ -80,7 +83,7 @@ The package-deb cache is stored at
 - pinned `termux-packages` revision;
 - resolved builder image digest;
 - package-set file hash;
-- workflow and audit-script hash.
+- workflow, resolver, upstream patch-script, and audit-script hash.
 
 A cache is reusable only when it contains `DEB_CACHE_COMPLETE`,
 `sha256sums`, and a matching `cache-manifest.json`. The seed script verifies
@@ -118,20 +121,22 @@ successful archive run, resolves the real installation closure, installs the
 selected archives into `/data/data/com.termux.dev/files/usr`, and exercises the
 package with the official Termux package tree quarantined.
 
-The workflow is deliberately separate from the build workflow. It runs
-`termux/termux-docker:aarch64` pinned by digest
+The workflow is deliberately separate from the build workflow. After a
+successful package-archive workflow run on this branch, the installation proof
+uses that exact `workflow_run.id`; it no longer downloads a hardcoded historical
+archive run. A manual dispatch is also supported when a successful
+`package_run_id` is supplied. The functional test is intentionally Git-only.
+It runs `termux/termux-docker:aarch64` pinned by digest
 `sha256:cd3f166fad38077285a087a61564a1f69de87afab90312ee81033050a731f69a`
 under QEMU. The container keeps the AOSP runtime in `opt/aosp` because
 termux-docker maps `/system` to that directory; it moves the official package
 subtrees (`bin`, `lib`, `libexec`, `share`, `etc`, `include`, `var`, `tmp`, and
 `home`) aside before the second functional test.
 
-Run **Actions -> Install custom-prefix package proof -> Run workflow** with:
-
-- `package_run_id`: the successful archive run, for example `48967822223`;
-- `target_package`: `git` for the representative proof;
-- `network_test`: optional HTTPS transport test through custom
-  `libcurl`/`OpenSSL`.
+For a manual run, use **Actions -> Install custom-prefix package proof -> Run
+workflow** and supply the successful `package_run_id`. The only supported
+`target_package` is `git`; `network_test` optionally exercises HTTPS transport
+through custom `libcurl`/`OpenSSL`.
 
 The proof artifact contains:
 - `closure.json`: selected packages and the reason each was added;
@@ -139,17 +144,39 @@ The proof artifact contains:
 - `install.log`, `result.env`, `quarantined-official-dirs.txt`;
 - `network-ls-remote.txt` when the network test is enabled.
 
-The resolver is not just a control-dependency walk. It also follows ELF
-`DT_NEEDED` entries and maintainer-script shebangs. For the current `git`
-closure it found two requirements that the control audit does not express:
+The resolver is not just a control-dependency walk:
+
+- ELF `DT_NEEDED` entries are read from `PT_DYNAMIC` and the mapped dynamic
+  string table, so ELF files without section headers are still inspected.
+  Malformed dynamic metadata fails closed.
+- A symlink counts as a package-provided soname only when its target resolves to
+  a regular file inside that same package payload. A symlink target name by
+  itself is not evidence of a provider.
+- Direct and virtual dependencies honor Debian version constraints. Architecture
+  qualifiers are preserved: `:native` matches the target architecture,
+  explicit qualifiers must match, and `:any` requires `Multi-Arch: allowed`.
+- Maintainer-script interpreter discovery includes `config` as well as
+  `preinst`, `postinst`, `prerm`, and `postrm`. Interpreter resolution uses
+  the complete custom-prefix-relative path, not only its basename.
+
+For the current `git` closure, the resolver found two requirements that the
+control audit does not express:
 
 - `libcurl` needs `libzstd.so.1` but does not declare a dependency on `zstd`;
   the resolver adds `zstd` and its `liblzma` dependency;
-- the `less` maintainer scripts need the custom-prefix `sh`; the resolver adds
-  `dash`.
+- the `less` maintainer scripts need the custom-prefix `bin/sh`; the resolver
+  adds `dash`.
 
 Those additions are installation closure, not a change to the generated package
 set. The package archives remain the audited artifacts.
+
+The CI installer accepts only the archive names and checksums in
+`SHA256SUMS.selected`, rejects extra `.deb` files, and exports `PREFIX`,
+`HOME`, `TMPDIR`, and `PATH` before dpkg runs maintainer scripts. The Git
+functional proof clears inherited `GIT_EXEC_PATH` before verifying Git's
+compiled-in exec directory. The on-device installer additionally refuses any
+prefix other than the exact `com.termux.dev` prefix and requires a non-empty,
+well-formed SHA-256 value that matches `SHA256SUMS.target`.
 
 If the QEMU container cannot run the Android/bionic environment on a CI runner,
 the workflow must be treated as blocked rather than passing. In that case the
@@ -194,40 +221,46 @@ installer, not the full closure, because the required dependencies were already
 installed.
 
 `git 2.56.1` installed successfully, resolved to
-`/data/data/com.termux.dev/files/usr/bin/git`, and passed the same repository
-test. During the unpack, however, dpkg reported:
+`/data/data/com.termux.dev/files/usr/bin/git`, and passed the repository test.
+However, the dpkg transaction was not clean. During unpack, dpkg reported:
 
 ```text
 (Noting disappearance of pyunbound, which has been completely replaced.)
 ```
 
-The package database diff showed exactly two changes: `git` was added and
-`pyunbound 1.26.2` was removed. No other package records or versions changed.
-`libunbound` and `python` remained installed, but the `pyunbound` dpkg info
-files were absent.
+The before/after package database diff showed exactly two package-record
+changes: `git` was added and `pyunbound 1.26.2` disappeared. No other package
+records or versions changed. `libunbound` and `python` remained installed, but
+the `pyunbound` dpkg info files were absent.
 
-This is not caused by the `git` package. `git` declares no `Replaces` or
-`Conflicts` for `pyunbound` and contains no pyunbound files. The installed
-`pyunbound` package owned no unique files. The current
-`pyunbound_1.26.3_aarch64.deb` payload contains only directory entries such as
-`./data/data/com.termux/files/usr`; the Python binding is absent from both
-`pyunbound` and `libunbound`. The subpackage recipe uses
-`TERMUX_SUBPKG_INCLUDE="lib/python*"`, but no binding is built into the package.
-Dpkg's `filesavespackage()` logic removes a package when every path it owns is
-also owned by the package being installed or a third package, and shared
-directories do not save it. `git` ships the custom-prefix root directory, so the
-empty `pyunbound` record disappeared by design.
+The evidence does **not** establish why dpkg considered `pyunbound` completely
+replaced:
 
-No package files were lost because `pyunbound` shipped no files. Reinstalling
-it would restore only another empty package record, which could disappear again
-during a future package installation. Fixing this requires an upstream
-`termux-packages` change: ship the real Python binding, or remove the empty
-subpackage. The on-device Git installation itself is valid.
+- The installed `git` package metadata declares no `Replaces` or
+  `Conflicts` relationship with `pyunbound`.
+- The inspected `git` payload contains no pyunbound-named path.
+- The original `pyunbound 1.26.2` archive was not recovered, so its exact
+  payload and file ownership cannot be reconstructed from the available
+  evidence.
+- A later `pyunbound 1.26.3` archive was inspected and appeared to contain only
+  directory entries, but that is a different version and does not prove what
+  `1.26.2` shipped.
+- The dpkg message and status-file diff establish the disappearance, not the
+  underlying ownership collision or replacement decision.
 
-The on-device artifact was
-`custom-prefix-on-device-git-49023372164-1` from run `49023372164`; the installer
-verifies the deb SHA-256, checks the required dependency packages, runs
-`dpkg --no-act` before installing, and writes its evidence under
+Accordingly, do not describe `pyunbound 1.26.2` as an empty package, claim that
+no files were lost, or attribute the removal to a particular dpkg ownership
+rule without recovering and inspecting the exact archive. Do not restore only
+the old status file, reinstall `pyunbound`, or run autoremove as a workaround:
+the missing package files and the dpkg status record must be reconciled
+together after the root cause is established.
+
+The on-device Git functional test succeeded, but this remains a package
+transaction anomaly that must be explained before treating the installation
+path as clean. The on-device artifact was
+`custom-prefix-on-device-git-49023372164-1` from run `49023372164`; it
+verifies the Git deb SHA-256, checks the required dependency packages, runs
+`dpkg --no-act` before installing, and writes evidence under
 `~/git-on-device-proof/`.
 
 
@@ -243,6 +276,8 @@ python3 -m py_compile \
   scripts/ci/write_custom_prefix_provenance.py \
   scripts/ci/resolve_custom_prefix_package_closure.py
 python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
+sh -n scripts/ci/install_custom_prefix_packages.sh
+sh -n scripts/ci/install_custom_prefix_git_on_device.sh
 ```
 
 On Windows, the four shell/symlink tests in
