@@ -51,14 +51,14 @@ def split_log(
     stack: list[str] = []
     started: set[str] = set()
     for raw_line in build_log.read_bytes().splitlines(keepends=True):
-        line = raw_line.rstrip(b"\\r\\n").decode("utf-8", errors="replace")
+        line = raw_line.rstrip(b"\r\n").decode("utf-8", errors="replace")
         start = BUILD_START_RE.match(line)
         if start:
             name = start.group(1)
             started.add(name)
             for active in stack:
-                logs.setdefault(active, []).append(line + "\n")
-            logs.setdefault(name, []).append(line + "\n")
+                logs.setdefault(active, []).append(raw_line)
+            logs.setdefault(name, []).append(raw_line)
             stack.append(name)
             continue
 
@@ -69,15 +69,15 @@ def split_log(
                 raise SystemExit(f"Unmatched package build completion marker: {name}")
             for active in stack:
                 if active != name:
-                    logs.setdefault(active, []).append(line + "\n")
-            logs.setdefault(name, []).append(line + "\n")
+                    logs.setdefault(active, []).append(raw_line)
+            logs.setdefault(name, []).append(raw_line)
             if name in stack:
                 reverse_index = stack[::-1].index(name)
                 del stack[len(stack) - reverse_index - 1]
             continue
 
         for active in stack:
-            logs.setdefault(active, []).append(line + "\n")
+            logs.setdefault(active, []).append(raw_line)
 
     if stack:
         raise SystemExit(f"Unfinished package build sections in {build_log}: {stack}")
