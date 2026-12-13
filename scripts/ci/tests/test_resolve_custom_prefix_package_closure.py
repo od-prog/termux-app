@@ -494,6 +494,26 @@ class ClosureResolutionTests(unittest.TestCase):
         self.assertEqual(set(selected), {"app"})
         self.assertIn("libfoo:armhf", missing)
 
+    def test_control_closure_accepts_architecture_all_for_explicit_arch(self):
+        make_deb(self.debs, "app", files={"bin/app": b"app"})
+        make_deb(self.debs, "data-package", files={"share/data": b"data"})
+        write_audit(
+            self.audits, "app", "app_1.0_aarch64.deb",
+            depends=["data-package:arm64"],
+        )
+        write_audit(
+            self.audits, "data-package", "data-package_1.0_aarch64.deb",
+            architecture="all",
+        )
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        selected, reasons, missing = resolver.control_closure(
+            ["app"], packages, {}
+        )
+        self.assertEqual(set(selected), {"app", "data-package"})
+        self.assertEqual(missing, [])
+
     def test_control_closure_accepts_any_with_multi_arch_allowed(self):
         make_deb(self.debs, "app", files={"bin/app": b"app"})
         make_deb(self.debs, "libfoo", files={"lib/libfoo.so": b"foo"})
