@@ -163,6 +163,12 @@ def validate_cache(cache: Path, expected: dict) -> list[Path]:
     if not debs:
         raise SystemExit(f"Deb cache contains no .deb files: {cache}")
     validate_package_count(manifest, debs)
+    provenance_count = len(list((cache / "provenance").glob("*.json")))
+    if manifest.get("provenance_count") != provenance_count:
+        raise SystemExit(
+            "Deb cache manifest provenance_count mismatch: "
+            f"{manifest.get('provenance_count')!r} != {provenance_count}"
+        )
     validate_checksum_coverage(cache, debs)
     validate_cached_provenance(cache, debs, expected)
     return debs
