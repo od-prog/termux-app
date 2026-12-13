@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_custom_prefix_package_set import (  # noqa: E402
     parse_dependency_field,
     parse_provides,
+    version_satisfies,
 )
 
 CUSTOM_PREFIX = "data/data/com.termux.dev/files/usr"
@@ -40,7 +41,7 @@ SYSTEM_SONAMES = {
     "libcutils.so",
     "libhardware.so",
 }
-MAINTAINER_SCRIPT_NAMES = {"preinst", "postinst", "prerm", "postrm"}
+MAINTAINER_SCRIPT_NAMES = {"config", "preinst", "postinst", "prerm", "postrm"}
 
 
 @dataclass
@@ -49,8 +50,10 @@ class Package:
     deb: str
     version: str
     path: Path
-    depends: list[list[tuple[str, str | None, str | None]]] = field(default_factory=list)
-    pre_depends: list[list[tuple[str, str | None, str | None]]] = field(default_factory=list)
+    architecture: str = "aarch64"
+    multi_arch: str = ""
+    depends: list[list[tuple[str, str | None, str | None, str | None]]] = field(default_factory=list)
+    pre_depends: list[list[tuple[str, str | None, str | None, str | None]]] = field(default_factory=list)
     provides: list[tuple[str, str | None]] = field(default_factory=list)
     symlinks: list[dict] = field(default_factory=list)
     maintainer_scripts: list[str] = field(default_factory=list)
@@ -80,6 +83,8 @@ def load_package_set(audits: Path) -> dict[str, Package]:
             deb=deb,
             version=str(audit.get("version", "")),
             path=audits.parent / deb,
+            architecture=str(audit.get("architecture", "")),
+            multi_arch=str(audit.get("multi_arch", "")),
             depends=parse_dependency_field(_control_value(audit.get("depends"))),
             pre_depends=parse_dependency_field(_control_value(audit.get("pre_depends"))),
             provides=parse_provides(_control_value(audit.get("provides"))),
@@ -171,8 +176,8 @@ def _valid_payload_symlink(
     return False
 
 
-def payload_names(package: Package) -> set[str]:
-    names: set[str] = set()
+def payload_paths(package: Package) -> set[str]:
+    paths: set[str] = set()
     with data_tar(package.path) as archive:
         entries = archive.getmembers()
         members = {
@@ -181,13 +186,16 @@ def payload_names(package: Package) -> set[str]:
             if member.name
         }
         for member in entries:
+            path = _normalized_payload_path(member.name)
             if member.isfile():
-                names.add(_tar_member_basename(member.name))
-            elif member.issym():
-                link_path = _normalized_payload_path(member.name)
-                if _valid_payload_symlink(link_path, member.linkname, members):
-                    names.add(_tar_member_basename(member.name))
-    return names
+                paths.add(path)
+            elif member.issym() and _valid_payload_symlink(path, member.linkname, members):
+                paths.add(path)
+    return paths
+
+
+def payload_names(package: Package) -> set[str]:
+    return {_tar_member_basename(path) for path in payload_paths(package)}
 
 
 def maintainer_script_interpreters(package: Package) -> set[str]:
@@ -204,9 +212,22 @@ def maintainer_script_interpreters(package: Package) -> set[str]:
             first_line = extracted.readline().decode("utf-8", "replace").strip()
             if not first_line.startswith("#!"):
                 continue
-            interpreter = first_line[2:].strip().split()[0]
+            fields = first_line[2:].strip().split()
+            if not fields:
+                raise SystemExit(f"Empty interpreter in {package.name} maintainer script")
+            interpreter = fields[0]
             if interpreter.startswith(CUSTOM_PREFIX_SLASH + "/"):
-                interpreters.add(posixpath.basename(interpreter))
+                relative = interpreter[len(CUSTOM_PREFIX_SLASH) + 1:]
+                if (
+                    not relative
+                    or relative.startswith("/")
+                    or posixpath.normpath(relative) != relative
+                    or any(part in {"", ".", ".."} for part in relative.split("/"))
+                ):
+                    raise SystemExit(
+                        f"Invalid custom-prefix interpreter path in {package.name}: {interpreter}"
+                    )
+                interpreters.add(relative)
     return interpreters
 
 
@@ -311,15 +332,27 @@ def elf_dependencies(package: Package) -> set[str]:
 
 
 def _alternative_package(
-    alternative: tuple[str, str | None, str | None],
+    alternative: tuple[str, str | None, str | None, str | None],
     packages: dict[str, Package],
     virtual: dict[str, list[Package]],
+    native_architecture: str = "aarch64",
 ) -> Package | None:
-    name = alternative[0].lower()
-    if name in packages:
-        return packages[name]
-    candidates = virtual.get(name)
-    return candidates[0] if candidates else None
+    name, architecture, operator, required = alternative
+    candidates = ([packages[name]] if name in packages else []) + virtual.get(name, [])
+    for candidate in candidates:
+        if architecture == "any" and candidate.multi_arch != "allowed":
+            continue
+        if architecture == "native" and candidate.architecture not in {
+            native_architecture, "all"
+        }:
+            continue
+        if architecture not in {None, "any", "native"} and candidate.architecture != architecture:
+            continue
+        if operator is not None:
+            if required is None or not version_satisfies(candidate.version, operator, required):
+                continue
+        return candidate
+    return None
 
 
 def control_closure(
@@ -483,12 +516,23 @@ def resolve_installation_closure(
         for package in selected.values():
             for interpreter in maintainer_script_interpreters(package):
                 script_interpreters.setdefault(interpreter, set()).add(package.name)
+        payload_path_cache: dict[str, set[str]] = {}
+        for package in selected.values():
+            payload_path_cache[package.name] = payload_paths(package)
         for interpreter, scripts in sorted(script_interpreters.items()):
-            if any(interpreter in payload_cache.get(name, set()) for name in selected):
+            interpreter_path = f"{CUSTOM_PREFIX}/{interpreter}"
+            if any(interpreter_path in payload_path_cache.get(name, set()) for name in selected):
                 continue
-            provider = provider_for_soname(interpreter, packages, payload_cache)
+            provider = next(
+                (
+                    candidate
+                    for candidate in sorted(packages.values(), key=lambda item: item.name)
+                    if interpreter_path in payload_paths(candidate)
+                ),
+                None,
+            )
             if provider is None:
-                missing.append(interpreter)
+                missing.append(interpreter_path)
                 continue
             reasons.setdefault(provider.name, set()).add(f"script:{interpreter}")
             for script in scripts:
@@ -499,7 +543,7 @@ def resolve_installation_closure(
                 progress = True
             reasons.setdefault(provider.name, set()).discard("requested")
             if provider.name not in selected:
-                missing.append(interpreter)
+                missing.append(interpreter_path)
 
         if missing or not progress:
             break
