@@ -562,7 +562,7 @@ def control_closure(
             candidate for candidate, _ in virtual.get(target, [])
         ]
         resolved = False
-        candidate_failures: list[str] = []
+        failed_trial = None
         for candidate in candidates:
             trial, trial_reasons, failures = expand(candidate, selected, reasons)
             if not failures:
@@ -570,9 +570,18 @@ def control_closure(
                 reasons.setdefault(candidate.name, set()).add("requested")
                 resolved = True
                 break
-            candidate_failures.extend(failures)
+            if failed_trial is None:
+                failed_trial = (trial, trial_reasons, failures)
         if not resolved:
-            missing.extend(candidate_failures or [target])
+            if failed_trial is None:
+                missing.append(target)
+            else:
+                # Keep the requested root and any independently satisfiable
+                # dependencies in the diagnostic result, while leaving failed
+                # alternative branches out of the selected package set.
+                selected, reasons, failures = failed_trial
+                reasons.setdefault(candidates[0].name, set()).add("requested")
+                missing.extend(failures)
 
     return selected, reasons, missing
 
