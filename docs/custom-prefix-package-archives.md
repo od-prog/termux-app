@@ -65,7 +65,7 @@ The workflow:
    official-prefix paths.
 9. Verifies that every generated package dependency resolves within the
    generated package set.
-10. Writes per-package provenance and split build logs.
+10. Writes per-package provenance and split build logs. Cached packages retain their original build provenance and original package logs; current-run reuse and audit evidence are recorded separately.
 11. Uploads archives, audit reports, provenance, logs, and SHA-256 sums.
     Candidate archives are also uploaded when a later audit step fails, so a
     failure can be reproduced without rebuilding the full closure.
@@ -90,8 +90,16 @@ A cache is reusable only when it contains `DEB_CACHE_COMPLETE`,
 `sha256sums`, and a matching `cache-manifest.json`. The seed script verifies
 the archive checksums, exact checksum coverage, and every `.deb` architecture.
 CI also runs the custom-prefix audit against every cached archive before
-extracting it into the container. An invalid cache fails the job instead of
-silently mixing incompatible packages.
+extracting it into the container. The cache includes the original per-package
+provenance records and split package logs. Before seeding, CI verifies exact
+archive-to-provenance coverage, archive hashes, build identity, and each
+preserved log hash. On a cache hit, the provenance writer carries the original
+build commit/run and log forward, marks the package `build_origin: cached`, and
+adds the current run's reuse and audit evidence. Packages built during a partial
+cache hit receive new `build_origin: built` records tied to the current run.
+A full cache hit is allowed to have no new package build sections; it does not
+invent build-log output. Missing, mismatched, or corrupt cached provenance fails
+the job rather than relabelling reused archives as newly built.
 
 `build-package.sh` does not accept `-i` for this setup because the upstream
 package name and the Android app package differ. Dependencies must therefore be
