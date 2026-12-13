@@ -108,6 +108,7 @@ mkdir -p "$ADMINDIR/info" "$ADMINDIR/updates" "$ADMINDIR/triggers" "$CUSTOM_PREF
 
 # Maintainer scripts execute during unpack/configure, so the custom environment
 # must be exported before either dpkg operation.
+unset GIT_EXEC_PATH
 export PREFIX="$CUSTOM_PREFIX"
 export HOME="$CUSTOM_PREFIX/home"
 export TMPDIR="$CUSTOM_PREFIX/tmp"
