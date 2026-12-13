@@ -1,9 +1,6 @@
 name: Build custom-prefix package archives
 
 on:
-  push:
-    branches:
-      - proof/custom-prefix-package-archives
   pull_request:
     branches:
       - master
@@ -69,7 +66,7 @@ jobs:
           git diff --check "$PR_BASE_SHA" HEAD
 
   build-package-archives:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/proof/custom-prefix-package-archives')
+    if: github.event_name == 'workflow_dispatch'
     name: Build and audit ARM64 custom-prefix package archives
     runs-on: ubuntu-24.04
     timeout-minutes: 360
