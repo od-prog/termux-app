@@ -6,7 +6,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from seed_custom_prefix_deb_cache import run, validate_checksum_coverage, validate_manifest
+from seed_custom_prefix_deb_cache import (
+    run, validate_checksum_coverage, validate_manifest, validate_package_count,
+)
 
 
 class DebCacheCommandErrorTests(unittest.TestCase):
@@ -56,6 +58,14 @@ class DebCacheManifestTests(unittest.TestCase):
     def test_rejects_missing_field(self):
         with self.assertRaises(SystemExit):
             validate_manifest({}, {"builder_digest": "sha256:abc"})
+
+    def test_package_count_is_required_and_must_match(self):
+        debs = [Path("one.deb"), Path("two.deb")]
+        validate_package_count({"package_count": 2}, debs)
+        with self.assertRaisesRegex(SystemExit, "package_count"):
+            validate_package_count({}, debs)
+        with self.assertRaisesRegex(SystemExit, "package_count"):
+            validate_package_count({"package_count": 1}, debs)
 
 
 class DebCacheChecksumTests(unittest.TestCase):
