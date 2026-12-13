@@ -169,6 +169,42 @@ class ClosureResolutionTests(unittest.TestCase):
     def load(self):
         return resolver.load_package_set(self.audits)
 
+    def test_elf_dependencies_reads_dt_needed_from_deb_payload(self):
+        elf = make_elf_without_sections(["libzstd.so.1"])
+        path = make_deb(
+            self.debs,
+            "elf-user",
+            files={"lib/libcurl.so": elf},
+        )
+        package = resolver.Package(
+            name="elf-user",
+            deb=path.name,
+            version="1.0",
+            path=path,
+        )
+        self.assertEqual(
+            resolver.elf_dependencies(package),
+            {"libzstd.so.1"},
+        )
+
+    def test_elf_dependency_scan_is_cached_across_fixpoint_iterations(self):
+        make_deb(self.debs, "app", files={"bin/app": b"not an ELF"})
+        write_audit(self.audits, "app", "app_1.0_aarch64.deb")
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        with mock.patch.object(
+            resolver,
+            "elf_dependencies",
+            wraps=resolver.elf_dependencies,
+        ) as scan:
+            selected, reasons, missing, system = resolver.resolve_installation_closure(
+                ["app"], [], packages
+            )
+        self.assertEqual(set(selected), {"app"})
+        self.assertEqual(missing, [])
+        self.assertEqual(scan.call_count, 1)
+
     def test_elf_needed_uses_program_headers_without_section_headers(self):
         elf = make_elf_without_sections(["libalpha.so", "libbeta.so.1"])
         self.assertEqual(
