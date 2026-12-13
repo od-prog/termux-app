@@ -424,7 +424,7 @@ class ClosureResolutionTests(unittest.TestCase):
             self.debs,
             "config-user",
             files={"bin/config-user": b"binary"},
-            control_extra={"config": f"#!{SHEBANG_PREFIX}/bin/sh\\nexit 0\\n"},
+            control_extra={"config": f"#!{SHEBANG_PREFIX}/bin/sh\nexit 0\n"},
         )
         package = resolver.Package(
             name="config-user",
@@ -439,7 +439,7 @@ class ClosureResolutionTests(unittest.TestCase):
             self.debs,
             "script-user",
             files={"bin/script-user": b"binary"},
-            control_extra={"postinst": f"#!{SHEBANG_PREFIX}/bin/sh\\nexit 0\\n"},
+            control_extra={"postinst": f"#!{SHEBANG_PREFIX}/bin/sh\nexit 0\n"},
         )
         make_deb(self.debs, "wrong-shell", files={"libexec/sh": b"not the requested interpreter"})
         write_audit(self.audits, "script-user", script_path.name, scripts=["postinst"])
