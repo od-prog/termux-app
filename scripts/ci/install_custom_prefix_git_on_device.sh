@@ -35,6 +35,15 @@ fail() {
     exit 1
 }
 
+EXPECTED_PREFIX=/data/data/com.termux.dev/files/usr
+[ "$PREFIX" = "$EXPECTED_PREFIX" ] || fail "Refusing non-custom prefix: $PREFIX"
+export PREFIX
+
+case "$TARGET_SHA256" in
+    ""|*[!0-9a-f]*) fail "TARGET_SHA256 is missing or malformed" ;;
+esac
+[ "${#TARGET_SHA256}" -eq 64 ] || fail "TARGET_SHA256 must contain exactly 64 hex characters"
+
 log "date: $(date -u 2>/dev/null || true)"
 log "target: $TARGET_PACKAGE $TARGET_DEB"
 log "prefix: $PREFIX"
@@ -111,10 +120,17 @@ export PATH="$PREFIX/bin:/system/bin:$PATH"
 git_bin=$(command -v git)
 test "$git_bin" = "$PREFIX/bin/git" || fail "git resolves outside the custom prefix: $git_bin"
 git_version=$(git --version)
+unset GIT_EXEC_PATH
+compiled_git_exec_path=$(git --exec-path)
+test "$compiled_git_exec_path" = "$PREFIX/libexec/git-core" \
+    || fail "Git compiled-in exec path is outside the custom prefix: $compiled_git_exec_path"
+test -d "$compiled_git_exec_path" || fail "Git exec directory is missing: $compiled_git_exec_path"
+export GIT_EXEC_PATH="$PREFIX/libexec/git-core"
 git_exec_path=$(git --exec-path)
 log "git path: $git_bin"
 log "git version: $git_version"
-log "git exec path: $git_exec_path"
+log "git compiled-in exec path: $compiled_git_exec_path"
+log "git effective exec path: $git_exec_path"
 
 log "=== Functional repository test ==="
 work="$PROOF_DIR/repo-parent"
