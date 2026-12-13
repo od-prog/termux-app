@@ -141,12 +141,14 @@ class DependencyResolutionTests(unittest.TestCase):
                 "deb": deb.name,
                 "name": "app",
                 "architecture": "aarch64",
+                "multi_arch": "",
                 "version": "1.0",
             }
             report = {
                 "deb": deb.name,
                 "package": "app",
                 "architecture": "aarch64",
+                "multi_arch": "",
                 "version": "1.0",
                 "payload_root": "custom/root/usr",
                 "result": "PASS",
