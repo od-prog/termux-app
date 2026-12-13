@@ -23,6 +23,22 @@ class DebCacheCommandErrorTests(unittest.TestCase):
 
 
 class DebCacheManifestTests(unittest.TestCase):
+    def test_command_failure_preserves_stdout_and_stderr(self):
+        error = subprocess.CalledProcessError(
+            1,
+            ["dpkg-deb", "--field", "broken.deb", "Version"],
+            output="stdout diagnostic",
+            stderr="stderr diagnostic",
+        )
+        with mock.patch(
+            "seed_custom_prefix_deb_cache.subprocess.run",
+            side_effect=error,
+        ):
+            with self.assertRaises(SystemExit) as raised:
+                run("dpkg-deb", "--field", "broken.deb", "Version")
+        self.assertIn("stdout diagnostic", str(raised.exception))
+        self.assertIn("stderr diagnostic", str(raised.exception))
+
     def test_accepts_matching_manifest(self):
         expected = {
             "schema": 1,
@@ -53,6 +69,29 @@ class DebCacheChecksumTests(unittest.TestCase):
             root = Path(temp)
             debs = self._cache(root, "abc pkg_1.0_aarch64.deb\n")
             validate_checksum_coverage(root, debs)
+
+    def test_accepts_binary_mode_checksum_filename(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            debs = self._cache(root, "abc *pkg_1.0_aarch64.deb\n")
+            validate_checksum_coverage(root, debs)
+
+    def test_rejects_malformed_checksum_line(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            debs = self._cache(root, "abc pkg_1.0_aarch64.deb extra\n")
+            with self.assertRaises(SystemExit):
+                validate_checksum_coverage(root, debs)
+
+    def test_rejects_duplicate_checksum_entries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            debs = self._cache(
+                root,
+                "abc pkg_1.0_aarch64.deb\nabc pkg_1.0_aarch64.deb\n",
+            )
+            with self.assertRaises(SystemExit):
+                validate_checksum_coverage(root, debs)
 
     def test_rejects_unlisted_deb(self):
         with tempfile.TemporaryDirectory() as temp:
