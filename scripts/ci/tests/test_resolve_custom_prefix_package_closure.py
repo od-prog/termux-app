@@ -338,8 +338,8 @@ class ClosureResolutionTests(unittest.TestCase):
         )
         self.assertNotIn("libmissing.so.1", resolver.payload_names(package))
         self.assertIsNone(
-            resolver._provider_from_symlinks(
-                "libmissing.so.1", {"dangling": package}
+            resolver.provider_for_soname(
+                "libmissing.so.1", {"dangling": package}, {}
             )
         )
 
@@ -360,8 +360,8 @@ class ClosureResolutionTests(unittest.TestCase):
         )
         self.assertIn("libvalid.so.1", resolver.payload_names(package))
         self.assertIs(
-            resolver._provider_from_symlinks(
-                "libvalid.so.1", {"valid-link": package}
+            resolver.provider_for_soname(
+                "libvalid.so.1", {"valid-link": package}, {}
             ),
             package,
         )
