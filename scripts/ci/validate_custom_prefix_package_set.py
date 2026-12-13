@@ -28,7 +28,7 @@ def deb_field(deb: Path, field: str) -> str:
 
 
 def parse_dependency_field(value: str) -> list[list[tuple[str, str | None, str | None, str | None]]]:
-    clauses: list[list[tuple[str, str | None, str | None]]] = []
+    clauses: list[list[tuple[str, str | None, str | None, str | None]]] = []
     for raw_clause in " ".join(value.split()).split(","):
         raw_clause = BUILD_PROFILE_RE.sub("", ARCH_RESTRICTION_RE.sub("", raw_clause)).strip()
         if not raw_clause:
@@ -72,7 +72,7 @@ def version_satisfies(candidate: str, operator: str, required: str) -> bool:
 
 
 def alternative_satisfied(
-    alternative: tuple[str, str | None, str | None],
+    alternative: tuple[str, str | None, str | None, str | None],
     packages: dict[str, dict],
     virtual: dict[str, list[tuple[dict, str | None]]],
     native_architecture: str = "aarch64",
@@ -96,7 +96,7 @@ def alternative_satisfied(
             return True
         if candidate_version is None:
             continue
-        if version_satisfies(candidate_version, operator, required):
+        if required is not None and version_satisfies(candidate_version, operator, required):
             return True
     return False
 
@@ -197,8 +197,12 @@ def main() -> None:
                         "package": package["name"],
                         "field": field_name,
                         "dependency": " | ".join(
-                            f"{name} ({operator} {version})" if operator else name
-                            for name, operator, version in clause
+                            (
+                                f"{name}:{architecture}" if architecture else name
+                            ) + (
+                                f" ({operator} {version})" if operator else ""
+                            )
+                            for name, architecture, operator, version in clause
                         ),
                     })
 
