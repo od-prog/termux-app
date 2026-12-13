@@ -116,17 +116,6 @@ def load_package(deb: Path) -> dict:
     }
 
 
-def validate_audit_coverage(audits: Path, debs: list[Path]) -> None:
-    expected = {f"{deb.name}.json" for deb in debs}
-    actual = {path.name for path in audits.glob("*.json")}
-    if actual != expected:
-        missing = sorted(expected - actual)
-        unexpected = sorted(actual - expected)
-        raise SystemExit(
-            f"Audit report coverage mismatch: missing={missing}, unexpected={unexpected}"
-        )
-
-
 def verify_audit(deb: Path, audits: Path, package: dict, expected_prefix: str) -> dict:
     audit_path = audits / f"{deb.name}.json"
     if not audit_path.is_file():
