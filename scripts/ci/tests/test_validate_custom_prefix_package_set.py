@@ -8,6 +8,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from validate_custom_prefix_package_set import (
     alternative_satisfied,
+    validate_audit_coverage,
     parse_dependency_field,
     parse_provides,
     verify_audit,
@@ -146,6 +147,17 @@ class DependencyResolutionTests(unittest.TestCase):
                 "aarch64",
             )
         )
+
+    def test_audit_coverage_rejects_extra_reports(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            deb = root / "app.deb"
+            audits = root / "audits"
+            audits.mkdir()
+            (audits / "app.deb.json").write_text("{}")
+            (audits / "stale.deb.json").write_text("{}")
+            with self.assertRaisesRegex(SystemExit, "extra"):
+                validate_audit_coverage([deb], audits)
 
     def test_audit_payload_root_uses_configured_prefix(self):
         with tempfile.TemporaryDirectory() as temp:
