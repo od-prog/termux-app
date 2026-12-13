@@ -147,8 +147,8 @@ class ProvenanceLogTests(unittest.TestCase):
                 split_log(unfinished, root / "logs")
             unsafe = root / "unsafe.log"
             unsafe.write_text(
-                "termux - building ../evil for arch aarch64...\\n"
-                "termux - build of '../evil' done.\\n",
+                "termux - building ../evil for arch aarch64...\n"
+                "termux - build of '../evil' done.\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(SystemExit, "Unsafe package name"):
