@@ -98,9 +98,13 @@ jobs:
           path: termux-app
 
       - name: Record checked-out app revision
+        id: app-revision
         working-directory: termux-app
         shell: bash
-        run: echo "TERMUX_APP_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+        run: |
+          app_commit="$(git rev-parse HEAD)"
+          echo "TERMUX_APP_COMMIT=$app_commit" >> "$GITHUB_ENV"
+          echo "sha=$app_commit" >> "$GITHUB_OUTPUT"
 
       - name: Checkout pinned upstream termux-packages
         uses: actions/checkout@v6
@@ -539,7 +543,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v6
         with:
-          name: termux-custom-prefix-debs-${{ env.TERMUX_APP_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: termux-custom-prefix-debs-${{ steps.app-revision.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             termux-packages/output/*.deb
             termux-packages/output/audits
