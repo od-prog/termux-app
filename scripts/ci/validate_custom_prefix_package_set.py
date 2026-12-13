@@ -90,7 +90,9 @@ def alternative_satisfied(
             continue
         if architecture == "native" and candidate_arch not in {native_architecture, "all"}:
             continue
-        if architecture not in {None, "any", "native"} and candidate_arch != architecture:
+        if architecture not in {None, "any", "native"} and candidate_arch not in {
+            architecture, "all"
+        }:
             continue
         if operator is None:
             return True
@@ -157,6 +159,10 @@ def main() -> None:
         or any(part in {"", ".", ".."} for part in prefix.split("/"))
     ):
         raise SystemExit(f"Invalid custom prefix: {args.prefix!r}")
+    if prefix != CUSTOM_PREFIX:
+        raise SystemExit(
+            f"Unsupported package prefix {args.prefix!r}; expected /{CUSTOM_PREFIX}"
+        )
 
     debs = sorted(args.debs.glob("*.deb"))
     if not debs:
