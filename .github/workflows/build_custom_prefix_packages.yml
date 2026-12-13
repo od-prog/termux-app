@@ -19,6 +19,25 @@ on:
         required: false
         type: boolean
         default: false
+      app_ref:
+        description: "Termux app branch or commit to build"
+        required: true
+        type: string
+        default: "proof/custom-prefix-package-archives"
+  workflow_call:
+    inputs:
+      termux_packages_ref:
+        required: false
+        type: string
+        default: "4ab6d15787bd8e7bf697f78e73c008bad0037c55"
+      force_rebuild:
+        required: false
+        type: boolean
+        default: false
+      app_ref:
+        required: false
+        type: string
+        default: "proof/custom-prefix-package-archives"
 
 permissions:
   contents: read
@@ -67,7 +86,7 @@ jobs:
           git diff --check "$PR_BASE_SHA" HEAD
 
   build-package-archives:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call'
     name: Build and audit ARM64 custom-prefix package archives
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -75,7 +94,13 @@ jobs:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.app_ref || github.ref }}
           path: termux-app
+
+      - name: Record checked-out app revision
+        working-directory: termux-app
+        shell: bash
+        run: echo "TERMUX_APP_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Checkout pinned upstream termux-packages
         uses: actions/checkout@v6
@@ -418,7 +443,7 @@ jobs:
             --builder-digest "$BUILDER_DIGEST" \
             --package-set-hash "$PACKAGE_SET_HASH" \
             --workflow-hash "$WORKFLOW_HASH" \
-            --commit "${{ github.sha }}" \
+            --commit "$TERMUX_APP_COMMIT" \
             --run-id "${{ github.run_id }}" \
             --run-attempt "${{ github.run_attempt }}" \
             --prefix /data/data/com.termux.dev/files/usr
@@ -514,7 +539,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v6
         with:
-          name: termux-custom-prefix-debs-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: termux-custom-prefix-debs-${{ env.TERMUX_APP_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             termux-packages/output/*.deb
             termux-packages/output/audits
