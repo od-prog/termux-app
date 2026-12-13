@@ -219,9 +219,9 @@ class ProvenanceLogTests(unittest.TestCase):
 
             build_log = root / "build.log"
             build_log.write_text(
-                "termux - building fresh for arch aarch64...\\n"
-                "fresh build output\\n"
-                "termux - build of 'fresh' done.\\n",
+                "termux - building fresh for arch aarch64...\n"
+                "fresh build output\n"
+                "termux - build of 'fresh' done.\n",
                 encoding="utf-8",
             )
             fresh_logs = split_log(build_log, root / "fresh-logs", allow_empty=True)
