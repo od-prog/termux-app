@@ -37,10 +37,12 @@ def split_log(build_log: Path, out_dir: Path) -> dict[str, Path]:
 
     logs: dict[str, list[str]] = {}
     stack: list[str] = []
+    started: set[str] = set()
     for line in build_log.read_text(encoding="utf-8", errors="replace").splitlines():
         start = BUILD_START_RE.match(line)
         if start:
             name = start.group(1)
+            started.add(name)
             for active in stack:
                 logs.setdefault(active, []).append(line + "\n")
             logs.setdefault(name, []).append(line + "\n")
@@ -50,6 +52,8 @@ def split_log(build_log: Path, out_dir: Path) -> dict[str, Path]:
         done = BUILD_DONE_RE.match(line)
         if done:
             name = done.group(1)
+            if name not in stack:
+                raise SystemExit(f"Unmatched package build completion marker: {name}")
             for active in stack:
                 if active != name:
                     logs.setdefault(active, []).append(line + "\n")
@@ -62,7 +66,9 @@ def split_log(build_log: Path, out_dir: Path) -> dict[str, Path]:
         for active in stack:
             logs.setdefault(active, []).append(line + "\n")
 
-    if not logs:
+    if stack:
+        raise SystemExit(f"Unfinished package build sections in {build_log}: {stack}")
+    if not started:
         raise SystemExit(f"No package build sections found in {build_log}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
