@@ -33,10 +33,13 @@ def _tar_bytes(files):
                 info.linkname = data[1]
                 archive.addfile(info)
                 continue
+            mode = 0o755
+            if isinstance(data, tuple) and data[0] == "mode":
+                _, data, mode = data
             payload = data.encode("utf-8") if isinstance(data, str) else data
             info = tarfile.TarInfo(name)
             info.size = len(payload)
-            info.mode = 0o755
+            info.mode = mode
             archive.addfile(info, io.BytesIO(payload))
     return buffer.getvalue()
 
@@ -365,6 +368,64 @@ class ClosureResolutionTests(unittest.TestCase):
             ),
             package,
         )
+
+    def test_control_closure_tries_later_alternative_when_first_is_unsatisfiable(self):
+        make_deb(self.debs, "app", files={"bin/app": b"app"})
+        make_deb(self.debs, "bad-provider", files={"lib/bad.so": b"bad"})
+        make_deb(self.debs, "good-provider", files={"lib/good.so": b"good"})
+        write_audit(
+            self.audits, "app", "app_1.0_aarch64.deb",
+            depends=["bad-provider | good-provider"],
+        )
+        write_audit(
+            self.audits, "bad-provider", "bad-provider_1.0_aarch64.deb",
+            depends=["missing-transitive-dependency"],
+        )
+        write_audit(
+            self.audits, "good-provider", "good-provider_1.0_aarch64.deb",
+        )
+        packages = self.load()
+        selected, reasons, missing = resolver.control_closure(
+            ["app"], packages, {}
+        )
+        self.assertEqual(missing, [])
+        self.assertEqual(set(selected), {"app", "good-provider"})
+        self.assertNotIn("bad-provider", selected)
+
+    def test_script_interpreter_requires_executable_payload(self):
+        app_path = make_deb(
+            self.debs, "script-app", files={"bin/app": b"app"},
+            control_extra={
+                "postinst": f"#!{SHEBANG_PREFIX}/bin/sh\\nexit 0\\n"
+            },
+        )
+        make_deb(
+            self.debs, "a-non-executable-shell",
+            files={"bin/sh": ("mode", b"not executable", 0o644)},
+        )
+        make_deb(
+            self.debs, "z-executable-shell",
+            files={"bin/sh": ("mode", b"#!/bin/sh\\n", 0o755)},
+        )
+        write_audit(self.audits, "script-app", app_path.name, scripts=["postinst"])
+        write_audit(
+            self.audits, "a-non-executable-shell",
+            "a-non-executable-shell_1.0_aarch64.deb",
+        )
+        write_audit(
+            self.audits, "z-executable-shell",
+            "z-executable-shell_1.0_aarch64.deb",
+        )
+        packages = self.load()
+        with mock.patch.object(
+            resolver, "elf_dependencies", return_value=set()
+        ):
+            selected, reasons, missing, _ = resolver.resolve_installation_closure(
+                ["script-app"], [], packages
+            )
+        self.assertEqual(missing, [])
+        self.assertIn("z-executable-shell", selected)
+        self.assertNotIn("a-non-executable-shell", selected)
 
     def test_control_closure_uses_alternatives_and_virtual_providers(self):
         make_deb(self.debs, "app", files={"bin/app": b"app"})
