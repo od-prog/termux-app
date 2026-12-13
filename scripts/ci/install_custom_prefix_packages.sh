@@ -47,6 +47,7 @@ fail() {
 
 log "date: $(date -u 2>/dev/null || true)"
 log "target: $TARGET_PACKAGE"
+[ "$TARGET_PACKAGE" = "git" ] || fail "This functional proof is Git-specific; unsupported target: $TARGET_PACKAGE"
 log "prefix: $CUSTOM_PREFIX"
 log "official prefix: $OFFICIAL_PREFIX"
 log "system target: $(readlink /system 2>/dev/null || true)"
@@ -59,6 +60,34 @@ test -x "/system/bin/sh" || fail "Missing Android /system/bin/sh"
 test -x "/system/bin/linker64" || fail "Missing Android linker64"
 command -v dpkg >/dev/null 2>&1 || fail "dpkg is not available"
 
+log "=== Validate selected archive manifest and coverage ==="
+selected_names=" "
+set --
+while IFS=' ' read -r digest filename extra; do
+    [ -n "$digest" ] || continue
+    [ -z "${extra:-}" ] || fail "Malformed selected checksum entry: $filename"
+    [ "${#digest}" -eq 64 ] || fail "Invalid SHA-256 length for $filename"
+    case "$digest" in *[!0-9a-f]*) fail "Invalid SHA-256 digest for $filename" ;; esac
+    case "$filename" in
+        ""|*/*|.|..) fail "Unexpected selected archive filename: $filename" ;;
+    esac
+    case "$filename" in *.deb) ;; *) fail "Selected archive is not a .deb: $filename" ;; esac
+    case "$selected_names" in *" $filename "*) fail "Duplicate selected archive: $filename" ;; esac
+    test -f "$DEBS_DIR/$filename" || fail "Selected archive is missing: $filename"
+    selected_names="$selected_names$filename "
+    set -- "$@" "$DEBS_DIR/$filename"
+done < "$DEBS_DIR/SHA256SUMS.selected"
+[ "$#" -gt 0 ] || fail "Selected checksum manifest contains no archives"
+
+for deb in "$DEBS_DIR"/*.deb; do
+    [ -f "$deb" ] || continue
+    filename=${deb##*/}
+    case "$selected_names" in
+        *" $filename "*) ;;
+        *) fail "Unlisted .deb would otherwise be installed: $filename" ;;
+    esac
+done
+
 log "=== Verifying selected archive checksums ==="
 (cd "$DEBS_DIR" && sha256sum -c SHA256SUMS.selected)
 
@@ -70,8 +99,16 @@ mkdir -p "$ADMINDIR/info" "$ADMINDIR/updates" "$ADMINDIR/triggers" "$CUSTOM_PREF
 : > "$ADMINDIR/statoverride"
 : > "$ADMINDIR/available"
 
-log "=== Unpacking custom-prefix archives ==="
-dpkg --admindir="$ADMINDIR" --force-architecture --force-confnew --unpack "$DEBS_DIR"/*.deb
+# Maintainer scripts execute during unpack/configure, so the custom environment
+# must be exported before either dpkg operation.
+export PREFIX="$CUSTOM_PREFIX"
+export HOME="$CUSTOM_PREFIX/home"
+export TMPDIR="$CUSTOM_PREFIX/tmp"
+export PATH="$CUSTOM_PREFIX/bin:/system/bin"
+mkdir -p "$HOME" "$TMPDIR"
+
+log "=== Unpacking only selected custom-prefix archives ==="
+dpkg --admindir="$ADMINDIR" --force-architecture --force-confnew --unpack "$@"
 
 log "=== Configuring custom-prefix archives ==="
 dpkg --admindir="$ADMINDIR" --force-confnew --configure -a
@@ -95,16 +132,11 @@ log "All selected packages are installed."
 dpkg-query --admindir="$ADMINDIR" -W -f='${Package}\n' | sort \
     > "$PROOF_DIR/installed-packages.txt"
 
-export HOME="$CUSTOM_PREFIX/home"
-export TMPDIR="$CUSTOM_PREFIX/tmp"
-export PATH="$CUSTOM_PREFIX/bin:/system/bin"
-export PREFIX="$CUSTOM_PREFIX"
-export GIT_EXEC_PATH="$CUSTOM_PREFIX/libexec/git-core"
+unset GIT_EXEC_PATH
 export GIT_PAGER=cat
 export PAGER=cat
 export GIT_TERMINAL_PROMPT=0
 export SSL_CERT_FILE="$CUSTOM_PREFIX/etc/tls/cert.pem"
-mkdir -p "$HOME" "$TMPDIR"
 
 test -x "$CUSTOM_PREFIX/bin/git" || fail "Git was not installed at the custom prefix"
 git_bin="$(command -v git)"
@@ -113,7 +145,12 @@ test "$git_bin" = "$CUSTOM_PREFIX/bin/git" || fail "Git resolves outside the cus
 log "=== Installed git binary ==="
 log "git path: $git_bin"
 log "git version: $(git --version)"
-log "git exec path: $(git --exec-path)"
+compiled_git_exec_path="$(git --exec-path)"
+test "$compiled_git_exec_path" = "$CUSTOM_PREFIX/libexec/git-core" \
+    || fail "Git compiled-in exec path is outside the custom prefix: $compiled_git_exec_path"
+export GIT_EXEC_PATH="$CUSTOM_PREFIX/libexec/git-core"
+log "git compiled-in exec path: $compiled_git_exec_path"
+log "git effective exec path: $(git --exec-path)"
 log "git runpath check: $(readlink -f "$git_bin")"
 
 run_git_proof() {
