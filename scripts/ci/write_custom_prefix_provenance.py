@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 BUILD_START_RE = re.compile(r"^termux - building (\S+) for arch (\S+)\.\.\.$")
-BUILD_DONE_RE = re.compile(r"^termux - build of '(.+)' done\\.?$")
+BUILD_DONE_RE = re.compile(r"^termux - build of '(.+)' done\.?$")
 
 
 def sha256_file(path: Path) -> str:
