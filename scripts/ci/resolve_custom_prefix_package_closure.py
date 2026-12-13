@@ -335,7 +335,7 @@ def elf_needed(data: bytes) -> set[str]:
     for name_offset in needed_offsets:
         if name_offset >= len(strings):
             raise SystemExit("ELF DT_NEEDED string offset is out of bounds")
-        name_end = strings.find(b"\\0", name_offset)
+        name_end = strings.find(b"\0", name_offset)
         if name_end < 0:
             raise SystemExit("ELF DT_NEEDED string is not NUL-terminated")
         name = strings[name_offset:name_end].decode("utf-8", "replace")
