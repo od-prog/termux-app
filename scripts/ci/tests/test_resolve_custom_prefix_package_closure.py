@@ -127,7 +127,7 @@ def make_elf_without_sections(needed_names):
     struct.pack_into("<H", data, 18, 183)
     struct.pack_into("<I", data, 20, 1)
     struct.pack_into("<Q", data, 32, 64)
-    struct.pack_into("<H", data, 52, 64)
+    struct.pack_into("<H", data, 52, 64)  # e_ehsize
     struct.pack_into("<H", data, 54, 56)
     struct.pack_into("<H", data, 56, 2)
     struct.pack_into("<IIQQQQQQ", data, 64, 1, 5, 0, base, base, total_size, total_size, 0x1000)
@@ -173,6 +173,27 @@ class ClosureResolutionTests(unittest.TestCase):
             resolver.elf_needed(elf),
             {"libalpha.so", "libbeta.so.1"},
         )
+
+    def test_elf_needed_rejects_non_aarch64_machine(self):
+        elf = bytearray(make_elf_without_sections(["libalpha.so"]))
+        struct.pack_into("<H", elf, 18, 62)  # EM_X86_64
+        with self.assertRaisesRegex(SystemExit, "AArch64"):
+            resolver.elf_needed(bytes(elf))
+
+    def test_elf_needed_rejects_dynamic_segment_without_dt_null(self):
+        elf = bytearray(make_elf_without_sections(["libalpha.so"]))
+        dynamic_offset = 176
+        dynamic_size = 16 * (1 + 3)
+        final_entry = dynamic_offset + dynamic_size - 16
+        struct.pack_into("<Q", elf, final_entry, 0x6fffffff)
+        with self.assertRaisesRegex(SystemExit, "DT_NULL"):
+            resolver.elf_needed(bytes(elf))
+
+    def test_elf_needed_rejects_unterminated_needed_string(self):
+        elf = bytearray(make_elf_without_sections(["libalpha.so"]))
+        elf[-1] = ord("x")
+        with self.assertRaisesRegex(SystemExit, "NUL-terminated"):
+            resolver.elf_needed(bytes(elf))
 
     def test_payload_provider_rejects_dangling_symlink_target(self):
         path = make_deb(
