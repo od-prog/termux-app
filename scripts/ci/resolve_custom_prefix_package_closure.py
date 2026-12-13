@@ -545,6 +545,7 @@ def resolve_installation_closure(
         reasons.setdefault(resolved.name, set()).discard("requested")
 
     payload_cache: dict[str, set[str]] = {}
+    elf_cache: dict[str, set[str]] = {}
     while True:
         progress = False
         provided_sonames: dict[str, str] = {}
@@ -556,7 +557,9 @@ def resolve_installation_closure(
 
         needed_by: dict[str, set[str]] = {}
         for package in selected.values():
-            for soname in elf_dependencies(package):
+            if package.name not in elf_cache:
+                elf_cache[package.name] = elf_dependencies(package)
+            for soname in elf_cache[package.name]:
                 if soname in provided_sonames or soname in allow_system_sonames:
                     continue
                 needed_by.setdefault(soname, set()).add(package.name)
