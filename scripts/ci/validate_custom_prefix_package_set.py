@@ -11,7 +11,7 @@ from pathlib import Path
 CUSTOM_PREFIX = "data/data/com.termux.dev/files/usr"
 DEPENDENCY_ALTERNATIVE_RE = re.compile(
     r"^\s*([a-z0-9][a-z0-9+.-]*)"
-    r"(?::[a-z0-9][a-z0-9-]*)?"
+    r"(?::([a-z0-9][a-z0-9-]*))?"
     r"\s*(?:\(\s*(<<|<=|=|>=|>>)\s*([^)]+?)\s*\))?\s*$",
     re.IGNORECASE,
 )
@@ -27,19 +27,19 @@ def deb_field(deb: Path, field: str) -> str:
     return run("dpkg-deb", "--field", str(deb), field)
 
 
-def parse_dependency_field(value: str) -> list[list[tuple[str, str | None, str | None]]]:
+def parse_dependency_field(value: str) -> list[list[tuple[str, str | None, str | None, str | None]]]:
     clauses: list[list[tuple[str, str | None, str | None]]] = []
     for raw_clause in " ".join(value.split()).split(","):
         raw_clause = BUILD_PROFILE_RE.sub("", ARCH_RESTRICTION_RE.sub("", raw_clause)).strip()
         if not raw_clause:
             continue
-        alternatives: list[tuple[str, str | None, str | None]] = []
+        alternatives: list[tuple[str, str | None, str | None, str | None]] = []
         for raw_alternative in raw_clause.split("|"):
             match = DEPENDENCY_ALTERNATIVE_RE.match(raw_alternative)
             if not match:
                 raise SystemExit(f"Unparseable dependency alternative: {raw_alternative!r}")
-            name, operator, version = match.groups()
-            alternatives.append((name.lower(), operator, version))
+            name, architecture, operator, version = match.groups()
+            alternatives.append((name.lower(), architecture, operator, version))
         clauses.append(alternatives)
     return clauses
 
@@ -53,7 +53,9 @@ def parse_provides(value: str) -> list[tuple[str, str | None]]:
         match = DEPENDENCY_ALTERNATIVE_RE.match(raw)
         if not match:
             raise SystemExit(f"Unparseable Provides entry: {raw!r}")
-        name, operator, version = match.groups()
+        name, architecture, operator, version = match.groups()
+        if architecture is not None:
+            raise SystemExit(f"Architecture qualifier is not valid in Provides entry {raw!r}")
         if operator not in {None, "="}:
             raise SystemExit(f"Unsupported Provides version operator in {raw!r}")
         provided.append((name.lower(), version))
@@ -73,14 +75,23 @@ def alternative_satisfied(
     alternative: tuple[str, str | None, str | None],
     packages: dict[str, dict],
     virtual: dict[str, list[tuple[dict, str | None]]],
+    native_architecture: str = "aarch64",
 ) -> bool:
-    name, operator, required = alternative
+    name, architecture, operator, required = alternative
     candidates: list[tuple[dict, str | None]] = []
     if name in packages:
         candidate = packages[name]
         candidates.append((candidate, candidate["version"]))
     candidates.extend(virtual.get(name, []))
     for candidate, candidate_version in candidates:
+        candidate_arch = candidate.get("architecture", "")
+        multi_arch = candidate.get("multi_arch", "")
+        if architecture == "any" and multi_arch != "allowed":
+            continue
+        if architecture == "native" and candidate_arch not in {native_architecture, "all"}:
+            continue
+        if architecture not in {None, "any", "native"} and candidate_arch != architecture:
+            continue
         if operator is None:
             return True
         if candidate_version is None:
@@ -96,13 +107,14 @@ def load_package(deb: Path) -> dict:
         "name": deb_field(deb, "Package").lower(),
         "version": deb_field(deb, "Version"),
         "architecture": deb_field(deb, "Architecture"),
+        "multi_arch": deb_field(deb, "Multi-Arch"),
         "depends": parse_dependency_field(deb_field(deb, "Depends")),
         "pre_depends": parse_dependency_field(deb_field(deb, "Pre-Depends")),
         "provides": parse_provides(deb_field(deb, "Provides")),
     }
 
 
-def verify_audit(deb: Path, audits: Path, package: dict) -> dict:
+def verify_audit(deb: Path, audits: Path, package: dict, expected_prefix: str) -> dict:
     audit_path = audits / f"{deb.name}.json"
     if not audit_path.is_file():
         raise SystemExit(f"Missing audit report for {deb.name}: {audit_path}")
@@ -115,7 +127,7 @@ def verify_audit(deb: Path, audits: Path, package: dict) -> dict:
         "package": package["name"],
         "architecture": package["architecture"],
         "version": package["version"],
-        "payload_root": CUSTOM_PREFIX,
+        "payload_root": expected_prefix,
         "result": "PASS",
         "official_prefix_occurrences": 0,
     }
@@ -136,6 +148,14 @@ def main() -> None:
     parser.add_argument("--expected-architecture", default="aarch64")
     parser.add_argument("--prefix", default=CUSTOM_PREFIX)
     args = parser.parse_args()
+
+    prefix = args.prefix.strip("/")
+    if (
+        not prefix
+        or "\\" in prefix
+        or any(part in {"", ".", ".."} for part in prefix.split("/"))
+    ):
+        raise SystemExit(f"Invalid custom prefix: {args.prefix!r}")
 
     debs = sorted(args.debs.glob("*.deb"))
     if not debs:
@@ -159,7 +179,7 @@ def main() -> None:
                 f"({packages[package['name']]['deb']} and {deb.name})"
             )
         packages[package["name"]] = package
-        audits[deb.name] = verify_audit(deb, args.audits, package)
+        audits[deb.name] = verify_audit(deb, args.audits, package, prefix)
         for provided_name, provided_version in package["provides"]:
             virtual.setdefault(provided_name, []).append((package, provided_version))
 
@@ -168,7 +188,9 @@ def main() -> None:
             for clause in package[field_name]:
                 dependency_clauses += 1
                 if not any(
-                    alternative_satisfied(alternative, packages, virtual)
+                    alternative_satisfied(
+                        alternative, packages, virtual, args.expected_architecture
+                    )
                     for alternative in clause
                 ):
                     unresolved.append({
@@ -192,7 +214,7 @@ def main() -> None:
     )
     report = {
         "schema": 1,
-        "prefix": args.prefix,
+        "prefix": prefix,
         "expected_architecture": args.expected_architecture,
         "package_count": len(packages),
         "dependency_clause_count": dependency_clauses,
