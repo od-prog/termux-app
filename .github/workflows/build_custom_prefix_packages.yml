@@ -419,7 +419,19 @@ jobs:
           mkdir -p output/.ci-deb-cache
           cp -f output/*.deb output/.ci-deb-cache/
           cp -a output/provenance output/.ci-deb-cache/provenance
-          (cd output/.ci-deb-cache && sha256sum -- *.deb > sha256sums)
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+
+          cache = Path("output/.ci-deb-cache")
+          entries = []
+          for path in sorted(p for p in cache.rglob("*") if p.is_file()):
+              relative = path.relative_to(cache).as_posix()
+              if relative in {"sha256sums", "DEB_CACHE_COMPLETE"}:
+                  continue
+              entries.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {relative}")
+          (cache / "sha256sums").write_text("\\n".join(entries) + "\\n", encoding="utf-8")
+          PY
           python3 - <<'PY'
           import json
           import os

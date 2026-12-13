@@ -145,6 +145,14 @@ class ProvenanceLogTests(unittest.TestCase):
             unfinished.write_text("termux - building git for arch aarch64...\n")
             with self.assertRaises(SystemExit):
                 split_log(unfinished, root / "logs")
+            unsafe = root / "unsafe.log"
+            unsafe.write_text(
+                "termux - building ../evil for arch aarch64...\\n"
+                "termux - build of '../evil' done.\\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(SystemExit, "Unsafe package name"):
+                split_log(unsafe, root / "unsafe-logs")
 
     def test_maps_binary_subpackage_to_source_package_log(self):
         self.assertEqual(source_package_name("libllvm (1.2.3)", "clang"), "libllvm")
@@ -171,8 +179,10 @@ class ProvenanceLogTests(unittest.TestCase):
             "prefix": "/data/data/com.termux.dev/files/usr",
             "package_log": f"logs/{package}.log",
             "package_log_sha256": "log-sha",
-            "run_id": "original-build-run",
+            "run_id": "49000000000",
+            "run_attempt": "2",
             "commit": "original-build-commit",
+            "build_origin": "built",
         }
 
     def _validate_cached(self, record: dict, deb: Path, package: str) -> Path:
@@ -189,7 +199,7 @@ class ProvenanceLogTests(unittest.TestCase):
             prefix="/data/data/com.termux.dev/files/usr",
         )
 
-    def test_full_cache_hit_preserves_original_provenance_without_fabricated_build_log(self):
+    def test_full_cache_hit_primitives_allow_empty_new_log_without_fabrication(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             deb = root / "cached_1.0_aarch64.deb"
@@ -205,6 +215,27 @@ class ProvenanceLogTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(SystemExit, "No package build sections"):
                 split_log(empty_build_log, root / "strict-logs")
+
+    def test_cached_record_rejects_invalid_identity_and_origin_fields(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deb = Path(temp) / "cached_1.0_aarch64.deb"
+            deb.write_bytes(b"cached archive")
+            original = self._cached_record(deb, "cached")
+            for field, value in (
+                ("sha256", "0" * 64),
+                ("builder_digest", "sha256:other"),
+                ("package_set_hash", "other"),
+                ("deb", "other.deb"),
+                ("build_origin", "invalid"),
+                ("commit", ""),
+                ("run_id", None),
+                ("run_attempt", ""),
+            ):
+                with self.subTest(field=field):
+                    record = dict(original)
+                    record[field] = value
+                    with self.assertRaises(SystemExit):
+                        self._validate_cached(record, deb, "cached")
 
     def test_partial_cache_hit_keeps_cached_origin_and_requires_real_log_for_new_package(self):
         with tempfile.TemporaryDirectory() as temp:

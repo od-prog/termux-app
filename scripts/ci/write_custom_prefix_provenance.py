@@ -184,8 +184,16 @@ def validate_cached_record(
                 f"Cached provenance mismatch for {package} field {key!r}: "
                 f"got {record.get(key)!r}, expected {value!r}"
             )
-    if record.get("build_origin", "built") not in {"built", "cached"}:
+    if record.get("build_origin") not in {"built", "cached"}:
         raise SystemExit(f"Invalid cached build_origin for {package}")
+    for key in ("commit", "run_id", "run_attempt"):
+        value = record.get(key)
+        if value is None or not str(value).strip():
+            raise SystemExit(f"Cached provenance for {package} is missing original {key}")
+    if not re.fullmatch(r"[0-9]+", str(record["run_id"])):
+        raise SystemExit(f"Cached provenance for {package} has invalid original run_id")
+    if not re.fullmatch(r"[0-9]+", str(record["run_attempt"])):
+        raise SystemExit(f"Cached provenance for {package} has invalid original run_attempt")
     return Path(record.get("package_log", ""))
 
 

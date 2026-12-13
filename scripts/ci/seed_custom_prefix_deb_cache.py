@@ -49,28 +49,44 @@ def validate_package_count(manifest: dict, debs: list[Path]) -> None:
         )
 
 
-def validate_checksum_coverage(cache: Path, debs: list[Path]) -> None:
+def validate_checksum_coverage(cache: Path, debs: list[Path] | None = None) -> None:
     listed: dict[str, str] = {}
     for line in (cache / "sha256sums").read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line:
             continue
-        parts = line.split()
+        parts = line.split(maxsplit=1)
         if len(parts) != 2:
             raise SystemExit(f"Malformed deb cache checksum line: {line!r}")
         digest, name = parts
         name = name.lstrip("*")
+        relative = Path(name)
+        if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+            raise SystemExit(f"Unsafe deb cache checksum path: {name!r}")
         if name in listed:
             raise SystemExit(f"Duplicate deb cache checksum entry: {name}")
         listed[name] = digest
-    actual = {deb.name for deb in debs}
+    if debs is not None:
+        expected_debs = {deb.name for deb in debs}
+        if set(listed) != expected_debs:
+            raise SystemExit("Deb cache checksum coverage mismatch")
+        return
+    actual: set[str] = set()
+    for path in cache.rglob("*"):
+        if path.is_symlink():
+            raise SystemExit(f"Symlinks are not permitted in deb cache: {path}")
+        if path.is_file() and path.name not in {"sha256sums", "DEB_CACHE_COMPLETE"}:
+            actual.add(path.relative_to(cache).as_posix())
     if set(listed) != actual:
-        missing = sorted(actual - set(listed))
-        unexpected = sorted(set(listed) - actual)
         raise SystemExit(
             "Deb cache checksum coverage mismatch: "
-            f"missing={missing}, unexpected={unexpected}"
+            f"missing={sorted(actual - set(listed))}, "
+            f"unexpected={sorted(set(listed) - actual)}"
         )
+    for name, expected_digest in listed.items():
+        target = cache / name
+        if not target.is_file() or sha256_file(target) != expected_digest:
+            raise SystemExit(f"Deb cache checksum verification failed: {name}")
 
 
 def sha256_file(path: Path) -> str:
@@ -124,7 +140,13 @@ def validate_cached_provenance(
         if log_relative.is_absolute() or ".." in log_relative.parts:
             raise SystemExit(f"Unsafe cached package log path for {package}")
         log_path = provenance / log_relative
-        if not log_path.is_file():
+        try:
+            resolved_root = provenance.resolve(strict=True)
+            resolved_log = log_path.resolve(strict=True)
+            resolved_log.relative_to(resolved_root)
+        except (OSError, ValueError) as error:
+            raise SystemExit(f"Cached package log escapes provenance directory for {package}") from error
+        if not resolved_log.is_file():
             raise SystemExit(f"Cached package log is missing for {package}: {log_path}")
         expected_log_hash = record.get("package_log_sha256")
         if not expected_log_hash or sha256_file(log_path) != expected_log_hash:
@@ -169,7 +191,7 @@ def validate_cache(cache: Path, expected: dict) -> list[Path]:
             "Deb cache manifest provenance_count mismatch: "
             f"{manifest.get('provenance_count')!r} != {provenance_count}"
         )
-    validate_checksum_coverage(cache, debs)
+    validate_checksum_coverage(cache)
     validate_cached_provenance(cache, debs, expected)
     return debs
 
@@ -219,7 +241,7 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     args.built_packages.mkdir(parents=True, exist_ok=True)
 
-    cached_provenance = validate_cached_provenance(cache, debs, expected)
+    cached_provenance = cache / "provenance"
     for deb in debs:
         seed_deb(deb, args.output, args.built_packages, args.architecture)
     if args.cached_provenance.exists():

@@ -112,5 +112,48 @@ class DebCacheChecksumTests(unittest.TestCase):
                 validate_checksum_coverage(root, debs)
 
 
+    def test_recursive_checksum_manifest_covers_manifest_and_provenance_logs(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "archive.deb").write_bytes(b"archive")
+            (root / "cache-manifest.json").write_text("{}", encoding="utf-8")
+            nested = root / "provenance" / "logs"
+            nested.mkdir(parents=True)
+            (nested / "pkg.log").write_text("original build log", encoding="utf-8")
+            payloads = [root / "archive.deb", root / "cache-manifest.json", nested / "pkg.log"]
+            (root / "sha256sums").write_text(
+                "".join(
+                    f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(root).as_posix()}\\n"
+                    for path in payloads
+                ),
+                encoding="utf-8",
+            )
+            validate_checksum_coverage(root)
+
+    def test_recursive_checksum_manifest_rejects_unlisted_provenance_and_bad_digest(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "archive.deb").write_bytes(b"archive")
+            (root / "sha256sums").write_text(
+                hashlib.sha256(b"archive").hexdigest() + "  archive.deb\\n",
+                encoding="utf-8",
+            )
+            (root / "provenance.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "coverage mismatch"):
+                validate_checksum_coverage(root)
+            (root / "provenance.json").unlink()
+            (root / "sha256sums").write_text("0" * 64 + "  archive.deb\\n", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "checksum verification failed"):
+                validate_checksum_coverage(root)
+
+    def test_recursive_checksum_manifest_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sha256sums").write_text("0" * 64 + "  ../outside\\n", encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "Unsafe"):
+                validate_checksum_coverage(root)
+
 if __name__ == "__main__":
     unittest.main()
