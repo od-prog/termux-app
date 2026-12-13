@@ -83,6 +83,19 @@ def load_package_set(audits: Path) -> dict[str, Package]:
             or deb in {".", ".."}
         ):
             raise SystemExit(f"Unsafe archive filename in {audit_path}: {deb!r}")
+        if audit.get("result") != "PASS":
+            raise SystemExit(f"Audit report is not a PASS result: {audit_path}")
+        if audit.get("payload_root") != CUSTOM_PREFIX:
+            raise SystemExit(
+                f"Audit report has an unexpected payload root in {audit_path}: "
+                f"{audit.get('payload_root')!r}"
+            )
+        if str(audit.get("package", "")).lower() != name or not audit.get("version"):
+            raise SystemExit(f"Audit package identity/version mismatch: {audit_path}")
+        if audit.get("architecture") not in {"aarch64", "all"}:
+            raise SystemExit(f"Unexpected package architecture in {audit_path}")
+        if audit.get("multi_arch", "") not in {"", "same", "foreign", "allowed"}:
+            raise SystemExit(f"Invalid Multi-Arch value in {audit_path}")
         if name in packages:
             raise SystemExit(f"Duplicate package in audit set: {name}")
         packages[name] = Package(
