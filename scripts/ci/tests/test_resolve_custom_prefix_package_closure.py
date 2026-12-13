@@ -233,6 +233,55 @@ class ClosureResolutionTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "NUL-terminated"):
             resolver.elf_needed(bytes(elf))
 
+    def test_elf_dependencies_scans_real_aarch64_elf_payload(self):
+        elf = make_elf_without_sections(["libzstd.so.1"])
+        path = make_deb(self.debs, "elf-app", files={"bin/app": elf})
+        package = resolver.Package(
+            name="elf-app", deb=path.name, version="1.0", path=path
+        )
+        self.assertEqual(
+            resolver.elf_dependencies(package), {"libzstd.so.1"}
+        )
+
+    def test_payload_provider_rejects_symlink_escaping_prefix(self):
+        path = make_deb(
+            self.debs,
+            "escaping-link",
+            files={"lib/libescape.so.1": ("symlink", "../../../../../../etc/passwd")},
+        )
+        package = resolver.Package(
+            name="escaping-link", deb=path.name, version="1.0", path=path
+        )
+        self.assertNotIn("libescape.so.1", resolver.payload_names(package))
+
+    def test_elf_dependencies_are_cached_across_closure_iterations(self):
+        for name, files in [
+            ("app", {"bin/app": b"app"}),
+            ("provider", {"lib/libfoo.so": b"foo"}),
+            ("transitive", {"lib/libbar.so": b"bar"}),
+        ]:
+            make_deb(self.debs, name, files=files)
+            write_audit(self.audits, name, f"{name}_1.0_aarch64.deb")
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        calls = []
+        dependencies = {
+            "app": {"libfoo.so"},
+            "provider": {"libbar.so"},
+            "transitive": set(),
+        }
+        def fake_elf(package):
+            calls.append(package.name)
+            return dependencies[package.name]
+        with mock.patch.object(resolver, "elf_dependencies", side_effect=fake_elf):
+            selected, reasons, missing, system = resolver.resolve_installation_closure(
+                ["app"], [], packages
+            )
+        self.assertEqual(set(selected), {"app", "provider", "transitive"})
+        self.assertEqual(missing, [])
+        self.assertEqual(calls.count("app"), 1)
+
     def test_payload_provider_rejects_dangling_symlink_target(self):
         path = make_deb(
             self.debs,
