@@ -45,7 +45,7 @@ jobs:
             scripts/ci/validate_custom_prefix_deb.py \
             scripts/ci/validate_custom_prefix_package_set.py \
             scripts/ci/write_custom_prefix_provenance.py \
-            scripts/ci/resolve_custom_prefix_package_closure.py
+            scripts/ci/resolve_custom_prefix_package_closure.py \\
             scripts/ci/tests/test_resolve_custom_prefix_package_closure.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           python3 - <<'PY'
