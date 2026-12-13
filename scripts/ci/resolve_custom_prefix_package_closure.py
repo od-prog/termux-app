@@ -521,9 +521,9 @@ def control_closure(
         package: Package,
         current: dict[str, Package],
         current_reasons: dict[str, set[str]],
-    ) -> tuple[dict[str, Package], dict[str, set[str]], bool]:
+    ) -> tuple[dict[str, Package], dict[str, set[str]], list[str]]:
         if package.name in current:
-            return current, current_reasons, True
+            return current, current_reasons, []
         current = dict(current)
         current_reasons = {
             name: set(values) for name, values in current_reasons.items()
@@ -536,10 +536,10 @@ def control_closure(
                 for candidate in _alternative_packages(
                     alternative, packages, virtual
                 ):
-                    trial, trial_reasons, valid = expand(
+                    trial, trial_reasons, failures = expand(
                         candidate, current, current_reasons
                     )
-                    if valid:
+                    if not failures:
                         trial_reasons.setdefault(candidate.name, set()).add(
                             f"control:{package.name}"
                         )
@@ -549,42 +549,31 @@ def control_closure(
                 if satisfied:
                     break
             if not satisfied:
-                return current, current_reasons, False
-        return current, current_reasons, True
+                return (
+                    current,
+                    current_reasons,
+                    [_format_dependency_clause(clause)],
+                )
+        return current, current_reasons, []
 
     for target in targets:
         direct = packages.get(target)
         candidates = [direct] if direct is not None else [
             candidate for candidate, _ in virtual.get(target, [])
         ]
-        resolved = None
+        resolved = False
+        candidate_failures: list[str] = []
         for candidate in candidates:
-            trial, trial_reasons, valid = expand(candidate, selected, reasons)
-            if valid:
+            trial, trial_reasons, failures = expand(candidate, selected, reasons)
+            if not failures:
                 selected, reasons = trial, trial_reasons
                 reasons.setdefault(candidate.name, set()).add("requested")
-                resolved = candidate
+                resolved = True
                 break
-        if resolved is None:
-            missing.append(target)
-    # Preserve actionable dependency diagnostics for roots whose closure cannot
-    # be satisfied; alternatives are deliberately tried before reporting a miss.
-    for target in targets:
-        if target not in selected and not any(
-            target == provided for package in selected.values()
-            for provided, _ in package.provides
-        ):
-            continue
-        root = packages.get(target)
-        if root is None:
-            continue
-        for clause in root.pre_depends + root.depends:
-            if not any(
-                candidate.name in selected
-                for alternative in clause
-                for candidate in _alternative_packages(alternative, packages, virtual)
-            ):
-                missing.append(_format_dependency_clause(clause))
+            candidate_failures.extend(failures)
+        if not resolved:
+            missing.extend(candidate_failures or [target])
+
     return selected, reasons, missing
 
 
