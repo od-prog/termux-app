@@ -220,7 +220,11 @@ jobs:
               cat proof/result.env
               echo '```'
             fi
-            echo
-            echo "On-device git bundle: \`custom-prefix-on-device-git-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
-            echo "Fallback closure bundle: \`custom-prefix-on-device-closure-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+            if [[ -d on-device-bundle ]]; then
+              echo
+              echo "On-device git bundle: \`custom-prefix-on-device-git-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+            fi
+            if [[ -d install-debs ]] && find install-debs -maxdepth 1 -name '*.deb' -print -quit | grep -q .; then
+              echo "Fallback closure bundle: \`custom-prefix-on-device-closure-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
