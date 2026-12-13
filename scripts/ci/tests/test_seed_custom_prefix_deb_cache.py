@@ -176,8 +176,97 @@ class DebCacheChecksumTests(unittest.TestCase):
     def test_workflow_checksum_writer_uses_real_newline_delimiters(self):
         workflow = Path(__file__).resolve().parents[3] / ".github/workflows/build_custom_prefix_packages.yml"
         source = workflow.read_text(encoding="utf-8")
-        self.assertIn('write_text("\\n".join(entries) + "\\n"', source)
-        self.assertNotIn('write_text("\\\\n".join(entries) + "\\\\n"', source)
+        self.assertIn('write_text("\n".join(entries) + "\n"', source)
+        self.assertNotIn('write_text("\\\n".join(entries) + "\\\n"', source)
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CachedProvenancePathTests(unittest.TestCase):
+    def _fixture(self, root: Path, log_path="logs/pkg.log"):
+        import hashlib
+        import json
+        from seed_custom_prefix_deb_cache import validate_cached_provenance
+
+        cache = root / "cache"
+        provenance = cache / "provenance"
+        (provenance / "logs").mkdir(parents=True)
+        deb = cache / "pkg_1.0_aarch64.deb"
+        deb.write_bytes(b"deb")
+        log = provenance / "logs" / "pkg.log"
+        log.write_bytes(b"original log")
+        record = {
+            "deb": deb.name,
+            "package": "pkg",
+            "version": "1.0",
+            "architecture": "aarch64",
+            "sha256": hashlib.sha256(deb.read_bytes()).hexdigest(),
+            "prefix": "/data/data/com.termux.dev/files/usr",
+            "source_ref": "source",
+            "builder_digest": "builder",
+            "package_set_hash": "package-set",
+            "workflow_hash": "workflow",
+            "package_log": log_path,
+            "package_log_sha256": hashlib.sha256(log.read_bytes()).hexdigest(),
+        }
+        (provenance / "pkg.json").write_text(json.dumps(record), encoding="utf-8")
+        expected = {
+            "prefix": "/data/data/com.termux.dev/files/usr",
+            "source_ref": "source",
+            "builder_digest": "builder",
+            "package_set_hash": "package-set",
+            "workflow_hash": "workflow",
+        }
+        checksums = {
+            deb.name: hashlib.sha256(deb.read_bytes()).hexdigest(),
+            "provenance/logs/pkg.log": hashlib.sha256(log.read_bytes()).hexdigest(),
+        }
+        return validate_cached_provenance, cache, deb, expected, checksums, log
+
+    @mock.patch("seed_custom_prefix_deb_cache.deb_field", side_effect=["pkg", "1.0", "aarch64"])
+    def test_missing_log_is_not_reported_as_path_escape(self, _field):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            validate, cache, deb, expected, checksums, log = self._fixture(root)
+            log.unlink()
+            with self.assertRaisesRegex(SystemExit, "Cached package log is missing"):
+                validate(cache, [deb], expected, checksums)
+
+    @mock.patch("seed_custom_prefix_deb_cache.deb_field", side_effect=["pkg", "1.0", "aarch64"])
+    def test_symlinked_log_outside_cache_is_reported_as_escape(self, _field):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            validate, cache, deb, expected, checksums, log = self._fixture(root)
+            outside = root / "outside.log"
+            outside.write_bytes(log.read_bytes())
+            log.unlink()
+            log.symlink_to(outside)
+            with self.assertRaisesRegex(SystemExit, "escapes provenance directory"):
+                validate(cache, [deb], expected, checksums)
+
+    def test_checksum_coverage_hashes_each_cached_file_once(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            payloads = {
+                "one.deb": b"archive-one",
+                "two.deb": b"archive-two",
+                "cache-manifest.json": b"{}",
+            }
+            for name, content in payloads.items():
+                (root / name).write_bytes(content)
+            (root / "sha256sums").write_text(
+                "".join(
+                    f"{hashlib.sha256(content).hexdigest()}  {name}\n"
+                    for name, content in payloads.items()
+                ),
+                encoding="utf-8",
+            )
+            from seed_custom_prefix_deb_cache import validate_checksum_coverage
+            with mock.patch("seed_custom_prefix_deb_cache.sha256_file", wraps=__import__(
+                "seed_custom_prefix_deb_cache"
+            ).sha256_file) as hasher:
+                verified = validate_checksum_coverage(root)
+            self.assertEqual(len(verified), len(payloads))
+            self.assertEqual(hasher.call_count, len(payloads))

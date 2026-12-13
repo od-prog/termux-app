@@ -166,13 +166,14 @@ def validate_cached_record(
     package_set_hash: str,
     workflow_hash: str,
     prefix: str,
+    verified_sha256: str | None = None,
 ) -> Path:
     expected = {
         "deb": deb.name,
         "package": package,
         "version": version,
         "architecture": architecture,
-        "sha256": sha256_file(deb),
+        "sha256": verified_sha256 or sha256_file(deb),
         "source_ref": source_ref,
         "builder_digest": builder_digest,
         "package_set_hash": package_set_hash,
@@ -205,6 +206,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--build-log", type=Path, required=True)
     parser.add_argument("--cached-provenance", type=Path)
+    parser.add_argument("--cached-checksums", type=Path)
     parser.add_argument("--source-ref", required=True)
     parser.add_argument("--builder-digest", required=True)
     parser.add_argument("--package-set-hash", required=True)
@@ -218,6 +220,19 @@ def main() -> None:
 
     args.out.mkdir(parents=True, exist_ok=True)
     package_logs = split_log(args.build_log, args.out / "logs", allow_empty=True)
+    cached_checksums: dict[str, str] = {}
+    if args.cached_checksums:
+        try:
+            cached_checksums = json.loads(
+                args.cached_checksums.read_text(encoding="utf-8")
+            )
+        except (OSError, json.JSONDecodeError) as error:
+            raise SystemExit(f"Could not read verified cached checksums: {error}") from error
+        if not isinstance(cached_checksums, dict) or any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in cached_checksums.items()
+        ):
+            raise SystemExit("Verified cached checksum manifest is malformed")
     created_at = datetime.now(timezone.utc).isoformat()
     provenance_count = 0
     for deb in sorted(args.debs.glob("*.deb")):
@@ -247,6 +262,11 @@ def main() -> None:
                 cached_record = json.loads(cached_path.read_text(encoding="utf-8"))
             except json.JSONDecodeError as error:
                 raise SystemExit(f"Invalid cached provenance for {package}: {error}") from error
+            verified_deb_sha256 = (
+                cached_checksums.get(deb.name) if args.cached_checksums else None
+            )
+            if args.cached_checksums and not verified_deb_sha256:
+                raise SystemExit(f"Verified cached archive checksum is missing for {package}")
             relative_log = validate_cached_record(
                 cached_record,
                 deb=deb,
@@ -258,13 +278,32 @@ def main() -> None:
                 package_set_hash=args.package_set_hash,
                 workflow_hash=args.workflow_hash,
                 prefix=args.prefix,
+                verified_sha256=verified_deb_sha256,
             )
             if relative_log.is_absolute() or ".." in relative_log.parts:
                 raise SystemExit(f"Unsafe cached package log path for {package}")
-            cached_log = args.cached_provenance / relative_log
+            cached_root = args.cached_provenance.resolve(strict=True)
+            cached_log = cached_root / relative_log
+            try:
+                resolved_cached_log = cached_log.resolve(strict=True)
+            except FileNotFoundError as error:
+                raise SystemExit(f"Cached package log is missing for {package}: {relative_log}") from error
+            except OSError as error:
+                raise SystemExit(f"Could not resolve cached package log for {package}: {relative_log}") from error
+            try:
+                resolved_cached_log.relative_to(cached_root)
+            except ValueError as error:
+                raise SystemExit(f"Cached package log escapes provenance directory for {package}") from error
+            if not resolved_cached_log.is_file():
+                raise SystemExit(f"Cached package log is missing for {package}: {relative_log}")
             expected_log_hash = cached_record.get("package_log_sha256")
-            if not cached_log.is_file() or not expected_log_hash or sha256_file(cached_log) != expected_log_hash:
-                raise SystemExit(f"Cached package log missing or corrupt for {package}")
+            if args.cached_checksums:
+                checksum_key = "provenance/" + resolved_cached_log.relative_to(cached_root).as_posix()
+                if cached_checksums.get(checksum_key) != expected_log_hash:
+                    raise SystemExit(f"Cached package log checksum mismatch for {package}")
+            elif not expected_log_hash or sha256_file(resolved_cached_log) != expected_log_hash:
+                raise SystemExit(f"Cached package log checksum mismatch for {package}")
+            cached_log = resolved_cached_log
             log_dir = args.out / "logs" / "cache"
             log_dir.mkdir(parents=True, exist_ok=True)
             preserved_log = log_dir / f"{package}.log"
@@ -272,7 +311,7 @@ def main() -> None:
             reused_record = dict(cached_record)
             reused_record["build_origin"] = "cached"
             reused_record["package_log"] = str(preserved_log.relative_to(args.out))
-            reused_record["package_log_sha256"] = sha256_file(preserved_log)
+            reused_record["package_log_sha256"] = expected_log_hash
             reused_record["audit_report"] = audit_path.name
             reused_record["audit_result"] = audit["result"]
             reused_record["cache_reuse"] = {

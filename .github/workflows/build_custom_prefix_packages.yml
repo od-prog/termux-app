@@ -43,6 +43,7 @@ jobs:
             scripts/ci/seed_custom_prefix_deb_cache.py \
             scripts/ci/validate_custom_prefix_deb.py \
             scripts/ci/validate_custom_prefix_package_set.py \
+            scripts/ci/validate_custom_prefix_package_allowlist.py \
             scripts/ci/write_custom_prefix_provenance.py \
             scripts/ci/resolve_custom_prefix_package_closure.py \
             scripts/ci/tests/test_resolve_custom_prefix_package_closure.py
@@ -179,11 +180,13 @@ jobs:
             scripts/ci/seed_custom_prefix_deb_cache.py
             scripts/ci/validate_custom_prefix_deb.py
             scripts/ci/validate_custom_prefix_package_set.py
+            scripts/ci/validate_custom_prefix_package_allowlist.py
             scripts/ci/write_custom_prefix_provenance.py
             scripts/ci/resolve_custom_prefix_package_closure.py
             scripts/ci/patch_upstream_bootstrap.py
             scripts/ci/patch_upstream_git_clone_retry.py
             scripts/ci/custom-prefix-package-set.txt
+            scripts/ci/custom-prefix-generated-package-allowlist.json
           )
           hash="$(sha256sum "${files[@]}" | sha256sum | cut -d' ' -f1)"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
@@ -247,6 +250,9 @@ jobs:
             echo "Cached deb set is empty" >&2
             exit 1
           fi
+          python3 ../termux-app/scripts/ci/validate_custom_prefix_package_allowlist.py \
+            --debs output/.ci-deb-cache \
+            --allowlist ../termux-app/scripts/ci/custom-prefix-generated-package-allowlist.json
           mkdir -p "$RUNNER_TEMP/cache-audits"
           for deb in "${debs[@]}"; do
             name="$(basename "$deb")"
@@ -310,14 +316,21 @@ jobs:
             ./scripts/run-docker.sh \
             ./build-package.sh -a aarch64 "${packages[@]}" 2>&1 \
             | tee output/logs/build.log
-          build_status=${PIPESTATUS[0]}
+          pipeline_status=("${PIPESTATUS[@]}")
+          build_status="${pipeline_status[0]}"
+          tee_status="${pipeline_status[1]}"
           set -e
           echo "=== build-package exit status: $build_status ==="
+          echo "=== build log tee exit status: $tee_status ==="
           if [[ -f "$RUNNER_TEMP/run-docker-execve.log" ]]; then
             tail -n 200 "$RUNNER_TEMP/run-docker-execve.log"
           fi
           if [[ "$build_status" -ne 0 ]]; then
             exit "$build_status"
+          fi
+          if [[ "$tee_status" -ne 0 ]]; then
+            echo "tee failed while writing the package build log" >&2
+            exit "$tee_status"
           fi
           shopt -s nullglob
           for package in "${packages[@]}"; do
@@ -356,6 +369,9 @@ jobs:
             echo "No .deb files found to audit" >&2
             exit 1
           fi
+          python3 ../termux-app/scripts/ci/validate_custom_prefix_package_allowlist.py \
+            --debs output \
+            --allowlist ../termux-app/scripts/ci/custom-prefix-generated-package-allowlist.json
           : > output/audits/audit.log
           for deb in "${debs[@]}"; do
             name="$(basename "$deb")"
@@ -387,12 +403,17 @@ jobs:
         run: |
           set -euo pipefail
           export SOURCE_REF="$TERMUX_PACKAGES_SHA"
+          cached_checksum_args=()
+          if [[ -f output/.ci-cached-checksums.json ]]; then
+            cached_checksum_args+=(--cached-checksums output/.ci-cached-checksums.json)
+          fi
           python3 ../termux-app/scripts/ci/write_custom_prefix_provenance.py \
             --debs output \
             --audits output/audits \
             --out output/provenance \
             --build-log output/logs/build.log \
             --cached-provenance output/.ci-cached-provenance \
+            "${cached_checksum_args[@]}" \
             --source-ref "$SOURCE_REF" \
             --builder-digest "$BUILDER_DIGEST" \
             --package-set-hash "$PACKAGE_SET_HASH" \

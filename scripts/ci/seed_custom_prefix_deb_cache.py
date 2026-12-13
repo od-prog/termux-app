@@ -144,9 +144,17 @@ def validate_cached_provenance(
         log_path = provenance / log_relative
         try:
             resolved_root = provenance.resolve(strict=True)
+        except OSError as error:
+            raise SystemExit(f"Cached provenance directory is unavailable: {provenance}") from error
+        try:
             resolved_log = log_path.resolve(strict=True)
+        except FileNotFoundError as error:
+            raise SystemExit(f"Cached package log is missing for {package}: {log_path}") from error
+        except OSError as error:
+            raise SystemExit(f"Could not resolve cached package log for {package}: {log_path}") from error
+        try:
             resolved_log.relative_to(resolved_root)
-        except (OSError, ValueError) as error:
+        except ValueError as error:
             raise SystemExit(f"Cached package log escapes provenance directory for {package}") from error
         if not resolved_log.is_file():
             raise SystemExit(f"Cached package log is missing for {package}: {log_path}")
@@ -164,7 +172,7 @@ def validate_cached_provenance(
     return provenance
 
 
-def validate_cache(cache: Path, expected: dict) -> list[Path]:
+def validate_cache(cache: Path, expected: dict) -> tuple[list[Path], dict[str, str]]:
     if not (cache / "DEB_CACHE_COMPLETE").is_file():
         raise SystemExit(f"Deb cache is incomplete: {cache / 'DEB_CACHE_COMPLETE'} is missing")
     if not (cache / "sha256sums").is_file():
@@ -189,7 +197,7 @@ def validate_cache(cache: Path, expected: dict) -> list[Path]:
         )
     checksums = validate_checksum_coverage(cache)
     validate_cached_provenance(cache, debs, expected, checksums)
-    return debs
+    return debs, checksums
 
 
 def seed_deb(deb: Path, output: Path, built_packages: Path, architecture: str) -> None:
@@ -233,7 +241,7 @@ def main() -> None:
         "workflow_hash": args.workflow_hash,
     }
     cache = args.cache.resolve(strict=True)
-    debs = validate_cache(cache, expected)
+    debs, verified_checksums = validate_cache(cache, expected)
     args.output.mkdir(parents=True, exist_ok=True)
     args.built_packages.mkdir(parents=True, exist_ok=True)
 
@@ -243,6 +251,10 @@ def main() -> None:
     if args.cached_provenance.exists():
         shutil.rmtree(args.cached_provenance)
     shutil.copytree(cached_provenance, args.cached_provenance)
+    (args.output / ".ci-cached-checksums.json").write_text(
+        json.dumps(verified_checksums, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
     prefix_path = Path("/") / args.prefix.lstrip("/")
     if not prefix_path.is_dir():

@@ -289,3 +289,117 @@ class ProvenanceLogTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProvenanceMainIntegrationTests(unittest.TestCase):
+    def _fixture(self, root: Path):
+        import hashlib
+        import json
+
+        debs = root / "debs"
+        audits = root / "audits"
+        cached = root / "cached-provenance"
+        out = root / "out"
+        for directory in (debs, audits, cached / "logs"):
+            directory.mkdir(parents=True, exist_ok=True)
+        deb = debs / "pkg_1.0_aarch64.deb"
+        deb.write_bytes(b"fixture archive bytes")
+        log = cached / "logs" / "pkg.log"
+        log.write_bytes(b"original build log bytes\n")
+        record = {
+            "schema": 1,
+            "deb": deb.name,
+            "sha256": hashlib.sha256(deb.read_bytes()).hexdigest(),
+            "package": "pkg",
+            "version": "1.0",
+            "architecture": "aarch64",
+            "source_ref": "source-sha",
+            "builder_digest": "sha256:builder",
+            "package_set_hash": "package-set-sha",
+            "workflow_hash": "workflow-sha",
+            "prefix": "/data/data/com.termux.dev/files/usr",
+            "commit": "original-commit",
+            "run_id": "49076364229",
+            "run_attempt": "1",
+            "build_origin": "built",
+            "package_log": "logs/pkg.log",
+            "package_log_sha256": hashlib.sha256(log.read_bytes()).hexdigest(),
+        }
+        (cached / "pkg.json").write_text(json.dumps(record), encoding="utf-8")
+        audit = {
+            "deb": deb.name,
+            "package": "pkg",
+            "version": "1.0",
+            "architecture": "aarch64",
+            "payload_root": "data/data/com.termux.dev/files/usr",
+            "result": "PASS",
+            "official_prefix_occurrences": 0,
+        }
+        (audits / f"{deb.name}.json").write_text(json.dumps(audit), encoding="utf-8")
+        build_log = root / "build.log"
+        build_log.write_bytes(b"")
+        argv = [
+            "write_custom_prefix_provenance.py",
+            "--debs", str(debs),
+            "--audits", str(audits),
+            "--out", str(out),
+            "--build-log", str(build_log),
+            "--cached-provenance", str(cached),
+            "--source-ref", "source-sha",
+            "--builder-digest", "sha256:builder",
+            "--package-set-hash", "package-set-sha",
+            "--workflow-hash", "workflow-sha",
+            "--commit", "current-commit",
+            "--run-id", "49076364229",
+            "--run-attempt", "2",
+        ]
+        fields = {
+            "Package": "pkg",
+            "Version": "1.0",
+            "Architecture": "aarch64",
+            "Source": "",
+            "Depends": "",
+            "Pre-Depends": "",
+            "Provides": "",
+        }
+        return argv, fields, cached, log
+
+    def _invoke(self, argv, fields):
+        import subprocess
+        from unittest import mock
+        from write_custom_prefix_provenance import main
+
+        def fake_run(command, **kwargs):
+            field = command[-1]
+            return subprocess.CompletedProcess(command, 0, fields[field], "")
+        with mock.patch.object(sys, "argv", argv), mock.patch(
+            "write_custom_prefix_provenance.subprocess.run", side_effect=fake_run
+        ):
+            main()
+
+    def test_main_rejects_tampered_cached_log(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            argv, fields, cached, log = self._fixture(root)
+            log.write_bytes(b"tampered build log\n")
+            with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
+                self._invoke(argv, fields)
+
+    def test_main_reports_missing_cached_log_separately(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            argv, fields, cached, log = self._fixture(root)
+            log.unlink()
+            with self.assertRaisesRegex(SystemExit, "Cached package log is missing"):
+                self._invoke(argv, fields)
+
+    def test_main_rejects_symlinked_log_outside_cache(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            argv, fields, cached, log = self._fixture(root)
+            outside = root / "outside.log"
+            outside.write_bytes(log.read_bytes())
+            log.unlink()
+            log.symlink_to(outside)
+            with self.assertRaisesRegex(SystemExit, "escapes provenance directory"):
+                self._invoke(argv, fields)
