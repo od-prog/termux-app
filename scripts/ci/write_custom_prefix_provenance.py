@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,7 +41,9 @@ def deb_field(deb: Path, field: str, *, required: bool = True) -> str:
     return result.stdout.strip()
 
 
-def split_log(build_log: Path, out_dir: Path) -> dict[str, Path]:
+def split_log(
+    build_log: Path, out_dir: Path, *, allow_empty: bool = False
+) -> dict[str, Path]:
     if not build_log.is_file():
         raise SystemExit(f"Package build log is missing: {build_log}")
 
@@ -78,6 +81,8 @@ def split_log(build_log: Path, out_dir: Path) -> dict[str, Path]:
     if stack:
         raise SystemExit(f"Unfinished package build sections in {build_log}: {stack}")
     if not started:
+        if allow_empty:
+            return {}
         raise SystemExit(f"No package build sections found in {build_log}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -148,12 +153,49 @@ def validate_audit_record(
             )
 
 
+def validate_cached_record(
+    record: dict,
+    *,
+    deb: Path,
+    package: str,
+    version: str,
+    architecture: str,
+    source_ref: str,
+    builder_digest: str,
+    package_set_hash: str,
+    workflow_hash: str,
+    prefix: str,
+) -> Path:
+    expected = {
+        "deb": deb.name,
+        "package": package,
+        "version": version,
+        "architecture": architecture,
+        "sha256": sha256_file(deb),
+        "source_ref": source_ref,
+        "builder_digest": builder_digest,
+        "package_set_hash": package_set_hash,
+        "workflow_hash": workflow_hash,
+        "prefix": prefix,
+    }
+    for key, value in expected.items():
+        if record.get(key) != value:
+            raise SystemExit(
+                f"Cached provenance mismatch for {package} field {key!r}: "
+                f"got {record.get(key)!r}, expected {value!r}"
+            )
+    if record.get("build_origin", "built") not in {"built", "cached"}:
+        raise SystemExit(f"Invalid cached build_origin for {package}")
+    return Path(record.get("package_log", ""))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--debs", type=Path, required=True)
     parser.add_argument("--audits", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--build-log", type=Path, required=True)
+    parser.add_argument("--cached-provenance", type=Path)
     parser.add_argument("--source-ref", required=True)
     parser.add_argument("--builder-digest", required=True)
     parser.add_argument("--package-set-hash", required=True)
@@ -166,13 +208,14 @@ def main() -> None:
     args.prefix = normalize_prefix(args.prefix)
 
     args.out.mkdir(parents=True, exist_ok=True)
-    package_logs = split_log(args.build_log, args.out / "logs")
+    package_logs = split_log(args.build_log, args.out / "logs", allow_empty=True)
     created_at = datetime.now(timezone.utc).isoformat()
     provenance_count = 0
     for deb in sorted(args.debs.glob("*.deb")):
         package = deb_field(deb, "Package")
+        version = deb_field(deb, "Version")
+        architecture = deb_field(deb, "Architecture")
         source_package = source_package_name(deb_field(deb, "Source", required=False), package)
-        log_package = package_log_name(package, source_package, package_logs)
         audit_path = args.audits / f"{deb.name}.json"
         if not audit_path.is_file():
             raise SystemExit(f"Missing audit report for {deb.name}: {audit_path}")
@@ -184,10 +227,60 @@ def main() -> None:
             audit,
             deb_name=deb.name,
             package=package,
-            version=deb_field(deb, "Version"),
-            architecture=deb_field(deb, "Architecture"),
+            version=version,
+            architecture=architecture,
             prefix=args.prefix,
         )
+
+        cached_path = args.cached_provenance / f"{package}.json" if args.cached_provenance else None
+        if cached_path and cached_path.is_file():
+            try:
+                cached_record = json.loads(cached_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as error:
+                raise SystemExit(f"Invalid cached provenance for {package}: {error}") from error
+            relative_log = validate_cached_record(
+                cached_record,
+                deb=deb,
+                package=package,
+                version=version,
+                architecture=architecture,
+                source_ref=args.source_ref,
+                builder_digest=args.builder_digest,
+                package_set_hash=args.package_set_hash,
+                workflow_hash=args.workflow_hash,
+                prefix=args.prefix,
+            )
+            if relative_log.is_absolute() or ".." in relative_log.parts:
+                raise SystemExit(f"Unsafe cached package log path for {package}")
+            cached_log = args.cached_provenance / relative_log
+            expected_log_hash = cached_record.get("package_log_sha256")
+            if not cached_log.is_file() or not expected_log_hash or sha256_file(cached_log) != expected_log_hash:
+                raise SystemExit(f"Cached package log missing or corrupt for {package}")
+            log_dir = args.out / "logs" / "cache"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            preserved_log = log_dir / f"{package}.log"
+            shutil.copy2(cached_log, preserved_log)
+            reused_record = dict(cached_record)
+            reused_record["build_origin"] = "cached"
+            reused_record["package_log"] = str(preserved_log.relative_to(args.out))
+            reused_record["package_log_sha256"] = sha256_file(preserved_log)
+            reused_record["audit_report"] = audit_path.name
+            reused_record["audit_result"] = audit["result"]
+            reused_record["cache_reuse"] = {
+                "run_id": args.run_id,
+                "run_attempt": args.run_attempt,
+                "commit": args.commit,
+                "reused_at": created_at,
+                "current_audit_report": audit_path.name,
+                "current_audit_result": audit["result"],
+            }
+            (args.out / f"{package}.json").write_text(
+                json.dumps(reused_record, indent=2) + "\\n", encoding="utf-8"
+            )
+            provenance_count += 1
+            continue
+
+        log_package = package_log_name(package, source_package, package_logs)
         record = {
             "schema": 1,
             "deb": deb.name,
@@ -211,8 +304,10 @@ def main() -> None:
             "created_at": created_at,
             "audit_report": audit_path.name,
             "audit_result": audit["result"],
+            "build_origin": "built",
             "package_log_package": log_package,
             "package_log": str(package_logs[log_package].relative_to(args.out)),
+            "package_log_sha256": sha256_file(package_logs[log_package]),
         }
         (args.out / f"{package}.json").write_text(
             json.dumps(record, indent=2) + "\n", encoding="utf-8"
