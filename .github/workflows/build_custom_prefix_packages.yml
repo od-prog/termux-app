@@ -399,7 +399,7 @@ jobs:
             --run-id "${{ github.run_id }}" \
             --run-attempt "${{ github.run_attempt }}" \
             --prefix /data/data/com.termux.dev/files/usr
-          sha256sum output/*.deb | tee output/SHA256SUMS
+          (cd output && sha256sum ./*.deb | sed 's#  \\./#  #' | tee SHA256SUMS)
 
       - name: Stage package deb cache with provenance manifest
         id: stage-cache
