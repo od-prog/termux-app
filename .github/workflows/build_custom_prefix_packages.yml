@@ -477,7 +477,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: termux-custom-prefix-debs-${{ github.sha }}-${{ github.run_attempt }}
+          name: termux-custom-prefix-debs-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             termux-packages/output/*.deb
             termux-packages/output/audits
