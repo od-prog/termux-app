@@ -176,9 +176,8 @@ class DebCacheChecksumTests(unittest.TestCase):
     def test_workflow_checksum_writer_uses_real_newline_delimiters(self):
         workflow = Path(__file__).resolve().parents[3] / ".github/workflows/build_custom_prefix_packages.yml"
         source = workflow.read_text(encoding="utf-8")
-        self.assertIn('write_text("\n".join(entries) + "\n"', source)
-        self.assertNotIn('write_text("\\\n".join(entries) + "\\\n"', source)
-
+        self.assertIn('write_text("\\n".join(entries) + "\\n"', source)
+        self.assertNotIn('write_text("\\\\n".join(entries) + "\\\\n"', source)
 if __name__ == "__main__":
     unittest.main()
 
