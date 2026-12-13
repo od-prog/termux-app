@@ -12,7 +12,6 @@ from validate_custom_prefix_package_set import (
     parse_dependency_field,
     parse_provides,
     verify_audit,
-    validate_audit_coverage,
 )
 
 
@@ -160,21 +159,13 @@ class DependencyResolutionTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "extra"):
                 validate_audit_coverage([deb], audits)
 
-    def test_audit_coverage_rejects_unmatched_reports(self):
-        with tempfile.TemporaryDirectory() as temp:
-            audits = Path(temp)
-            (audits / "app.deb.json").write_text("{}", encoding="utf-8")
-            (audits / "stale.deb.json").write_text("{}", encoding="utf-8")
-            with self.assertRaises(SystemExit):
-                validate_audit_coverage(audits, [Path("app.deb")])
-
     def test_audit_coverage_rejects_missing_reports(self):
         with tempfile.TemporaryDirectory() as temp:
             audits = Path(temp)
             (audits / "app.deb.json").write_text("{}", encoding="utf-8")
             with self.assertRaises(SystemExit):
                 validate_audit_coverage(
-                    audits, [Path("app.deb"), Path("git.deb")]
+                    [Path("app.deb"), Path("git.deb")], audits
                 )
 
     def test_audit_payload_root_uses_configured_prefix(self):
