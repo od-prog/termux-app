@@ -49,7 +49,7 @@ def validate_package_count(manifest: dict, debs: list[Path]) -> None:
         )
 
 
-def validate_checksum_coverage(cache: Path, debs: list[Path] | None = None) -> None:
+def validate_checksum_coverage(cache: Path, debs: list[Path] | None = None) -> dict[str, str]:
     listed: dict[str, str] = {}
     for line in (cache / "sha256sums").read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -70,13 +70,14 @@ def validate_checksum_coverage(cache: Path, debs: list[Path] | None = None) -> N
         expected_debs = {deb.name for deb in debs}
         if set(listed) != expected_debs:
             raise SystemExit("Deb cache checksum coverage mismatch")
-        return
+        return listed
     actual: set[str] = set()
     for path in cache.rglob("*"):
         if path.is_symlink():
             raise SystemExit(f"Symlinks are not permitted in deb cache: {path}")
-        if path.is_file() and path.name not in {"sha256sums", "DEB_CACHE_COMPLETE"}:
-            actual.add(path.relative_to(cache).as_posix())
+        relative = path.relative_to(cache).as_posix()
+        if path.is_file() and relative not in {"sha256sums", "DEB_CACHE_COMPLETE"}:
+            actual.add(relative)
     if set(listed) != actual:
         raise SystemExit(
             "Deb cache checksum coverage mismatch: "
@@ -87,6 +88,7 @@ def validate_checksum_coverage(cache: Path, debs: list[Path] | None = None) -> N
         target = cache / name
         if not target.is_file() or sha256_file(target) != expected_digest:
             raise SystemExit(f"Deb cache checksum verification failed: {name}")
+    return listed
 
 
 def sha256_file(path: Path) -> str:
@@ -98,7 +100,7 @@ def sha256_file(path: Path) -> str:
 
 
 def validate_cached_provenance(
-    cache: Path, debs: list[Path], expected: dict
+    cache: Path, debs: list[Path], expected: dict, checksums: dict[str, str]
 ) -> Path:
     provenance = cache / "provenance"
     if not provenance.is_dir():
@@ -123,7 +125,7 @@ def validate_cached_provenance(
             "package": package,
             "version": version,
             "architecture": architecture,
-            "sha256": sha256_file(deb),
+            "sha256": checksums.get(deb.name),
             "prefix": expected["prefix"],
             "source_ref": expected["source_ref"],
             "builder_digest": expected["builder_digest"],
@@ -149,7 +151,8 @@ def validate_cached_provenance(
         if not resolved_log.is_file():
             raise SystemExit(f"Cached package log is missing for {package}: {log_path}")
         expected_log_hash = record.get("package_log_sha256")
-        if not expected_log_hash or sha256_file(log_path) != expected_log_hash:
+        relative_log = resolved_log.relative_to(resolved_root).as_posix()
+        if not expected_log_hash or checksums.get(f"provenance/{relative_log}") != expected_log_hash:
             raise SystemExit(f"Cached package log checksum mismatch for {package}")
     records = {path.stem for path in provenance.glob("*.json")}
     if records != expected_packages:
@@ -174,13 +177,6 @@ def validate_cache(cache: Path, expected: dict) -> list[Path]:
     except json.JSONDecodeError as error:
         raise SystemExit(f"Deb cache manifest is not valid JSON: {error}") from error
     validate_manifest(manifest, expected)
-    try:
-        run("sha256sum", "-c", "sha256sums", cwd=cache)
-    except subprocess.CalledProcessError as error:
-        detail = (error.stderr or "").strip()
-        raise SystemExit(
-            f"Deb cache checksum verification failed: {detail or error}"
-        ) from error
     debs = sorted(cache.glob("*.deb"))
     if not debs:
         raise SystemExit(f"Deb cache contains no .deb files: {cache}")
@@ -191,8 +187,8 @@ def validate_cache(cache: Path, expected: dict) -> list[Path]:
             "Deb cache manifest provenance_count mismatch: "
             f"{manifest.get('provenance_count')!r} != {provenance_count}"
         )
-    validate_checksum_coverage(cache)
-    validate_cached_provenance(cache, debs, expected)
+    checksums = validate_checksum_coverage(cache)
+    validate_cached_provenance(cache, debs, expected, checksums)
     return debs
 
 

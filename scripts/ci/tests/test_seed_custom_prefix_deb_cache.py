@@ -155,5 +155,29 @@ class DebCacheChecksumTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Unsafe"):
                 validate_checksum_coverage(root)
 
+    def test_recursive_checksum_manifest_does_not_exclude_nested_reserved_names(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            nested = root / "provenance"
+            nested.mkdir()
+            (nested / "sha256sums").write_text("nested checksum", encoding="utf-8")
+            (nested / "DEB_CACHE_COMPLETE").write_text("nested marker", encoding="utf-8")
+            payloads = [nested / "sha256sums", nested / "DEB_CACHE_COMPLETE"]
+            (root / "sha256sums").write_text(
+                "".join(
+                    f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(root).as_posix()}\\n"
+                    for path in payloads
+                ),
+                encoding="utf-8",
+            )
+            validate_checksum_coverage(root)
+
+    def test_workflow_checksum_writer_uses_real_newline_delimiters(self):
+        workflow = Path(__file__).resolve().parents[3] / ".github/workflows/build_custom_prefix_packages.yml"
+        source = workflow.read_text(encoding="utf-8")
+        self.assertIn('write_text("\\n".join(entries) + "\\n"', source)
+        self.assertNotIn('write_text("\\\\n".join(entries) + "\\\\n"', source)
+
 if __name__ == "__main__":
     unittest.main()

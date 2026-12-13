@@ -47,10 +47,11 @@ def split_log(
     if not build_log.is_file():
         raise SystemExit(f"Package build log is missing: {build_log}")
 
-    logs: dict[str, list[str]] = {}
+    logs: dict[str, list[bytes]] = {}
     stack: list[str] = []
     started: set[str] = set()
-    for line in build_log.read_text(encoding="utf-8", errors="replace").splitlines():
+    for raw_line in build_log.read_bytes().splitlines(keepends=True):
+        line = raw_line.rstrip(b"\\r\\n").decode("utf-8", errors="replace")
         start = BUILD_START_RE.match(line)
         if start:
             name = start.group(1)
@@ -91,7 +92,7 @@ def split_log(
         if not re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", name):
             raise SystemExit(f"Unsafe package name in build log: {name!r}")
         path = out_dir / f"{name}.log"
-        path.write_text("".join(lines), encoding="utf-8")
+        path.write_bytes(b"".join(lines))
         paths[name] = path
     return paths
 

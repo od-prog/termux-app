@@ -430,7 +430,7 @@ jobs:
               if relative in {"sha256sums", "DEB_CACHE_COMPLETE"}:
                   continue
               entries.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {relative}")
-          (cache / "sha256sums").write_text("\\n".join(entries) + "\\n", encoding="utf-8")
+          (cache / "sha256sums").write_text("\n".join(entries) + "\n", encoding="utf-8")
           PY
           python3 - <<'PY'
           import json
