@@ -331,6 +331,18 @@ def elf_dependencies(package: Package) -> set[str]:
     return needed
 
 
+def _format_dependency_clause(
+    clause: list[tuple[str, str | None, str | None, str | None]],
+) -> str:
+    formatted = []
+    for name, architecture, operator, version in clause:
+        item = f"{name}:{architecture}" if architecture else name
+        if operator:
+            item += f" ({operator} {version})"
+        formatted.append(item)
+    return " | ".join(formatted)
+
+
 def _alternative_package(
     alternative: tuple[str, str | None, str | None, str | None],
     packages: dict[str, Package],
@@ -394,7 +406,7 @@ def control_closure(
                 None,
             )
             if dependency is None:
-                missing.append(" | ".join(alternative[0] for alternative in clause))
+                missing.append(_format_dependency_clause(clause))
                 continue
             reasons.setdefault(dependency.name, set()).add(f"control:{package.name}")
             if dependency.name not in selected:
@@ -473,7 +485,10 @@ def resolve_installation_closure(
 
     selected, reasons, missing = control_closure(targets, packages, virtual)
     for include in includes:
-        resolved = packages.get(include) or (virtual.get(include) or [(None, None)])[0][0]
+        resolved = packages.get(include)
+        if resolved is None:
+            candidates = virtual.get(include, [])
+            resolved = candidates[0][0] if candidates else None
         if resolved is None:
             missing.append(include)
             continue
