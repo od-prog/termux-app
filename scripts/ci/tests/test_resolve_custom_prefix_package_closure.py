@@ -417,6 +417,8 @@ class ClosureResolutionTests(unittest.TestCase):
             "z-executable-shell_1.0_aarch64.deb",
         )
         packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
         with mock.patch.object(
             resolver, "elf_dependencies", return_value=set()
         ):
