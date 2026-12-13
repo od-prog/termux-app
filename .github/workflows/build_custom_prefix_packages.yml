@@ -392,6 +392,7 @@ jobs:
             --audits output/audits \
             --out output/provenance \
             --build-log output/logs/build.log \
+            --cached-provenance output/.ci-cached-provenance \
             --source-ref "$SOURCE_REF" \
             --builder-digest "$BUILDER_DIGEST" \
             --package-set-hash "$PACKAGE_SET_HASH" \
@@ -436,6 +437,7 @@ jobs:
               "package_set_hash": os.environ["PACKAGE_SET_HASH"],
               "workflow_hash": os.environ["WORKFLOW_HASH"],
               "package_count": len(debs),
+              "provenance_count": len(list((cache / "provenance").glob("*.json"))),
               "total_bytes": sum(deb.stat().st_size for deb in debs),
           }
           (cache / "cache-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
