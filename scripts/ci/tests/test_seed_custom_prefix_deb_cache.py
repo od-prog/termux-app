@@ -1,10 +1,25 @@
 import sys
 import tempfile
+from unittest import mock
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from seed_custom_prefix_deb_cache import validate_checksum_coverage, validate_manifest
+from seed_custom_prefix_deb_cache import run, validate_checksum_coverage, validate_manifest
+
+
+class DebCacheCommandErrorTests(unittest.TestCase):
+    @mock.patch("seed_custom_prefix_deb_cache.subprocess.run")
+    def test_command_failure_preserves_stderr_and_command(self, subprocess_run):
+        import subprocess
+        subprocess_run.side_effect = subprocess.CalledProcessError(
+            2, ["dpkg-deb", "--field", "broken.deb", "Package"],
+            output="", stderr="dpkg-deb: error: failed to read archive broken.deb"
+        )
+        with self.assertRaisesRegex(
+            SystemExit, "broken.deb.*failed to read archive"
+        ):
+            run("dpkg-deb", "--field", "broken.deb", "Package")
 
 
 class DebCacheManifestTests(unittest.TestCase):
