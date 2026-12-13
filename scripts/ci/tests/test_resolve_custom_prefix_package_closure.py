@@ -559,6 +559,28 @@ class ClosureResolutionTests(unittest.TestCase):
         self.assertEqual(set(selected), {"app"})
         self.assertIn("virtual-api (>= 2.0)", missing)
 
+    def test_control_closure_accepts_architecture_all_for_explicit_qualifier(self):
+        make_deb(self.debs, "app", files={"bin/app": b"app"})
+        make_deb(self.debs, "data-package", files={"share/data": b"data"})
+        write_audit(
+            self.audits,
+            "app",
+            "app_1.0_aarch64.deb",
+            depends=["data-package:armhf"],
+        )
+        write_audit(
+            self.audits,
+            "data-package",
+            "data-package_1.0_all.deb",
+            architecture="all",
+        )
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        selected, reasons, missing = resolver.control_closure(["app"], packages, {})
+        self.assertEqual(set(selected), {"app", "data-package"})
+        self.assertEqual(missing, [])
+
     def test_control_closure_enforces_explicit_architecture_qualifier(self):
         make_deb(self.debs, "app", files={"bin/app": b"app"})
         make_deb(self.debs, "libfoo", files={"lib/libfoo.so": b"foo"})
