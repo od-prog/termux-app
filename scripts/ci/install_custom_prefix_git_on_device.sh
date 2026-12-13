@@ -63,6 +63,9 @@ log "uname: $(uname -a 2>/dev/null || true)"
 [ -f "$DEB" ] || fail "Missing archive: $DEB"
 [ -f "$SCRIPT_DIR/dependencies.tsv" ] || fail "Missing dependencies.tsv"
 [ -f "$SCRIPT_DIR/SHA256SUMS.target" ] || fail "Missing SHA256SUMS.target"
+expected_manifest_line="$TARGET_SHA256  $TARGET_DEB"
+actual_manifest_line=$(cat "$SCRIPT_DIR/SHA256SUMS.target")
+[ "$actual_manifest_line" = "$expected_manifest_line" ] || fail "SHA256SUMS.target does not match target.env"
 [ -w "$PREFIX" ] || fail "Custom prefix is not writable: $PREFIX"
 [ -w "$PREFIX/var/lib/dpkg/status" ] || fail "dpkg status is not writable"
 
