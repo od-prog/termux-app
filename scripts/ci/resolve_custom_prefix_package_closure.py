@@ -242,6 +242,46 @@ def payload_names(package: Package) -> set[str]:
     return {_tar_member_basename(path) for path in payload_paths(package)}
 
 
+def payload_executable_paths(package: Package) -> set[str]:
+    executable = set()
+    with data_tar(package.path) as archive:
+        entries = archive.getmembers()
+        members = {
+            _normalized_payload_path(member.name): member
+            for member in entries
+            if member.name
+        }
+        for path, member in members.items():
+            if path != CUSTOM_PREFIX and not path.startswith(CUSTOM_PREFIX + "/"):
+                continue
+            current = path
+            visited = set()
+            target_member = None
+            while current not in visited:
+                visited.add(current)
+                target_member = members.get(current)
+                if target_member is None:
+                    break
+                if target_member.isfile():
+                    break
+                if target_member.issym():
+                    current = _symlink_target_path(current, target_member.linkname) or ""
+                elif target_member.islnk():
+                    current = _normalized_payload_path(target_member.linkname)
+                else:
+                    break
+                if not current:
+                    target_member = None
+                    break
+            if (
+                target_member is not None
+                and target_member.isfile()
+                and target_member.mode & 0o111
+            ):
+                executable.add(path)
+    return executable
+
+
 def payload_library_names(package: Package) -> set[str]:
     names = set()
     for path in payload_paths(package):
@@ -421,17 +461,21 @@ def _format_dependency_clause(
     return " | ".join(formatted)
 
 
-def _alternative_package(
+def _alternative_packages(
     alternative: tuple[str, str | None, str | None, str | None],
     packages: dict[str, Package],
     virtual: dict[str, list[tuple[Package, str | None]]],
     native_architecture: str = "aarch64",
-) -> Package | None:
+) -> list[Package]:
     name, architecture, operator, required = alternative
     candidates = (
         [(packages[name], packages[name].version)] if name in packages else []
     ) + virtual.get(name, [])
+    resolved = []
+    seen = set()
     for candidate, provided_version in candidates:
+        if candidate.name in seen:
+            continue
         if architecture == "any" and candidate.multi_arch != "allowed":
             continue
         if architecture == "native" and candidate.architecture not in {
@@ -447,8 +491,21 @@ def _alternative_package(
                 continue
             if not version_satisfies(provided_version, operator, required):
                 continue
-        return candidate
-    return None
+        seen.add(candidate.name)
+        resolved.append(candidate)
+    return resolved
+
+
+def _alternative_package(
+    alternative: tuple[str, str | None, str | None, str | None],
+    packages: dict[str, Package],
+    virtual: dict[str, list[tuple[Package, str | None]]],
+    native_architecture: str = "aarch64",
+) -> Package | None:
+    candidates = _alternative_packages(
+        alternative, packages, virtual, native_architecture
+    )
+    return candidates[0] if candidates else None
 
 
 def control_closure(
@@ -457,40 +514,77 @@ def control_closure(
     virtual: dict[str, list[tuple[Package, str | None]]],
 ) -> tuple[dict[str, Package], dict[str, set[str]], list[str]]:
     selected: dict[str, Package] = {}
-    reasons: dict[str, set[str]] = {target: {"requested"} for target in targets}
+    reasons: dict[str, set[str]] = {}
     missing: list[str] = []
-    queue: list[str] = list(targets)
-    while queue:
-        requested = queue.pop(0)
-        package = packages.get(requested)
-        if package is None:
-            candidates = virtual.get(requested)
-            package = candidates[0][0] if candidates else None
-        if package is None:
-            missing.append(requested)
-            continue
-        if package.name in selected:
-            continue
-        selected[package.name] = package
-        reasons.setdefault(package.name, set()).add("control")
+
+    def expand(
+        package: Package,
+        current: dict[str, Package],
+        current_reasons: dict[str, set[str]],
+    ) -> tuple[dict[str, Package], dict[str, set[str]], bool]:
+        if package.name in current:
+            return current, current_reasons, True
+        current = dict(current)
+        current_reasons = {
+            name: set(values) for name, values in current_reasons.items()
+        }
+        current[package.name] = package
+        current_reasons.setdefault(package.name, set()).add("control")
         for clause in package.pre_depends + package.depends:
-            dependency = next(
-                (
-                    resolved
-                    for resolved in (
-                        _alternative_package(alternative, packages, virtual)
-                        for alternative in clause
+            satisfied = False
+            for alternative in clause:
+                for candidate in _alternative_packages(
+                    alternative, packages, virtual
+                ):
+                    trial, trial_reasons, valid = expand(
+                        candidate, current, current_reasons
                     )
-                    if resolved is not None
-                ),
-                None,
-            )
-            if dependency is None:
+                    if valid:
+                        trial_reasons.setdefault(candidate.name, set()).add(
+                            f"control:{package.name}"
+                        )
+                        current, current_reasons = trial, trial_reasons
+                        satisfied = True
+                        break
+                if satisfied:
+                    break
+            if not satisfied:
+                return current, current_reasons, False
+        return current, current_reasons, True
+
+    for target in targets:
+        direct = packages.get(target)
+        candidates = [direct] if direct is not None else [
+            candidate for candidate, _ in virtual.get(target, [])
+        ]
+        resolved = None
+        for candidate in candidates:
+            trial, trial_reasons, valid = expand(candidate, selected, reasons)
+            if valid:
+                selected, reasons = trial, trial_reasons
+                reasons.setdefault(candidate.name, set()).add("requested")
+                resolved = candidate
+                break
+        if resolved is None:
+            missing.append(target)
+    # Preserve actionable dependency diagnostics for roots whose closure cannot
+    # be satisfied; alternatives are deliberately tried before reporting a miss.
+    for target in targets:
+        if target not in selected and not any(
+            target == provided for package in selected.values()
+            for provided, _ in package.provides
+        ):
+            continue
+        root = packages.get(target)
+        if root is None:
+            continue
+        for clause in root.pre_depends + root.depends:
+            if not any(
+                candidate.name in selected
+                for alternative in clause
+                for candidate in _alternative_packages(alternative, packages, virtual)
+            ):
                 missing.append(_format_dependency_clause(clause))
-                continue
-            reasons.setdefault(dependency.name, set()).add(f"control:{package.name}")
-            if dependency.name not in selected:
-                queue.append(dependency.name)
     return selected, reasons, missing
 
 
@@ -566,6 +660,8 @@ def resolve_installation_closure(
         reasons.setdefault(resolved.name, set()).discard("requested")
 
     payload_cache: dict[str, set[str]] = {}
+    payload_path_cache: dict[str, set[str]] = {}
+    payload_executable_cache: dict[str, set[str]] = {}
     elf_cache: dict[str, set[str]] = {}
     while True:
         progress = False
@@ -605,21 +701,27 @@ def resolve_installation_closure(
         for package in selected.values():
             for interpreter in maintainer_script_interpreters(package):
                 script_interpreters.setdefault(interpreter, set()).add(package.name)
-        payload_path_cache: dict[str, set[str]] = {}
         for package in selected.values():
-            payload_path_cache[package.name] = payload_paths(package)
+            if package.name not in payload_path_cache:
+                payload_path_cache[package.name] = payload_paths(package)
+            if package.name not in payload_executable_cache:
+                payload_executable_cache[package.name] = payload_executable_paths(package)
         for interpreter, scripts in sorted(script_interpreters.items()):
             interpreter_path = f"{CUSTOM_PREFIX}/{interpreter}"
-            if any(interpreter_path in payload_path_cache.get(name, set()) for name in selected):
+            if any(
+                interpreter_path in payload_executable_cache.get(name, set())
+                for name in selected
+            ):
                 continue
-            provider = next(
-                (
-                    candidate
-                    for candidate in sorted(packages.values(), key=lambda item: item.name)
-                    if interpreter_path in payload_paths(candidate)
-                ),
-                None,
-            )
+            provider = None
+            for candidate in sorted(packages.values(), key=lambda item: item.name):
+                if candidate.name not in payload_path_cache:
+                    payload_path_cache[candidate.name] = payload_paths(candidate)
+                if candidate.name not in payload_executable_cache:
+                    payload_executable_cache[candidate.name] = payload_executable_paths(candidate)
+                if interpreter_path in payload_executable_cache[candidate.name]:
+                    provider = candidate
+                    break
             if provider is None:
                 missing.append(interpreter_path)
                 continue
