@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import sys
+import struct
 import tarfile
 import tempfile
 import unittest
@@ -103,6 +104,50 @@ def write_audit(
     (Path(audits) / f"{deb}.json").write_text(json.dumps(audit), encoding="utf-8")
 
 
+def make_elf_without_sections(needed_names):
+    strings = b"\\x00" + b"\\x00".join(name.encode() for name in needed_names) + b"\\x00"
+    offsets = {}
+    cursor = 1
+    for name in needed_names:
+        offsets[name] = cursor
+        cursor += len(name.encode()) + 1
+    dynamic_offset = 176
+    dynamic_size = 16 * (len(needed_names) + 3)
+    string_offset = dynamic_offset + dynamic_size
+    total_size = string_offset + len(strings)
+    base = 0x400000
+    data = bytearray(total_size)
+    data[:4] = b"\\x7fELF"
+    data[4:7] = bytes((2, 1, 1))
+    struct.pack_into("<H", data, 16, 3)
+    struct.pack_into("<H", data, 18, 183)
+    struct.pack_into("<I", data, 20, 1)
+    struct.pack_into("<Q", data, 32, 64)
+    struct.pack_into("<H", data, 52, 64)
+    struct.pack_into("<H", data, 54, 56)
+    struct.pack_into("<H", data, 56, 2)
+    struct.pack_into("<IIQQQQQQ", data, 64, 1, 5, 0, base, base, total_size, total_size, 0x1000)
+    struct.pack_into(
+        "<IIQQQQQQ",
+        data,
+        120,
+        2,
+        4,
+        dynamic_offset,
+        base + dynamic_offset,
+        base + dynamic_offset,
+        dynamic_size,
+        dynamic_size,
+        8,
+    )
+    entries = [(1, offsets[name]) for name in needed_names]
+    entries.extend(((5, base + string_offset), (10, len(strings)), (0, 0)))
+    for index, (tag, value) in enumerate(entries):
+        struct.pack_into("<QQ", data, dynamic_offset + index * 16, tag, value)
+    data[string_offset:] = strings
+    return bytes(data)
+
+
 class ClosureResolutionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -117,6 +162,59 @@ class ClosureResolutionTests(unittest.TestCase):
 
     def load(self):
         return resolver.load_package_set(self.audits)
+
+    def test_elf_needed_uses_program_headers_without_section_headers(self):
+        elf = make_elf_without_sections(["libalpha.so", "libbeta.so.1"])
+        self.assertEqual(
+            resolver.elf_needed(elf),
+            {"libalpha.so", "libbeta.so.1"},
+        )
+
+    def test_payload_provider_rejects_dangling_symlink_target(self):
+        path = make_deb(
+            self.debs,
+            "dangling",
+            files={"lib/libmissing.so.1": ("symlink", "libmissing.so.1.0")},
+        )
+        package = resolver.Package(
+            name="dangling",
+            deb=path.name,
+            version="1.0",
+            path=path,
+            symlinks=[{
+                "path": f"{PREFIX}/lib/libmissing.so.1",
+                "target": "libmissing.so.1.0",
+            }],
+        )
+        self.assertNotIn("libmissing.so.1", resolver.payload_names(package))
+        self.assertIsNone(
+            resolver._provider_from_symlinks(
+                "libmissing.so.1", {"dangling": package}
+            )
+        )
+
+    def test_payload_provider_accepts_symlink_to_file_in_same_package(self):
+        path = make_deb(
+            self.debs,
+            "valid-link",
+            files={
+                "lib/libvalid.so.1": ("symlink", "libvalid.so.1.2"),
+                "lib/libvalid.so.1.2": b"library",
+            },
+        )
+        package = resolver.Package(
+            name="valid-link",
+            deb=path.name,
+            version="1.0",
+            path=path,
+        )
+        self.assertIn("libvalid.so.1", resolver.payload_names(package))
+        self.assertIs(
+            resolver._provider_from_symlinks(
+                "libvalid.so.1", {"valid-link": package}
+            ),
+            package,
+        )
 
     def test_control_closure_uses_alternatives_and_virtual_providers(self):
         make_deb(self.debs, "app", files={"bin/app": b"app"})
