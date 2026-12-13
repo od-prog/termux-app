@@ -87,10 +87,10 @@ def validate_cache(cache: Path, expected: dict) -> list[Path]:
     debs = sorted(cache.glob("*.deb"))
     if not debs:
         raise SystemExit(f"Deb cache contains no .deb files: {cache}")
-    if "package_count" in manifest and manifest["package_count"] != len(debs):
+    if manifest.get("package_count") != len(debs):
         raise SystemExit(
             f"Deb cache manifest package_count mismatch: "
-            f"{manifest['package_count']!r} != {len(debs)}"
+            f"{manifest.get('package_count')!r} != {len(debs)}"
         )
     validate_checksum_coverage(cache, debs)
     return debs
