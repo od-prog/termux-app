@@ -105,7 +105,7 @@ def write_audit(
 
 
 def make_elf_without_sections(needed_names):
-    strings = b"\\x00" + b"\\x00".join(name.encode() for name in needed_names) + b"\\x00"
+    strings = b"\x00" + b"\x00".join(name.encode() for name in needed_names) + b"\x00"
     offsets = {}
     cursor = 1
     for name in needed_names:
