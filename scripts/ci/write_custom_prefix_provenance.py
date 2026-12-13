@@ -154,7 +154,8 @@ def main() -> None:
     parser.add_argument("--run-attempt", required=True)
     parser.add_argument("--prefix", default="/data/data/com.termux.dev/files/usr")
     args = parser.parse_args()
-    if args.prefix.rstrip("/") != CUSTOM_PREFIX:
+    args.prefix = args.prefix.rstrip("/")
+    if args.prefix != CUSTOM_PREFIX:
         raise SystemExit(
             f"Unsupported provenance prefix {args.prefix!r}; expected {CUSTOM_PREFIX}"
         )
