@@ -113,6 +113,15 @@ def package_log_name(
     )
 
 
+def normalize_prefix(prefix: str) -> str:
+    normalized = prefix.rstrip("/")
+    if normalized != CUSTOM_PREFIX:
+        raise SystemExit(
+            f"Unsupported provenance prefix {prefix!r}; expected {CUSTOM_PREFIX}"
+        )
+    return normalized
+
+
 def validate_audit_record(
     audit: dict,
     *,
@@ -154,11 +163,7 @@ def main() -> None:
     parser.add_argument("--run-attempt", required=True)
     parser.add_argument("--prefix", default="/data/data/com.termux.dev/files/usr")
     args = parser.parse_args()
-    args.prefix = args.prefix.rstrip("/")
-    if args.prefix != CUSTOM_PREFIX:
-        raise SystemExit(
-            f"Unsupported provenance prefix {args.prefix!r}; expected {CUSTOM_PREFIX}"
-        )
+    args.prefix = normalize_prefix(args.prefix)
 
     args.out.mkdir(parents=True, exist_ok=True)
     package_logs = split_log(args.build_log, args.out / "logs")
