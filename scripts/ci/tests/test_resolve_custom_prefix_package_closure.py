@@ -352,6 +352,57 @@ class ClosureResolutionTests(unittest.TestCase):
         self.assertIn("app", selected)
         self.assertIn("libmissing.so.1", missing)
 
+    def test_checksum_parser_rejects_malformed_duplicate_and_unsafe_entries(self):
+        sums = self.root / "SHA256SUMS"
+        digest = "a" * 64
+        sums.write_text(f"{digest}  output/app.deb\n", encoding="utf-8")
+        self.assertEqual(resolver.read_sha256sums(sums), {"app.deb": digest})
+
+        sums.write_text(f"{'z' * 64}  app.deb\n", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            resolver.read_sha256sums(sums)
+
+        sums.write_text(
+            f"{digest}  output/app.deb\n{digest}  cache/app.deb\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(SystemExit):
+            resolver.read_sha256sums(sums)
+
+        sums.write_text(f"{digest}  ../app.deb\n", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            resolver.read_sha256sums(sums)
+
+    def test_copy_selected_debs_rejects_unselected_output_archive(self):
+        make_deb(self.debs, "app", files={"bin/app": b"app"})
+        deb = self.debs / "app_1.0_aarch64.deb"
+        digest = hashlib.sha256(deb.read_bytes()).hexdigest()
+        sums = self.root / "SHA256SUMS"
+        sums.write_text(f"{digest}  output/app_1.0_aarch64.deb\n", encoding="utf-8")
+        output = self.root / "selected"
+        output.mkdir()
+        (output / "unexpected.deb").write_bytes(b"not selected")
+        package = resolver.Package(
+            name="app",
+            deb=deb.name,
+            version="1.0",
+            path=deb,
+        )
+        with self.assertRaises(SystemExit):
+            resolver.copy_selected_debs({"app": package}, output, sums)
+
+    def test_load_package_set_rejects_path_traversal_archive_names(self):
+        audit = {
+            "package": "app",
+            "deb": "../outside.deb",
+            "version": "1.0",
+            "architecture": "aarch64",
+            "depends": [],
+        }
+        (self.audits / "app.json").write_text(json.dumps(audit), encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            resolver.load_package_set(self.audits)
+
     def test_copy_selected_debs_verifies_checksums(self):
         make_deb(self.debs, "app", files={"bin/app": b"app"})
         deb = self.debs / "app_1.0_aarch64.deb"
