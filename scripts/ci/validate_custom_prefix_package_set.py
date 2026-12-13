@@ -143,6 +143,17 @@ def verify_audit(deb: Path, audits: Path, package: dict, expected_prefix: str) -
     return audit
 
 
+def validate_audit_coverage(debs: list[Path], audits: Path) -> None:
+    expected = {f"{deb.name}.json" for deb in debs}
+    actual = {path.name for path in audits.glob("*.json")}
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected)
+    if missing or extra:
+        raise SystemExit(
+            f"Audit report coverage mismatch: missing={missing}, extra={extra}"
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--debs", type=Path, required=True)
@@ -167,6 +178,7 @@ def main() -> None:
     debs = sorted(args.debs.glob("*.deb"))
     if not debs:
         raise SystemExit(f"No .deb files found in {args.debs}")
+    validate_audit_coverage(debs, args.audits)
 
     packages: dict[str, dict] = {}
     virtual: dict[str, list[tuple[dict, str | None]]] = {}
