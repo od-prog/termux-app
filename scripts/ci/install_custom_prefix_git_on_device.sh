@@ -39,6 +39,13 @@ EXPECTED_PREFIX=/data/data/com.termux.dev/files/usr
 [ "$PREFIX" = "$EXPECTED_PREFIX" ] || fail "Refusing non-custom prefix: $PREFIX"
 export PREFIX
 
+[ "$TARGET_PACKAGE" = "git" ] || fail "This on-device installer supports only the Git proof"
+case "$TARGET_DEB" in
+    ""|*/*|.|..) fail "Unsafe target archive filename: $TARGET_DEB" ;;
+    *.deb) ;;
+    *) fail "Target archive is not a .deb: $TARGET_DEB" ;;
+esac
+
 case "$TARGET_SHA256" in
     ""|*[!0-9a-f]*) fail "TARGET_SHA256 is missing or malformed" ;;
 esac
