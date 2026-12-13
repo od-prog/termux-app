@@ -62,6 +62,14 @@ class ProvenanceLogTests(unittest.TestCase):
             empty.write_text("no package markers here\n")
             with self.assertRaises(SystemExit):
                 split_log(empty, root / "logs")
+            unmatched = root / "unmatched.log"
+            unmatched.write_text("termux - build of 'git' done.\n")
+            with self.assertRaises(SystemExit):
+                split_log(unmatched, root / "logs")
+            unfinished = root / "unfinished.log"
+            unfinished.write_text("termux - building git for arch aarch64...\n")
+            with self.assertRaises(SystemExit):
+                split_log(unfinished, root / "logs")
 
     def test_maps_binary_subpackage_to_source_package_log(self):
         self.assertEqual(source_package_name("libllvm (1.2.3)", "clang"), "libllvm")
