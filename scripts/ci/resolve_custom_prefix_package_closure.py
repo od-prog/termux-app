@@ -196,6 +196,28 @@ def _valid_payload_symlink(
     return False
 
 
+def _valid_payload_hardlink(
+    link_path: str,
+    target: str,
+    members: dict[str, tarfile.TarInfo],
+) -> bool:
+    current = _normalized_payload_path(target)
+    visited = {link_path}
+    while current not in visited:
+        if current != CUSTOM_PREFIX and not current.startswith(CUSTOM_PREFIX + "/"):
+            return False
+        visited.add(current)
+        member = members.get(current)
+        if member is None:
+            return False
+        if member.isfile():
+            return True
+        if not member.islnk():
+            return False
+        current = _normalized_payload_path(member.linkname)
+    return False
+
+
 def payload_paths(package: Package) -> set[str]:
     paths: set[str] = set()
     with data_tar(package.path) as archive:
@@ -211,11 +233,23 @@ def payload_paths(package: Package) -> set[str]:
                 paths.add(path)
             elif member.issym() and _valid_payload_symlink(path, member.linkname, members):
                 paths.add(path)
+            elif member.islnk() and _valid_payload_hardlink(path, member.linkname, members):
+                paths.add(path)
     return paths
 
 
 def payload_names(package: Package) -> set[str]:
     return {_tar_member_basename(path) for path in payload_paths(package)}
+
+
+def payload_library_names(package: Package) -> set[str]:
+    names = set()
+    for path in payload_paths(package):
+        relative = path[len(CUSTOM_PREFIX) + 1:] if path.startswith(CUSTOM_PREFIX + "/") else ""
+        parts = relative.split("/")
+        if len(parts) >= 2 and (parts[0] in {"lib", "lib64"} or (parts[0] == "usr" and len(parts) >= 3 and parts[1] in {"lib", "lib64"})):
+            names.add(parts[-1])
+    return names
 
 
 def maintainer_script_interpreters(package: Package) -> set[str]:
@@ -460,16 +494,6 @@ def control_closure(
     return selected, reasons, missing
 
 
-def _provider_from_symlinks(
-    soname: str,
-    packages: dict[str, Package],
-) -> Package | None:
-    for package in packages.values():
-        if soname in payload_names(package):
-            return package
-    return None
-
-
 def _provider_from_payload(
     soname: str,
     packages: dict[str, Package],
@@ -478,7 +502,7 @@ def _provider_from_payload(
     for name in sorted(packages):
         package = packages[name]
         if name not in cache:
-            cache[name] = payload_names(package)
+            cache[name] = payload_library_names(package)
         if soname in cache[name]:
             return package
     return None
@@ -489,9 +513,6 @@ def provider_for_soname(
     packages: dict[str, Package],
     payload_cache: dict[str, set[str]],
 ) -> Package | None:
-    provider = _provider_from_symlinks(soname, packages)
-    if provider is not None:
-        return provider
     return _provider_from_payload(soname, packages, payload_cache)
 
 
@@ -551,7 +572,7 @@ def resolve_installation_closure(
         provided_sonames: dict[str, str] = {}
         for package in selected.values():
             if package.name not in payload_cache:
-                payload_cache[package.name] = payload_names(package)
+                payload_cache[package.name] = payload_library_names(package)
             for name in payload_cache[package.name]:
                 provided_sonames.setdefault(name, package.name)
 
