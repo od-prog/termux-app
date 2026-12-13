@@ -229,7 +229,7 @@ def _elf_file_offset(
 
 
 def elf_needed(data: bytes) -> set[str]:
-    if data[:4] != b"\\x7fELF":
+    if data[:4] != b"\x7fELF":
         return set()
     if len(data) < 0x40:
         raise SystemExit("Truncated ELF header")
