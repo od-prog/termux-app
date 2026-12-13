@@ -334,12 +334,14 @@ def elf_dependencies(package: Package) -> set[str]:
 def _alternative_package(
     alternative: tuple[str, str | None, str | None, str | None],
     packages: dict[str, Package],
-    virtual: dict[str, list[Package]],
+    virtual: dict[str, list[tuple[Package, str | None]]],
     native_architecture: str = "aarch64",
 ) -> Package | None:
     name, architecture, operator, required = alternative
-    candidates = ([packages[name]] if name in packages else []) + virtual.get(name, [])
-    for candidate in candidates:
+    candidates = (
+        [(packages[name], packages[name].version)] if name in packages else []
+    ) + virtual.get(name, [])
+    for candidate, provided_version in candidates:
         if architecture == "any" and candidate.multi_arch != "allowed":
             continue
         if architecture == "native" and candidate.architecture not in {
@@ -349,7 +351,9 @@ def _alternative_package(
         if architecture not in {None, "any", "native"} and candidate.architecture != architecture:
             continue
         if operator is not None:
-            if required is None or not version_satisfies(candidate.version, operator, required):
+            if required is None or provided_version is None:
+                continue
+            if not version_satisfies(provided_version, operator, required):
                 continue
         return candidate
     return None
@@ -358,7 +362,7 @@ def _alternative_package(
 def control_closure(
     targets: list[str],
     packages: dict[str, Package],
-    virtual: dict[str, list[Package]],
+    virtual: dict[str, list[tuple[Package, str | None]]],
 ) -> tuple[dict[str, Package], dict[str, set[str]], list[str]]:
     selected: dict[str, Package] = {}
     reasons: dict[str, set[str]] = {target: {"requested"} for target in targets}
@@ -369,7 +373,7 @@ def control_closure(
         package = packages.get(requested)
         if package is None:
             candidates = virtual.get(requested)
-            package = candidates[0] if candidates else None
+            package = candidates[0][0] if candidates else None
         if package is None:
             missing.append(requested)
             continue
@@ -436,7 +440,7 @@ def provider_for_soname(
 def _merge_control_closure(
     package_names: list[str],
     packages: dict[str, Package],
-    virtual: dict[str, list[Package]],
+    virtual: dict[str, list[tuple[Package, str | None]]],
     selected: dict[str, Package],
     reasons: dict[str, set[str]],
     missing: list[str],
@@ -462,14 +466,14 @@ def resolve_installation_closure(
     allow_system_sonames: set[str] | None = None,
 ) -> tuple[dict[str, Package], dict[str, set[str]], list[str], list[str]]:
     allow_system_sonames = SYSTEM_SONAMES if allow_system_sonames is None else allow_system_sonames
-    virtual: dict[str, list[Package]] = {}
+    virtual: dict[str, list[tuple[Package, str | None]]] = {}
     for package in packages.values():
-        for provided, _version in package.provides:
-            virtual.setdefault(provided, []).append(package)
+        for provided, provided_version in package.provides:
+            virtual.setdefault(provided, []).append((package, provided_version))
 
     selected, reasons, missing = control_closure(targets, packages, virtual)
     for include in includes:
-        resolved = packages.get(include) or (virtual.get(include) or [None])[0]
+        resolved = packages.get(include) or (virtual.get(include) or [(None, None)])[0][0]
         if resolved is None:
             missing.append(include)
             continue
