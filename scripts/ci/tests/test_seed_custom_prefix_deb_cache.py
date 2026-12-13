@@ -166,7 +166,7 @@ class DebCacheChecksumTests(unittest.TestCase):
             payloads = [nested / "sha256sums", nested / "DEB_CACHE_COMPLETE"]
             (root / "sha256sums").write_text(
                 "".join(
-                    f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(root).as_posix()}\\n"
+                    f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(root).as_posix()}\n"
                     for path in payloads
                 ),
                 encoding="utf-8",

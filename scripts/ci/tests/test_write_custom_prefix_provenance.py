@@ -278,9 +278,9 @@ class ProvenanceLogTests(unittest.TestCase):
             root = Path(temp)
             build_log = root / "build.log"
             original = (
-                b"termux - building git for arch aarch64...\\r\\n"
-                b"git output with exact bytes\\r\\n"
-                b"termux - build of 'git' done.\\r\\n"
+                b"termux - building git for arch aarch64...\r\n"
+                b"git output with exact bytes\r\n"
+                b"termux - build of 'git' done.\r\n"
             )
             build_log.write_bytes(original)
             logs = split_log(build_log, root / "logs")
