@@ -183,6 +183,53 @@ subtrees were unavailable, and the custom-prefix `git` still initialized a
 repository, created a commit, passed `git fsck --full`, and reported a clean
 working tree.
 
+### On-device installation and the pyunbound disappearance
+
+The same `git` archive was also installed on an ARM64 Android device in the
+separate `com.termux.dev` app, using the real
+`/data/data/com.termux.dev/files/usr/var/lib/dpkg` database. The CI proof uses
+an isolated `dpkg` admin directory; the on-device run intentionally does not.
+The small on-device bundle contained only the audited `git` deb and an
+installer, not the full closure, because the required dependencies were already
+installed.
+
+`git 2.56.1` installed successfully, resolved to
+`/data/data/com.termux.dev/files/usr/bin/git`, and passed the same repository
+test. During the unpack, however, dpkg reported:
+
+```text
+(Noting disappearance of pyunbound, which has been completely replaced.)
+```
+
+The package database diff showed exactly two changes: `git` was added and
+`pyunbound 1.26.2` was removed. No other package records or versions changed.
+`libunbound` and `python` remained installed, but the `pyunbound` dpkg info
+files were absent.
+
+This is not caused by the `git` package. `git` declares no `Replaces` or
+`Conflicts` for `pyunbound` and contains no pyunbound files. The installed
+`pyunbound` package owned no unique files. The current
+`pyunbound_1.26.3_aarch64.deb` payload contains only directory entries such as
+`./data/data/com.termux/files/usr`; the Python binding is absent from both
+`pyunbound` and `libunbound`. The subpackage recipe uses
+`TERMUX_SUBPKG_INCLUDE="lib/python*"`, but no binding is built into the package.
+Dpkg's `filesavespackage()` logic removes a package when every path it owns is
+also owned by the package being installed or a third package, and shared
+directories do not save it. `git` ships the custom-prefix root directory, so the
+empty `pyunbound` record disappeared by design.
+
+No package files were lost because `pyunbound` shipped no files. Reinstalling
+it would restore only another empty package record, which could disappear again
+during a future package installation. Fixing this requires an upstream
+`termux-packages` change: ship the real Python binding, or remove the empty
+subpackage. The on-device Git installation itself is valid.
+
+The on-device artifact was
+`custom-prefix-on-device-git-49023372164-1` from run `49023372164`; the installer
+verifies the deb SHA-256, checks the required dependency packages, runs
+`dpkg --no-act` before installing, and writes its evidence under
+`~/git-on-device-proof/`.
+
 
 ## Local checks
 
