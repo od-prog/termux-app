@@ -10,7 +10,17 @@ from pathlib import Path
 
 
 def run(*args: str, cwd: Path | None = None) -> str:
-    result = subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True)
+    try:
+        result = subprocess.run(
+            args, cwd=cwd, check=True, text=True, capture_output=True
+        )
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or "").strip()
+        command = " ".join(str(part) for part in args)
+        raise SystemExit(
+            f"Command failed ({error.returncode}): {command}"
+            + (f"\\n{detail}" if detail else "")
+        ) from error
     return result.stdout.strip()
 
 
