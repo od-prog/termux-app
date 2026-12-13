@@ -7,9 +7,52 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from write_custom_prefix_provenance import (
     package_log_name,
     sha256_file,
+    validate_audit_record,
     source_package_name,
     split_log,
 )
+
+
+class ProvenanceAuditTests(unittest.TestCase):
+    def test_rejects_audit_for_wrong_archive_identity(self):
+        audit = {
+            "deb": "other.deb",
+            "package": "git",
+            "version": "2.56.1",
+            "architecture": "aarch64",
+            "payload_root": "data/data/com.termux.dev/files/usr",
+            "result": "PASS",
+            "official_prefix_occurrences": 0,
+        }
+        with self.assertRaisesRegex(SystemExit, "audit mismatch"):
+            validate_audit_record(
+                audit,
+                deb_name="git_2.56.1_aarch64.deb",
+                package="git",
+                version="2.56.1",
+                architecture="aarch64",
+                prefix="/data/data/com.termux.dev/files/usr",
+            )
+
+    def test_rejects_non_pass_audit(self):
+        audit = {
+            "deb": "git_2.56.1_aarch64.deb",
+            "package": "git",
+            "version": "2.56.1",
+            "architecture": "aarch64",
+            "payload_root": "data/data/com.termux.dev/files/usr",
+            "result": "FAIL",
+            "official_prefix_occurrences": 0,
+        }
+        with self.assertRaisesRegex(SystemExit, "result"):
+            validate_audit_record(
+                audit,
+                deb_name="git_2.56.1_aarch64.deb",
+                package="git",
+                version="2.56.1",
+                architecture="aarch64",
+                prefix="/data/data/com.termux.dev/files/usr",
+            )
 
 
 class ProvenanceLogTests(unittest.TestCase):
