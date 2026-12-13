@@ -15,14 +15,17 @@ def run(*args: str, cwd: Path | None = None) -> str:
             args, cwd=cwd, check=True, text=True, capture_output=True
         )
     except subprocess.CalledProcessError as error:
-        detail = (error.stderr or error.stdout or "").strip()
+        details = [
+            part.strip()
+            for part in (error.stdout, error.stderr)
+            if part and part.strip()
+        ]
         command = " ".join(str(part) for part in args)
         raise SystemExit(
-            f"Command failed ({error.returncode}): {command}"
-            + (f"\\n{detail}" if detail else "")
+            f"Command failed ({error.returncode}): {command}\n"
+            + ("\n".join(details) if details else str(error))
         ) from error
     return result.stdout.strip()
-
 
 def deb_field(deb: Path, field: str) -> str:
     return run("dpkg-deb", "--field", str(deb), field)
