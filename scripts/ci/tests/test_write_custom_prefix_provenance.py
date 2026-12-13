@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from write_custom_prefix_provenance import (
     package_log_name,
     sha256_file,
+    normalize_prefix,
     validate_audit_record,
     source_package_name,
     split_log,
@@ -14,6 +15,16 @@ from write_custom_prefix_provenance import (
 
 
 class ProvenanceAuditTests(unittest.TestCase):
+    def test_normalizes_trailing_slashes_in_supported_prefix(self):
+        self.assertEqual(
+            normalize_prefix("/data/data/com.termux.dev/files/usr///"),
+            "/data/data/com.termux.dev/files/usr",
+        )
+
+    def test_rejects_other_prefix(self):
+        with self.assertRaisesRegex(SystemExit, "Unsupported provenance prefix"):
+            normalize_prefix("/data/data/com.termux/files/usr")
+
     def test_rejects_audit_for_wrong_archive_identity(self):
         audit = {
             "deb": "other.deb",
