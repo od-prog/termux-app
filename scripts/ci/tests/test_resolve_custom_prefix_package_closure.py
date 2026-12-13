@@ -237,7 +237,7 @@ class ClosureResolutionTests(unittest.TestCase):
             ["app"],
             packages,
             {
-                "virtual": [packages["provider"]],
+                "virtual": [(packages["provider"], None)],
             },
         )
         self.assertEqual(missing, [])
@@ -374,6 +374,31 @@ class ClosureResolutionTests(unittest.TestCase):
         selected, reasons, missing = resolver.control_closure(["app"], packages, {})
         self.assertEqual(set(selected), {"app"})
         self.assertIn("libfoo (>= 2.0)", missing)
+
+    def test_control_closure_checks_versioned_virtual_provides(self):
+        make_deb(self.debs, "app", files={"bin/app": b"app"})
+        make_deb(self.debs, "provider", files={"lib/provider.so": b"provider"})
+        write_audit(
+            self.audits,
+            "app",
+            "app_1.0_aarch64.deb",
+            depends=["virtual-api (>= 2.0)"],
+        )
+        write_audit(
+            self.audits,
+            "provider",
+            "provider_1.0_aarch64.deb",
+            provides=["virtual-api (= 1.5)"],
+        )
+        packages = self.load()
+        for package in packages.values():
+            package.path = self.debs / package.deb
+        virtual = {
+            "virtual-api": [(packages["provider"], "1.5")],
+        }
+        selected, reasons, missing = resolver.control_closure(["app"], packages, virtual)
+        self.assertEqual(set(selected), {"app"})
+        self.assertIn("virtual-api (>= 2.0)", missing)
 
     def test_control_closure_enforces_explicit_architecture_qualifier(self):
         make_deb(self.debs, "app", files={"bin/app": b"app"})
