@@ -59,6 +59,7 @@ jobs:
           python3 -m py_compile \
             scripts/ci/resolve_custom_prefix_package_closure.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
+          sh -n scripts/ci/install_custom_prefix_packages.sh
           sh -n scripts/ci/install_custom_prefix_git_on_device.sh
           git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
           git diff --check "$PR_BASE_SHA" HEAD
