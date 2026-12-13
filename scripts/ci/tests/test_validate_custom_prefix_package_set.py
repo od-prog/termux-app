@@ -1,4 +1,6 @@
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -8,6 +10,7 @@ from validate_custom_prefix_package_set import (
     alternative_satisfied,
     parse_dependency_field,
     parse_provides,
+    verify_audit,
 )
 
 
@@ -17,22 +20,34 @@ class DependencyParsingTests(unittest.TestCase):
             "libc++, libffi (>= 1.0), foo | bar (<< 2.0), baz:any"
         )
         self.assertEqual(parsed, [
-            [("libc++", None, None)],
-            [("libffi", ">=", "1.0")],
-            [("foo", None, None), ("bar", "<<", "2.0")],
-            [("baz", None, None)],
+            [("libc++", None, None, None)],
+            [("libffi", None, ">=", "1.0")],
+            [("foo", None, None, None), ("bar", None, "<<", "2.0")],
+            [("baz", "any", None, None)],
         ])
+
+    def test_preserves_explicit_architecture_qualifiers(self):
+        self.assertEqual(
+            parse_dependency_field("libfoo:any, libbar:armhf, libbaz:native"),
+            [[
+                ("libfoo", "any", None, None),
+            ], [
+                ("libbar", "armhf", None, None),
+            ], [
+                ("libbaz", "native", None, None),
+            ]],
+        )
 
     def test_strips_architecture_restrictions_and_build_profiles(self):
         self.assertEqual(
             parse_dependency_field("libfoo [arm64] <stage1>"),
-            [[("libfoo", None, None)]],
+            [[("libfoo", None, None, None)]],
         )
 
     def test_folds_control_field_line_wrapping(self):
         self.assertEqual(
             parse_dependency_field("libfoo (>= 1.0),\n libbar"),
-            [[("libfoo", ">=", "1.0")], [("libbar", None, None)]],
+            [[("libfoo", None, ">=", "1.0")], [("libbar", None, None, None)]],
         )
 
     def test_parses_versioned_provides(self):
@@ -49,8 +64,8 @@ class DependencyParsingTests(unittest.TestCase):
 class DependencyResolutionTests(unittest.TestCase):
     def setUp(self):
         self.packages = {
-            "libffi": {"name": "libffi", "version": "3.4.6"},
-            "python": {"name": "python", "version": "3.14.10"},
+            "libffi": {"name": "libffi", "version": "3.4.6", "architecture": "aarch64", "multi_arch": ""},
+            "python": {"name": "python", "version": "3.14.10", "architecture": "aarch64", "multi_arch": ""},
         }
         self.virtual = {
             "python3": [(self.packages["python"], None)],
@@ -58,23 +73,94 @@ class DependencyResolutionTests(unittest.TestCase):
         }
 
     def test_accepts_real_package_and_provides(self):
-        self.assertTrue(alternative_satisfied(("libffi", None, None), self.packages, self.virtual))
-        self.assertTrue(alternative_satisfied(("python3", None, None), self.packages, self.virtual))
+        self.assertTrue(alternative_satisfied(("libffi", None, None, None), self.packages, self.virtual))
+        self.assertTrue(alternative_satisfied(("python3", None, None, None), self.packages, self.virtual))
 
     def test_rejects_missing_package(self):
-        self.assertFalse(alternative_satisfied(("missing", None, None), self.packages, self.virtual))
+        self.assertFalse(alternative_satisfied(("missing", None, None, None), self.packages, self.virtual))
 
     @mock.patch("validate_custom_prefix_package_set.version_satisfies")
     def test_checks_versions_when_constraint_is_present(self, compare):
         compare.return_value = True
         self.assertTrue(
-            alternative_satisfied(("libffi", ">=", "3.4"), self.packages, self.virtual)
+            alternative_satisfied(("libffi", None, ">=", "3.4"), self.packages, self.virtual)
         )
         compare.assert_called_once_with("3.4.6", ">=", "3.4")
 
+    def test_any_requires_multi_arch_allowed(self):
+        candidate = {
+            "name": "libffi",
+            "version": "3.4.6",
+            "architecture": "aarch64",
+            "multi_arch": "",
+        }
+        self.assertFalse(
+            alternative_satisfied(
+                ("libffi", "any", None, None),
+                {"libffi": candidate},
+                {},
+                "aarch64",
+            )
+        )
+        candidate["multi_arch"] = "allowed"
+        self.assertTrue(
+            alternative_satisfied(
+                ("libffi", "any", None, None),
+                {"libffi": candidate},
+                {},
+                "aarch64",
+            )
+        )
+
+    def test_explicit_architecture_qualifier_must_match(self):
+        candidate = self.packages["libffi"]
+        self.assertFalse(
+            alternative_satisfied(
+                ("libffi", "armhf", None, None),
+                {"libffi": candidate},
+                {},
+                "aarch64",
+            )
+        )
+        self.assertTrue(
+            alternative_satisfied(
+                ("libffi", "aarch64", None, None),
+                {"libffi": candidate},
+                {},
+                "aarch64",
+            )
+        )
+
+    def test_audit_payload_root_uses_configured_prefix(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            audits = directory / "audits"
+            audits.mkdir()
+            deb = directory / "app.deb"
+            package = {
+                "deb": deb.name,
+                "name": "app",
+                "architecture": "aarch64",
+                "version": "1.0",
+            }
+            report = {
+                "deb": deb.name,
+                "package": "app",
+                "architecture": "aarch64",
+                "version": "1.0",
+                "payload_root": "custom/root/usr",
+                "result": "PASS",
+                "official_prefix_occurrences": 0,
+            }
+            (audits / "app.deb.json").write_text(json.dumps(report))
+            self.assertEqual(
+                verify_audit(deb, audits, package, "custom/root/usr"),
+                report,
+            )
+
     def test_rejects_versioned_virtual_provider_without_version(self):
         self.assertFalse(
-            alternative_satisfied(("python3", ">=", "3.12"), self.packages, self.virtual)
+            alternative_satisfied(("python3", None, ">=", "3.12"), self.packages, self.virtual)
         )
 
 
