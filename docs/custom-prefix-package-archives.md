@@ -41,8 +41,9 @@ It bypasses the package-deb cache.
 Run **Actions → Build custom-prefix package archives → Run workflow** on branch
 `proof/custom-prefix-package-archives`. The ARM64 build is an explicit manual
 dispatch because a cold build can take several hours. Pull requests run the fast
-Python, shell-syntax, package-set, and diff validation jobs; they do not start a
-full package build.
+Python, shell-syntax, package-set, and diff validation jobs when the PR
+changes this workflow or files under `scripts/ci/**`; documentation-only changes
+do not trigger that workflow. PR validation does not start a full package build.
 
 The workflow:
 
@@ -201,7 +202,7 @@ Captured results:
 - commit before quarantine: `8b5121e7f8bd5e0edf940a58499391bd1f3a89c8`;
 - commit after quarantine: `f1953295e4bce1b3c6be449b186b309eac1c479e`;
 - official package directories quarantined: `bin`, `lib`, `libexec`, `share`,
-  `etc`, `include`, `var`, and `tmp`;
+  `etc`, `include`, `var`, `tmp`, and `home`;
 - `/system` remained mapped to
   `/data/data/com.termux/files/usr/opt/aosp`, the preserved AOSP runtime.
 
