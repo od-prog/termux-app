@@ -13,7 +13,7 @@ from validate_custom_prefix_deb import (
 
 
 class CustomPrefixDebPathTests(unittest.TestCase):
-    def test_maintainer_script_report_excludes_control_metadata(self):
+    def test_maintainer_script_constant_lists_only_script_names(self):
         self.assertEqual(
             MAINTAINER_SCRIPTS,
             {"config", "postinst", "postrm", "preinst", "prerm"},
