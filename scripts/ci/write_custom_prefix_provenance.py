@@ -10,6 +10,8 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+CUSTOM_PREFIX = "/data/data/com.termux.dev/files/usr"
+
 BUILD_START_RE = re.compile(r"^termux - building (\S+) for arch (\S+)\.\.\.$")
 BUILD_DONE_RE = re.compile(r"^termux - build of '(.+)' done\.?$")
 
@@ -111,6 +113,32 @@ def package_log_name(
     )
 
 
+def validate_audit_record(
+    audit: dict,
+    *,
+    deb_name: str,
+    package: str,
+    version: str,
+    architecture: str,
+    prefix: str,
+) -> None:
+    expected = {
+        "deb": deb_name,
+        "package": package,
+        "version": version,
+        "architecture": architecture,
+        "payload_root": prefix.lstrip("/"),
+        "result": "PASS",
+        "official_prefix_occurrences": 0,
+    }
+    for key, value in expected.items():
+        if audit.get(key) != value:
+            raise SystemExit(
+                f"Provenance audit mismatch for {deb_name} field {key!r}: "
+                f"got {audit.get(key)!r}, expected {value!r}"
+            )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--debs", type=Path, required=True)
@@ -126,6 +154,10 @@ def main() -> None:
     parser.add_argument("--run-attempt", required=True)
     parser.add_argument("--prefix", default="/data/data/com.termux.dev/files/usr")
     args = parser.parse_args()
+    if args.prefix.rstrip("/") != CUSTOM_PREFIX:
+        raise SystemExit(
+            f"Unsupported provenance prefix {args.prefix!r}; expected {CUSTOM_PREFIX}"
+        )
 
     args.out.mkdir(parents=True, exist_ok=True)
     package_logs = split_log(args.build_log, args.out / "logs")
@@ -138,7 +170,18 @@ def main() -> None:
         audit_path = args.audits / f"{deb.name}.json"
         if not audit_path.is_file():
             raise SystemExit(f"Missing audit report for {deb.name}: {audit_path}")
-        audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        try:
+            audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise SystemExit(f"Invalid audit report for {deb.name}: {error}") from error
+        validate_audit_record(
+            audit,
+            deb_name=deb.name,
+            package=package,
+            version=deb_field(deb, "Version"),
+            architecture=deb_field(deb, "Architecture"),
+            prefix=args.prefix,
+        )
         record = {
             "schema": 1,
             "deb": deb.name,
