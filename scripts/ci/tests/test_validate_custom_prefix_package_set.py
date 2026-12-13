@@ -87,6 +87,22 @@ class DependencyResolutionTests(unittest.TestCase):
         )
         compare.assert_called_once_with("3.4.6", ">=", "3.4")
 
+    def test_explicit_architecture_accepts_architecture_all_package(self):
+        candidate = {
+            "name": "data-package",
+            "version": "1.0",
+            "architecture": "all",
+            "multi_arch": "",
+        }
+        self.assertTrue(
+            alternative_satisfied(
+                ("data-package", "arm64", None, None),
+                {"data-package": candidate},
+                {},
+                "aarch64",
+            )
+        )
+
     def test_any_requires_multi_arch_allowed(self):
         candidate = {
             "name": "libffi",
@@ -159,6 +175,26 @@ class DependencyResolutionTests(unittest.TestCase):
                 verify_audit(deb, audits, package, "custom/root/usr"),
                 report,
             )
+
+    def test_rejects_non_custom_prefix(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            debs = directory / "debs"
+            audits = directory / "audits"
+            debs.mkdir()
+            audits.mkdir()
+            args = [
+                "validate_custom_prefix_package_set.py",
+                "--debs", str(debs),
+                "--audits", str(audits),
+                "--report", str(directory / "report.json"),
+                "--prefix", "data/data/com.termux/files/usr",
+            ]
+            from validate_custom_prefix_package_set import main
+            with mock.patch("sys.argv", args), self.assertRaisesRegex(
+                SystemExit, "Unsupported package prefix"
+            ):
+                main()
 
     def test_rejects_versioned_virtual_provider_without_version(self):
         self.assertFalse(
