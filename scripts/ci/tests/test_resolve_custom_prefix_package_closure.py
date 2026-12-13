@@ -99,6 +99,8 @@ def write_audit(
         "version": version,
         "architecture": architecture,
         "multi_arch": multi_arch,
+        "payload_root": resolver.CUSTOM_PREFIX,
+        "result": "PASS",
         "depends": depends or [],
         "pre_depends": pre_depends or [],
         "provides": provides or [],
