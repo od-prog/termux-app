@@ -391,7 +391,9 @@ def _alternative_package(
             native_architecture, "all"
         }:
             continue
-        if architecture not in {None, "any", "native"} and candidate.architecture != architecture:
+        if architecture not in {None, "any", "native"} and candidate.architecture not in {
+            architecture, "all"
+        }:
             continue
         if operator is not None:
             if required is None or provided_version is None:
