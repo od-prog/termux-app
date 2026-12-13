@@ -34,6 +34,26 @@ class ProvenanceAuditTests(unittest.TestCase):
                 prefix="/data/data/com.termux.dev/files/usr",
             )
 
+    def test_rejects_official_prefix_leakage_in_audit(self):
+        audit = {
+            "deb": "git_2.56.1_aarch64.deb",
+            "package": "git",
+            "version": "2.56.1",
+            "architecture": "aarch64",
+            "payload_root": "data/data/com.termux.dev/files/usr",
+            "result": "PASS",
+            "official_prefix_occurrences": 1,
+        }
+        with self.assertRaisesRegex(SystemExit, "official_prefix_occurrences"):
+            validate_audit_record(
+                audit,
+                deb_name="git_2.56.1_aarch64.deb",
+                package="git",
+                version="2.56.1",
+                architecture="aarch64",
+                prefix="/data/data/com.termux.dev/files/usr",
+            )
+
     def test_rejects_non_pass_audit(self):
         audit = {
             "deb": "git_2.56.1_aarch64.deb",
