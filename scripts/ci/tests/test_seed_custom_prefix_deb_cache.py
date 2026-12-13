@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import tempfile
 from unittest import mock
@@ -17,7 +18,7 @@ class DebCacheCommandErrorTests(unittest.TestCase):
             output="", stderr="dpkg-deb: error: failed to read archive broken.deb"
         )
         with self.assertRaisesRegex(
-            SystemExit, "broken.deb.*failed to read archive"
+            SystemExit, "(?s)broken.deb.*failed to read archive"
         ):
             run("dpkg-deb", "--field", "broken.deb", "Package")
 
