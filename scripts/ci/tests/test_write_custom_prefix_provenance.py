@@ -4,7 +4,12 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from write_custom_prefix_provenance import sha256_file, split_log
+from write_custom_prefix_provenance import (
+    package_log_name,
+    sha256_file,
+    source_package_name,
+    split_log,
+)
 
 
 class ProvenanceLogTests(unittest.TestCase):
@@ -25,6 +30,48 @@ class ProvenanceLogTests(unittest.TestCase):
             self.assertEqual(sorted(logs), ["git", "libllvm"])
             self.assertIn("clang output", logs["libllvm"].read_text())
             self.assertIn("git output", logs["git"].read_text())
+
+    def test_splits_nested_builds_without_losing_parent_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            build_log = root / "build.log"
+            build_log.write_text(
+                "termux - building libllvm for arch aarch64...\n"
+                "libllvm setup\n"
+                "termux - building clang for arch aarch64...\n"
+                "clang output\n"
+                "termux - build of 'clang' done.\n"
+                "libllvm finalization\n"
+                "termux - build of 'libllvm' done.\n",
+                encoding="utf-8",
+            )
+            logs = split_log(build_log, root / "logs")
+            parent = logs["libllvm"].read_text()
+            child = logs["clang"].read_text()
+            self.assertIn("clang output", parent)
+            self.assertIn("libllvm finalization", parent)
+            self.assertIn("clang output", child)
+            self.assertIn("done.", child)
+
+    def test_missing_or_unrecognized_build_log_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with self.assertRaises(SystemExit):
+                split_log(root / "missing.log", root / "logs")
+            empty = root / "empty.log"
+            empty.write_text("no package markers here\n")
+            with self.assertRaises(SystemExit):
+                split_log(empty, root / "logs")
+
+    def test_maps_binary_subpackage_to_source_package_log(self):
+        self.assertEqual(source_package_name("libllvm (1.2.3)", "clang"), "libllvm")
+        self.assertEqual(source_package_name("", "git"), "git")
+        self.assertEqual(
+            package_log_name("clang", "libllvm", {"libllvm": Path("libllvm.log")}),
+            "libllvm",
+        )
+        with self.assertRaises(SystemExit):
+            package_log_name("clang", "missing-source", {})
 
     def test_sha256_file(self):
         with tempfile.TemporaryDirectory() as temp:
