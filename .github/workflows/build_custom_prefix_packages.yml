@@ -50,6 +50,8 @@ jobs:
             scripts/ci/resolve_custom_prefix_package_closure.py \
             scripts/ci/tests/test_resolve_custom_prefix_package_closure.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
+          sh -n scripts/ci/install_custom_prefix_packages.sh
+          sh -n scripts/ci/install_custom_prefix_git_on_device.sh
           python3 - <<'PY'
           from pathlib import Path
           lines = [
