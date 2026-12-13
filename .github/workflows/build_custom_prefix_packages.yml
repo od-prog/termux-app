@@ -39,6 +39,8 @@ jobs:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
       - name: Compile and test CI scripts
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           python3 -m py_compile \
             scripts/ci/seed_custom_prefix_deb_cache.py \
@@ -61,7 +63,8 @@ jobs:
               raise SystemExit(f"Package set contains duplicates: {lines}")
           print("Package set targets: " + " ".join(lines))
           PY
-          git diff --check
+          git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
+          git diff --check "$PR_BASE_SHA" HEAD
 
   build-package-archives:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/proof/custom-prefix-package-archives')
@@ -99,20 +102,14 @@ jobs:
           bash -n scripts/build/get_source/termux_git_clone_src.sh
           grep -n -A35 -B5 'clone_max_attempts=4' scripts/build/get_source/termux_git_clone_src.sh
 
-      - name: Resolve and pin builder image digest
+      - name: Pull and verify pinned builder image
         id: builder-image
         shell: bash
         run: |
           set -euo pipefail
-          image="ghcr.io/termux/package-builder:latest"
-          docker pull "$image"
-          digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" \
-            | sed -n 's|^ghcr.io/termux/package-builder@\(sha256:[0-9a-f]\{64\}\)$|\1|p' | head -n 1)"
-          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "Could not resolve a valid builder image digest: '$digest'" >&2
-            exit 1
-          fi
+          digest="sha256:670ab362bcc1d35872370544e2df3d413fb227c9ac15bbb28caa88eb65938dd8"
           pinned="ghcr.io/termux/package-builder@$digest"
+          docker pull "$pinned"
           docker image inspect "$pinned" >/dev/null
           echo "TERMUX_BUILDER_IMAGE_NAME=$pinned" >> "$GITHUB_ENV"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
@@ -184,6 +181,9 @@ jobs:
             scripts/ci/validate_custom_prefix_deb.py
             scripts/ci/validate_custom_prefix_package_set.py
             scripts/ci/write_custom_prefix_provenance.py
+            scripts/ci/resolve_custom_prefix_package_closure.py
+            scripts/ci/patch_upstream_bootstrap.py
+            scripts/ci/patch_upstream_git_clone_retry.py
             scripts/ci/custom-prefix-package-set.txt
           )
           hash="$(sha256sum "${files[@]}" | sha256sum | cut -d' ' -f1)"
@@ -478,7 +478,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: termux-custom-prefix-debs-${{ github.sha }}
+          name: termux-custom-prefix-debs-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             termux-packages/output/*.deb
             termux-packages/output/audits
