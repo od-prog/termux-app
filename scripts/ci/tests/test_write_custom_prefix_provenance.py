@@ -11,6 +11,7 @@ from write_custom_prefix_provenance import (
     validate_audit_record,
     source_package_name,
     split_log,
+    validate_cached_record,
 )
 
 
@@ -154,6 +155,83 @@ class ProvenanceLogTests(unittest.TestCase):
         )
         with self.assertRaises(SystemExit):
             package_log_name("clang", "missing-source", {})
+
+
+    def _cached_record(self, deb: Path, package: str) -> dict:
+        return {
+            "deb": deb.name,
+            "package": package,
+            "version": "1.0",
+            "architecture": "aarch64",
+            "sha256": sha256_file(deb),
+            "source_ref": "upstream-sha",
+            "builder_digest": "sha256:builder",
+            "package_set_hash": "package-set",
+            "workflow_hash": "workflow",
+            "prefix": "/data/data/com.termux.dev/files/usr",
+            "package_log": f"logs/{package}.log",
+            "package_log_sha256": "log-sha",
+            "run_id": "original-build-run",
+            "commit": "original-build-commit",
+        }
+
+    def _validate_cached(self, record: dict, deb: Path, package: str) -> Path:
+        return validate_cached_record(
+            record,
+            deb=deb,
+            package=package,
+            version="1.0",
+            architecture="aarch64",
+            source_ref="upstream-sha",
+            builder_digest="sha256:builder",
+            package_set_hash="package-set",
+            workflow_hash="workflow",
+            prefix="/data/data/com.termux.dev/files/usr",
+        )
+
+    def test_full_cache_hit_preserves_original_provenance_without_fabricated_build_log(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            deb = root / "cached_1.0_aarch64.deb"
+            deb.write_bytes(b"cached archive")
+            record = self._cached_record(deb, "cached")
+            self.assertEqual(self._validate_cached(record, deb, "cached"), Path("logs/cached.log"))
+
+            empty_build_log = root / "build.log"
+            empty_build_log.write_text("", encoding="utf-8")
+            self.assertEqual(
+                split_log(empty_build_log, root / "new-logs", allow_empty=True),
+                {},
+            )
+            with self.assertRaisesRegex(SystemExit, "No package build sections"):
+                split_log(empty_build_log, root / "strict-logs")
+
+    def test_partial_cache_hit_keeps_cached_origin_and_requires_real_log_for_new_package(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cached_deb = root / "cached_1.0_aarch64.deb"
+            cached_deb.write_bytes(b"cached archive")
+            cached_record = self._cached_record(cached_deb, "cached")
+            self.assertEqual(
+                self._validate_cached(cached_record, cached_deb, "cached"),
+                Path("logs/cached.log"),
+            )
+
+            build_log = root / "build.log"
+            build_log.write_text(
+                "termux - building fresh for arch aarch64...\\n"
+                "fresh build output\\n"
+                "termux - build of 'fresh' done.\\n",
+                encoding="utf-8",
+            )
+            fresh_logs = split_log(build_log, root / "fresh-logs", allow_empty=True)
+            self.assertIn("fresh", fresh_logs)
+            self.assertEqual(
+                package_log_name("fresh", "fresh", fresh_logs),
+                "fresh",
+            )
+            with self.assertRaisesRegex(SystemExit, "No build log"):
+                package_log_name("uncached", "uncached", fresh_logs)
 
     def test_sha256_file(self):
         with tempfile.TemporaryDirectory() as temp:
