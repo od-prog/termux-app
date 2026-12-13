@@ -7,26 +7,25 @@ on:
         description: "Successful custom-prefix package archive run id"
         required: true
         type: string
-        default: "48967822223"
       target_package:
         description: "Package to install and exercise"
         required: true
-        type: string
-        default: "git"
+        type: choice
+        options:
+          - git
+        default: git
       network_test:
         description: "Exercise the custom libcurl/OpenSSL HTTPS transport"
         required: false
         type: boolean
         default: false
-  push:
+  workflow_run:
+    workflows:
+      - "Build custom-prefix package archives"
+    types:
+      - completed
     branches:
       - proof/custom-prefix-package-archives
-    paths:
-      - ".github/workflows/install_custom_prefix_packages.yml"
-      - "scripts/ci/resolve_custom_prefix_package_closure.py"
-      - "scripts/ci/install_custom_prefix_packages.sh"
-      - "scripts/ci/install_custom_prefix_git_on_device.sh"
-      - "scripts/ci/tests/test_resolve_custom_prefix_package_closure.py"
   pull_request:
     branches:
       - master
@@ -54,21 +53,24 @@ jobs:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
       - name: Compile and test Python scripts
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           python3 -m py_compile \
             scripts/ci/resolve_custom_prefix_package_closure.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           sh -n scripts/ci/install_custom_prefix_git_on_device.sh
-          git diff --check
+          git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
+          git diff --check "$PR_BASE_SHA" HEAD
 
   install-proof:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     name: Install and exercise ${{ inputs.target_package || 'git' }} at the custom prefix
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       TERMUX_DOCKER_IMAGE: termux/termux-docker@sha256:cd3f166fad38077285a087a61564a1f69de87afab90312ee81033050a731f69a
-      PACKAGE_RUN_ID: ${{ inputs.package_run_id || '48967822223' }}
+      PACKAGE_RUN_ID: ${{ inputs.package_run_id || github.event.workflow_run.id }}
       TARGET_PACKAGE: ${{ inputs.target_package || 'git' }}
       NETWORK_TEST: ${{ inputs.network_test && '1' || '0' }}
     steps:
