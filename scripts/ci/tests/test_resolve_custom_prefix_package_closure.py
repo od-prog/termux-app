@@ -396,7 +396,7 @@ class ClosureResolutionTests(unittest.TestCase):
         app_path = make_deb(
             self.debs, "script-app", files={"bin/app": b"app"},
             control_extra={
-                "postinst": f"#!{SHEBANG_PREFIX}/bin/sh\\nexit 0\\n"
+                "postinst": f"#!{SHEBANG_PREFIX}/bin/sh\nexit 0\n"
             },
         )
         make_deb(
@@ -405,7 +405,7 @@ class ClosureResolutionTests(unittest.TestCase):
         )
         make_deb(
             self.debs, "z-executable-shell",
-            files={"bin/sh": ("mode", b"#!/bin/sh\\n", 0o755)},
+            files={"bin/sh": ("mode", b"#!/bin/sh\n", 0o755)},
         )
         write_audit(self.audits, "script-app", app_path.name, scripts=["postinst"])
         write_audit(
