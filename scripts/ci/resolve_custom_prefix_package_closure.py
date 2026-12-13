@@ -130,13 +130,63 @@ def _tar_member_basename(name: str) -> str:
     return posixpath.basename(name.rstrip("/"))
 
 
+def _normalized_payload_path(name: str) -> str:
+    normalized = posixpath.normpath(name.removeprefix("./"))
+    if normalized.startswith("/"):
+        normalized = normalized.lstrip("/")
+    return normalized
+
+
+def _symlink_target_path(link_path: str, target: str) -> str | None:
+    if not target or "\\x00" in target:
+        return None
+    if target.startswith("/"):
+        resolved = _normalized_payload_path(target)
+    else:
+        resolved = posixpath.normpath(
+            posixpath.join(posixpath.dirname(link_path), target)
+        )
+    if resolved != CUSTOM_PREFIX and not resolved.startswith(CUSTOM_PREFIX + "/"):
+        return None
+    return resolved
+
+
+def _valid_payload_symlink(
+    link_path: str,
+    target: str,
+    members: dict[str, tarfile.TarInfo],
+) -> bool:
+    current = _symlink_target_path(link_path, target)
+    visited = {link_path}
+    while current is not None and current not in visited:
+        visited.add(current)
+        member = members.get(current)
+        if member is None:
+            return False
+        if member.isfile():
+            return True
+        if not member.issym():
+            return False
+        current = _symlink_target_path(current, member.linkname)
+    return False
+
+
 def payload_names(package: Package) -> set[str]:
     names: set[str] = set()
     with data_tar(package.path) as archive:
-        for member in archive.getmembers():
-            names.add(_tar_member_basename(member.name))
-            if member.issym():
-                names.add(_tar_member_basename(member.linkname))
+        entries = archive.getmembers()
+        members = {
+            _normalized_payload_path(member.name): member
+            for member in entries
+            if member.name
+        }
+        for member in entries:
+            if member.isfile():
+                names.add(_tar_member_basename(member.name))
+            elif member.issym():
+                link_path = _normalized_payload_path(member.name)
+                if _valid_payload_symlink(link_path, member.linkname, members):
+                    names.add(_tar_member_basename(member.name))
     return names
 
 
@@ -167,38 +217,81 @@ def _cstring(data: bytes, offset: int) -> str:
     return data[offset:end].decode("utf-8", "replace")
 
 
+def _elf_file_offset(
+    virtual_address: int,
+    size: int,
+    load_segments: list[tuple[int, int, int]],
+) -> int:
+    for virtual_start, file_start, file_size in load_segments:
+        if virtual_start <= virtual_address and virtual_address + size <= virtual_start + file_size:
+            return file_start + (virtual_address - virtual_start)
+    raise SystemExit("ELF dynamic string table is not backed by a PT_LOAD segment")
+
+
 def elf_needed(data: bytes) -> set[str]:
-    if data[:4] != b"\x7fELF":
+    if data[:4] != b"\\x7fELF":
         return set()
-    if data[4] != 2 or data[5] != 1:
-        raise SystemExit("Expected 64-bit little-endian ELF in aarch64 package")
     if len(data) < 0x40:
         raise SystemExit("Truncated ELF header")
-    section_offset = struct.unpack_from("<Q", data, 0x28)[0]
-    section_size = struct.unpack_from("<H", data, 0x3A)[0]
-    section_count = struct.unpack_from("<H", data, 0x3C)[0]
-    string_section = struct.unpack_from("<H", data, 0x3E)[0]
-    if section_offset == 0 or section_count == 0 or string_section >= section_count:
+    if data[4] != 2 or data[5] != 1:
+        raise SystemExit("Expected 64-bit little-endian ELF in aarch64 package")
+
+    phoff = struct.unpack_from("<Q", data, 0x20)[0]
+    phentsize = struct.unpack_from("<H", data, 0x36)[0]
+    phnum = struct.unpack_from("<H", data, 0x38)[0]
+    if phnum == 0:
         return set()
-    sections = [
-        struct.unpack_from("<IIQQQQIIQQ", data, section_offset + index * section_size)
-        for index in range(section_count)
-    ]
-    section_header = sections[string_section]
-    section_names = data[section_header[4] : section_header[4] + section_header[5]]
-    by_name = {_cstring(section_names, section[0]): section for section in sections}
-    dynamic = by_name.get(".dynamic")
-    dynamic_strings = by_name.get(".dynstr")
-    if dynamic is None or dynamic_strings is None:
+    if phentsize < 56 or phoff + phentsize * phnum > len(data):
+        raise SystemExit("Invalid or truncated ELF program-header table")
+
+    load_segments: list[tuple[int, int, int]] = []
+    dynamic_segment: tuple[int, int] | None = None
+    for index in range(phnum):
+        offset = phoff + index * phentsize
+        p_type, _flags, p_offset, p_vaddr, _p_paddr, p_filesz, _p_memsz, _align = (
+            struct.unpack_from("<IIQQQQQQ", data, offset)
+        )
+        if p_offset + p_filesz > len(data):
+            raise SystemExit("ELF program segment extends beyond the file")
+        if p_type == 1:  # PT_LOAD
+            load_segments.append((p_vaddr, p_offset, p_filesz))
+        elif p_type == 2:  # PT_DYNAMIC
+            dynamic_segment = (p_offset, p_filesz)
+
+    if dynamic_segment is None:
         return set()
-    strings = data[dynamic_strings[4] : dynamic_strings[4] + dynamic_strings[5]]
-    needed: set[str] = set()
-    for offset in range(dynamic[4], dynamic[4] + dynamic[5], 16):
+
+    dynamic_offset, dynamic_size = dynamic_segment
+    if dynamic_size % 16:
+        raise SystemExit("Malformed ELF PT_DYNAMIC segment")
+    string_table_address: int | None = None
+    string_table_size: int | None = None
+    needed_offsets: list[int] = []
+    for offset in range(dynamic_offset, dynamic_offset + dynamic_size, 16):
         tag, value = struct.unpack_from("<QQ", data, offset)
-        if tag == 0:
+        if tag == 0:  # DT_NULL
             break
-        if tag == 1:
-            needed.add(_cstring(strings, value))
+        if tag == 1:  # DT_NEEDED
+            needed_offsets.append(value)
+        elif tag == 5:  # DT_STRTAB
+            string_table_address = value
+        elif tag == 10:  # DT_STRSZ
+            string_table_size = value
+
+    if not needed_offsets:
+        return set()
+    if string_table_address is None or string_table_size is None:
+        raise SystemExit("ELF DT_NEEDED entries lack DT_STRTAB/DT_STRSZ")
+    string_offset = _elf_file_offset(string_table_address, string_table_size, load_segments)
+    strings = data[string_offset : string_offset + string_table_size]
+    needed: set[str] = set()
+    for name_offset in needed_offsets:
+        if name_offset >= len(strings):
+            raise SystemExit("ELF DT_NEEDED string offset is out of bounds")
+        name = _cstring(strings, name_offset)
+        if not name:
+            raise SystemExit("ELF contains an empty DT_NEEDED entry")
+        needed.add(name)
     return needed
 
 
@@ -277,11 +370,8 @@ def _provider_from_symlinks(
     packages: dict[str, Package],
 ) -> Package | None:
     for package in packages.values():
-        for symlink in package.symlinks:
-            if _tar_member_basename(symlink.get("path", "")) == soname:
-                return package
-            if _tar_member_basename(symlink.get("target", "")) == soname:
-                return package
+        if soname in payload_names(package):
+            return package
     return None
 
 
