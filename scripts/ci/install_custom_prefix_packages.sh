@@ -65,10 +65,20 @@ test -d "$DEBS_DIR" || fail "Missing debs directory: $DEBS_DIR"
 test -f "$DEBS_DIR/SHA256SUMS.selected" || fail "Missing selected checksums"
 test -x "/system/bin/sh" || fail "Missing Android /system/bin/sh"
 test -x "/system/bin/linker64" || fail "Missing Android linker64"
-command -v dpkg >/dev/null 2>&1 || fail "dpkg is not available"
+DPKG_BIN=$(command -v dpkg 2>/dev/null || true)
+DPKG_QUERY_BIN=$(command -v dpkg-query 2>/dev/null || true)
+DPKG_DEB_BIN=$(command -v dpkg-deb 2>/dev/null || true)
+[ -n "$DPKG_BIN" ] && [ -x "$DPKG_BIN" ] || fail "dpkg is not available"
+[ -n "$DPKG_QUERY_BIN" ] && [ -x "$DPKG_QUERY_BIN" ] || fail "dpkg-query is not available"
+[ -n "$DPKG_DEB_BIN" ] && [ -x "$DPKG_DEB_BIN" ] || fail "dpkg-deb is not available"
+log "dpkg executable: $DPKG_BIN"
+log "dpkg-query executable: $DPKG_QUERY_BIN"
+log "dpkg-deb executable: $DPKG_DEB_BIN"
 
 log "=== Validate selected archive manifest and coverage ==="
 selected_names=" "
+EXPECTED_PACKAGES="$PROOF_DIR/expected-packages.txt"
+: > "$EXPECTED_PACKAGES"
 set --
 while IFS=' ' read -r digest filename extra; do
     [ -n "$digest" ] || continue
@@ -82,6 +92,9 @@ while IFS=' ' read -r digest filename extra; do
     case "$selected_names" in *" $filename "*) fail "Duplicate selected archive: $filename" ;; esac
     test -f "$DEBS_DIR/$filename" || fail "Selected archive is missing: $filename"
     selected_names="$selected_names$filename "
+    package_name=$("$DPKG_DEB_BIN" --field "$DEBS_DIR/$filename" Package)
+    case "$package_name" in ""|*[!a-z0-9+.-]*) fail "Invalid package name in $filename: $package_name" ;; esac
+    printf '%s\n' "$package_name" >> "$EXPECTED_PACKAGES"
     set -- "$@" "$DEBS_DIR/$filename"
 done < "$DEBS_DIR/SHA256SUMS.selected"
 [ "$#" -gt 0 ] || fail "Selected checksum manifest contains no archives"
@@ -116,13 +129,13 @@ export PATH="$CUSTOM_PREFIX/bin:/system/bin"
 mkdir -p "$HOME" "$TMPDIR"
 
 log "=== Unpacking only selected custom-prefix archives ==="
-dpkg --admindir="$ADMINDIR" --force-architecture --force-confnew --unpack "$@"
+"$DPKG_BIN" --admindir="$ADMINDIR" --force-architecture --force-confnew --unpack "$@"
 
 log "=== Configuring custom-prefix archives ==="
-dpkg --admindir="$ADMINDIR" --force-confnew --configure -a
+"$DPKG_BIN" --admindir="$ADMINDIR" --force-confnew --configure -a
 
 log "=== Installed package status ==="
-dpkg-query --admindir="$ADMINDIR" -W -f='${Package}\t${Version}\t${Status}\n' \
+"$DPKG_QUERY_BIN" --admindir="$ADMINDIR" -W -f='${Package}\t${Version}\t${Status}\n' \
     > "$PROOF_DIR/dpkg-status.tsv"
 cat "$PROOF_DIR/dpkg-status.tsv"
 status_failure=0
@@ -136,8 +149,15 @@ done < "$PROOF_DIR/dpkg-status.tsv"
 if [ "$status_failure" -ne 0 ]; then
     fail "One or more selected packages are not installed"
 fi
-log "All selected packages are installed."
-dpkg-query --admindir="$ADMINDIR" -W -f='${Package}\n' | sort \
+log "Checking every selected archive against the dpkg database."
+while IFS= read -r package_name; do
+    record=$("$DPKG_QUERY_BIN" --admindir="$ADMINDIR" -W -f='${Status}' "$package_name" 2>/dev/null) \
+        || fail "Selected archive package is missing from dpkg database: $package_name"
+    [ "$record" = "install ok installed" ] \
+        || fail "Selected package is not fully installed: $package_name ($record)"
+done < "$EXPECTED_PACKAGES"
+log "Every selected archive is present and install ok installed."
+"$DPKG_QUERY_BIN" --admindir="$ADMINDIR" -W -f='${Package}\n' | sort \
     > "$PROOF_DIR/installed-packages.txt"
 
 unset GIT_EXEC_PATH
