@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 BUILD_START_RE = re.compile(r"^termux - building (\S+) for arch (\S+)\.\.\.$")
-BUILD_DONE_RE = re.compile(r"^termux - build of '(.+)' done$")
+BUILD_DONE_RE = re.compile(r"^termux - build of '(.+)' done\\.?$")
 
 
 def sha256_file(path: Path) -> str:
@@ -32,31 +32,70 @@ def deb_field(deb: Path, field: str) -> str:
 
 
 def split_log(build_log: Path, out_dir: Path) -> dict[str, Path]:
+    if not build_log.is_file():
+        raise SystemExit(f"Package build log is missing: {build_log}")
+
     logs: dict[str, list[str]] = {}
-    current: str | None = None
-    if build_log.is_file():
-        for line in build_log.read_text(encoding="utf-8", errors="replace").splitlines():
-            start = BUILD_START_RE.match(line)
-            if start:
-                current = start.group(1)
-                logs.setdefault(current, []).append(line + "\n")
-                continue
-            done = BUILD_DONE_RE.match(line)
-            if done:
-                name = done.group(1)
-                logs.setdefault(name, []).append(line + "\n")
-                if current == name:
-                    current = None
-                continue
-            if current is not None:
-                logs.setdefault(current, []).append(line + "\n")
+    stack: list[str] = []
+    for line in build_log.read_text(encoding="utf-8", errors="replace").splitlines():
+        start = BUILD_START_RE.match(line)
+        if start:
+            name = start.group(1)
+            for active in stack:
+                logs.setdefault(active, []).append(line + "\n")
+            logs.setdefault(name, []).append(line + "\n")
+            stack.append(name)
+            continue
+
+        done = BUILD_DONE_RE.match(line)
+        if done:
+            name = done.group(1)
+            for active in stack:
+                if active != name:
+                    logs.setdefault(active, []).append(line + "\n")
+            logs.setdefault(name, []).append(line + "\n")
+            if name in stack:
+                reverse_index = stack[::-1].index(name)
+                del stack[len(stack) - reverse_index - 1]
+            continue
+
+        for active in stack:
+            logs.setdefault(active, []).append(line + "\n")
+
+    if not logs:
+        raise SystemExit(f"No package build sections found in {build_log}")
+
     out_dir.mkdir(parents=True, exist_ok=True)
     paths: dict[str, Path] = {}
     for name, lines in logs.items():
+        if not re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", name):
+            raise SystemExit(f"Unsafe package name in build log: {name!r}")
         path = out_dir / f"{name}.log"
         path.write_text("".join(lines), encoding="utf-8")
         paths[name] = path
     return paths
+
+
+def source_package_name(value: str, binary_package: str) -> str:
+    if not value.strip():
+        return binary_package
+    source = value.split("(", 1)[0].strip()
+    return source.split()[0] if source else binary_package
+
+
+def package_log_name(
+    binary_package: str,
+    source_package: str,
+    package_logs: dict[str, Path],
+) -> str:
+    if binary_package in package_logs:
+        return binary_package
+    if source_package in package_logs:
+        return source_package
+    raise SystemExit(
+        f"No build log for binary package {binary_package!r} "
+        f"or source package {source_package!r}"
+    )
 
 
 def main() -> None:
@@ -81,7 +120,11 @@ def main() -> None:
     provenance_count = 0
     for deb in sorted(args.debs.glob("*.deb")):
         package = deb_field(deb, "Package")
+        source_package = source_package_name(deb_field(deb, "Source"), package)
+        log_package = package_log_name(package, source_package, package_logs)
         audit_path = args.audits / f"{deb.name}.json"
+        if not audit_path.is_file():
+            raise SystemExit(f"Missing audit report for {deb.name}: {audit_path}")
         audit = json.loads(audit_path.read_text(encoding="utf-8"))
         record = {
             "schema": 1,
@@ -91,6 +134,7 @@ def main() -> None:
             "package": package,
             "version": deb_field(deb, "Version"),
             "architecture": deb_field(deb, "Architecture"),
+            "source_package": source_package,
             "depends": deb_field(deb, "Depends"),
             "pre_depends": deb_field(deb, "Pre-Depends"),
             "provides": deb_field(deb, "Provides"),
@@ -105,10 +149,8 @@ def main() -> None:
             "created_at": created_at,
             "audit_report": audit_path.name,
             "audit_result": audit["result"],
-            "package_log": (
-                str(package_logs[package].relative_to(args.out))
-                if package in package_logs else None
-            ),
+            "package_log_package": log_package,
+            "package_log": str(package_logs[log_package].relative_to(args.out)),
         }
         (args.out / f"{package}.json").write_text(
             json.dumps(record, indent=2) + "\n", encoding="utf-8"
