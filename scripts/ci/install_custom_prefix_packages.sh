@@ -45,6 +45,13 @@ fail() {
     exit 1
 }
 
+[ "$CUSTOM_PREFIX" = "/data/data/com.termux.dev/files/usr" ] \
+    || fail "Refusing unexpected custom prefix: $CUSTOM_PREFIX"
+[ "$OFFICIAL_PREFIX" = "/data/data/com.termux/files/usr" ] \
+    || fail "Refusing unexpected official prefix: $OFFICIAL_PREFIX"
+[ "$ADMINDIR" = "/data/data/com.termux.dev/dpkg" ] \
+    || fail "Refusing unexpected isolated dpkg admin directory: $ADMINDIR"
+
 log "date: $(date -u 2>/dev/null || true)"
 log "target: $TARGET_PACKAGE"
 [ "$TARGET_PACKAGE" = "git" ] || fail "This functional proof is Git-specific; unsupported target: $TARGET_PACKAGE"
