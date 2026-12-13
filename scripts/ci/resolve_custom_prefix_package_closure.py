@@ -138,7 +138,7 @@ def _normalized_payload_path(name: str) -> str:
 
 
 def _symlink_target_path(link_path: str, target: str) -> str | None:
-    if not target or "\\x00" in target:
+    if not target or "\x00" in target:
         return None
     if target.startswith("/"):
         resolved = _normalized_payload_path(target)
