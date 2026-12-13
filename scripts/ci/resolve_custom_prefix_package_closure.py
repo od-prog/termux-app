@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import posixpath
+import re
 import struct
 import sys
 import tarfile
@@ -76,6 +77,12 @@ def load_package_set(audits: Path) -> dict[str, Package]:
         deb = str(audit.get("deb", ""))
         if not name or not deb:
             raise SystemExit(f"Audit report lacks package/deb fields: {audit_path}")
+        if (
+            posixpath.basename(deb) != deb
+            or not deb.endswith(".deb")
+            or deb in {".", ".."}
+        ):
+            raise SystemExit(f"Unsafe archive filename in {audit_path}: {deb!r}")
         if name in packages:
             raise SystemExit(f"Duplicate package in audit set: {name}")
         packages[name] = Package(
@@ -600,10 +607,24 @@ def read_sha256sums(path: Path) -> dict[str, str]:
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        digest, _, filename = line.partition("  ")
-        if not digest or not filename:
+        digest, separator, filename = line.partition("  ")
+        if (
+            not separator
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or not filename
+            or filename.startswith("/")
+            or "\\\\" in filename
+            or posixpath.normpath(filename) != filename
+            or any(part in {"", ".", ".."} for part in filename.split("/"))
+            or not filename.endswith(".deb")
+        ):
             raise SystemExit(f"Invalid SHA256SUMS line: {line!r}")
-        checksums[posixpath.basename(filename)] = digest
+        name = posixpath.basename(filename)
+        if name in checksums:
+            raise SystemExit(f"Duplicate SHA256SUMS entry for {name}")
+        checksums[name] = digest
+    if not checksums:
+        raise SystemExit(f"SHA256SUMS contains no archive checksums: {path}")
     return checksums
 
 
@@ -614,6 +635,14 @@ def copy_selected_debs(
 ) -> dict[str, dict]:
     checksums = read_sha256sums(sha256sums)
     output.mkdir(parents=True, exist_ok=True)
+    expected_debs = {package.deb for package in selected.values()}
+    unexpected_debs = {
+        path.name for path in output.glob("*.deb") if path.name not in expected_debs
+    }
+    if unexpected_debs:
+        raise SystemExit(
+            f"Output directory contains unselected archives: {sorted(unexpected_debs)}"
+        )
     records: dict[str, dict] = {}
     for package in selected.values():
         expected = checksums.get(package.deb)
@@ -627,6 +656,8 @@ def copy_selected_debs(
                 f"Checksum mismatch for {package.deb}: got {actual}, expected {expected}"
             )
         destination = output / package.deb
+        if destination.is_symlink():
+            raise SystemExit(f"Refusing to overwrite symlink destination: {destination}")
         destination.write_bytes(data)
         records[package.name] = {
             "deb": package.deb,
