@@ -40,6 +40,14 @@ def validate_manifest(manifest: dict, expected: dict) -> None:
             )
 
 
+def validate_package_count(manifest: dict, debs: list[Path]) -> None:
+    if manifest.get("package_count") != len(debs):
+        raise SystemExit(
+            f"Deb cache manifest package_count mismatch: "
+            f"{manifest.get('package_count')!r} != {len(debs)}"
+        )
+
+
 def validate_checksum_coverage(cache: Path, debs: list[Path]) -> None:
     listed: dict[str, str] = {}
     for line in (cache / "sha256sums").read_text(encoding="utf-8").splitlines():
@@ -87,11 +95,7 @@ def validate_cache(cache: Path, expected: dict) -> list[Path]:
     debs = sorted(cache.glob("*.deb"))
     if not debs:
         raise SystemExit(f"Deb cache contains no .deb files: {cache}")
-    if manifest.get("package_count") != len(debs):
-        raise SystemExit(
-            f"Deb cache manifest package_count mismatch: "
-            f"{manifest.get('package_count')!r} != {len(debs)}"
-        )
+    validate_package_count(manifest, debs)
     validate_checksum_coverage(cache, debs)
     return debs
 
