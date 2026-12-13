@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -72,6 +73,72 @@ def validate_checksum_coverage(cache: Path, debs: list[Path]) -> None:
         )
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def validate_cached_provenance(
+    cache: Path, debs: list[Path], expected: dict
+) -> Path:
+    provenance = cache / "provenance"
+    if not provenance.is_dir():
+        raise SystemExit("Deb cache is missing its original provenance directory")
+    expected_packages: set[str] = set()
+    for deb in debs:
+        package = deb_field(deb, "Package")
+        version = deb_field(deb, "Version")
+        architecture = deb_field(deb, "Architecture")
+        if package in expected_packages:
+            raise SystemExit(f"Duplicate package in deb cache provenance: {package}")
+        expected_packages.add(package)
+        record_path = provenance / f"{package}.json"
+        if not record_path.is_file():
+            raise SystemExit(f"Cached provenance is missing for {package}")
+        try:
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise SystemExit(f"Invalid cached provenance for {package}: {error}") from error
+        identity = {
+            "deb": deb.name,
+            "package": package,
+            "version": version,
+            "architecture": architecture,
+            "sha256": sha256_file(deb),
+            "prefix": expected["prefix"],
+            "source_ref": expected["source_ref"],
+            "builder_digest": expected["builder_digest"],
+            "package_set_hash": expected["package_set_hash"],
+            "workflow_hash": expected["workflow_hash"],
+        }
+        for key, value in identity.items():
+            if record.get(key) != value:
+                raise SystemExit(
+                    f"Cached provenance mismatch for {package} field {key!r}: "
+                    f"got {record.get(key)!r}, expected {value!r}"
+                )
+        log_relative = Path(record.get("package_log", ""))
+        if log_relative.is_absolute() or ".." in log_relative.parts:
+            raise SystemExit(f"Unsafe cached package log path for {package}")
+        log_path = provenance / log_relative
+        if not log_path.is_file():
+            raise SystemExit(f"Cached package log is missing for {package}: {log_path}")
+        expected_log_hash = record.get("package_log_sha256")
+        if not expected_log_hash or sha256_file(log_path) != expected_log_hash:
+            raise SystemExit(f"Cached package log checksum mismatch for {package}")
+    records = {path.stem for path in provenance.glob("*.json")}
+    if records != expected_packages:
+        raise SystemExit(
+            "Cached provenance coverage mismatch: "
+            f"missing={sorted(expected_packages - records)}, "
+            f"unexpected={sorted(records - expected_packages)}"
+        )
+    return provenance
+
+
 def validate_cache(cache: Path, expected: dict) -> list[Path]:
     if not (cache / "DEB_CACHE_COMPLETE").is_file():
         raise SystemExit(f"Deb cache is incomplete: {cache / 'DEB_CACHE_COMPLETE'} is missing")
@@ -97,6 +164,7 @@ def validate_cache(cache: Path, expected: dict) -> list[Path]:
         raise SystemExit(f"Deb cache contains no .deb files: {cache}")
     validate_package_count(manifest, debs)
     validate_checksum_coverage(cache, debs)
+    validate_cached_provenance(cache, debs, expected)
     return debs
 
 
@@ -120,6 +188,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--cached-provenance", type=Path, required=True)
     parser.add_argument("--built-packages", type=Path, required=True)
     parser.add_argument("--prefix", default="/data/data/com.termux.dev/files/usr")
     parser.add_argument("--architecture", default="aarch64")
@@ -144,8 +213,12 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     args.built_packages.mkdir(parents=True, exist_ok=True)
 
+    cached_provenance = validate_cached_provenance(cache, debs, expected)
     for deb in debs:
         seed_deb(deb, args.output, args.built_packages, args.architecture)
+    if args.cached_provenance.exists():
+        shutil.rmtree(args.cached_provenance)
+    shutil.copytree(cached_provenance, args.cached_provenance)
 
     prefix_path = Path("/") / args.prefix.lstrip("/")
     if not prefix_path.is_dir():
@@ -154,6 +227,7 @@ def main() -> None:
     total = sum(deb.stat().st_size for deb in debs)
     print(f"Seeded {len(debs)} cached debs ({total} bytes) into {prefix_path}")
     print(f"Wrote {len(debs)} built-package markers to {args.built_packages}")
+    print(f"Preserved {len(debs)} original provenance records and package logs")
 
 
 if __name__ == "__main__":
