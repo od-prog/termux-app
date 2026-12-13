@@ -52,8 +52,6 @@ jobs:
     steps:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Compile and test Python scripts
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -79,6 +77,8 @@ jobs:
     steps:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Download verified custom-prefix archives from the package run
         uses: actions/download-artifact@v6
