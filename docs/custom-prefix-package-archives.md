@@ -53,20 +53,25 @@ The workflow:
 3. Patches the upstream package identity from `com.termux` to
    `com.termux.dev`, then applies the guarded `termux-tools` environment and
    `termux-exec` source-prefix patches used by the bootstrap proof.
-4. Restores a cache only when its manifest matches the source revision, builder
-   digest, architecture, app identity, package-set hash, and workflow hash.
-5. Seeds valid cached debs into the builder container and writes built-package
+4. Patches the pinned `termux-am` Gradle build to prefer the Aliyun mirror,
+   retain Maven Central as a fallback, and retry transient repository
+   responses. A persistent Gradle dependency cache is restored and saved under
+   the AppArmor-allowed `output/.ci-gradle-cache` directory.
+5. Restores a deb cache only when its manifest matches the source revision,
+   builder digest, architecture, app identity, package-set hash, and workflow
+   hash.
+6. Seeds valid cached debs into the builder container and writes built-package
    markers.
-6. Builds the target closure with `build-package.sh -a aarch64`.
-7. Replaces Debian epoch colons in generated archive filenames with `%3A` so
+7. Builds the target closure with `build-package.sh -a aarch64`.
+8. Replaces Debian epoch colons in generated archive filenames with `%3A` so
    the GitHub artifact uploader accepts them; the control `Version` metadata is
    unchanged.
-8. Audits every generated `.deb` for custom-prefix payload paths and forbidden
+9. Audits every generated `.deb` for custom-prefix payload paths and forbidden
    official-prefix paths.
-9. Verifies that every generated package dependency resolves within the
-   generated package set.
-10. Writes per-package provenance and split build logs. Cached packages retain their original build provenance and original package logs; current-run reuse and audit evidence are recorded separately.
-11. Uploads archives, audit reports, provenance, logs, and SHA-256 sums.
+10. Verifies that every generated package dependency resolves within the
+    generated package set.
+11. Writes per-package provenance and split build logs. Cached packages retain their original build provenance and original package logs; current-run reuse and audit evidence are recorded separately.
+12. Uploads archives, audit reports, provenance, logs, and SHA-256 sums.
     Candidate archives are also uploaded when a later audit step fails, so a
     failure can be reproduced without rebuilding the full closure.
 
@@ -97,6 +102,14 @@ preserved log hash. On a cache hit, the provenance writer carries the original
 build commit/run and log forward, marks the package `build_origin: cached`, and
 adds the current run's reuse and audit evidence. Packages built during a partial
 cache hit receive new `build_origin: built` records tied to the current run.
+
+The Gradle dependency cache used by `termux-am` is separate from the deb cache.
+It is stored at `termux-packages/output/.ci-gradle-cache` and keyed by the
+runner OS, architecture, custom app identity, pinned `termux-packages` revision,
+the SHA-256 of the unpatched `packages/termux-am/build.sh`, and the SHA-256 of
+`scripts/ci/patch_termux_am_gradle.py`. The key is computed before the Gradle
+patch is applied so restore and save always agree. A missing cache only causes
+Gradle to re-download dependencies; it never blocks reuse of valid deb archives.
 A full cache hit is allowed to have no new package build sections; it does not
 invent build-log output. Missing, mismatched, or corrupt cached provenance fails
 the job rather than relabelling reused archives as newly built.

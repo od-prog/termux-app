@@ -65,6 +65,7 @@ jobs:
             scripts/ci/validate_custom_prefix_package_allowlist.py \
             scripts/ci/write_custom_prefix_provenance.py \
             scripts/ci/resolve_custom_prefix_package_closure.py \
+            scripts/ci/patch_termux_am_gradle.py \
             scripts/ci/tests/test_resolve_custom_prefix_package_closure.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           sh -n scripts/ci/install_custom_prefix_packages.sh
@@ -86,7 +87,7 @@ jobs:
           git diff --check "$PR_BASE_SHA" HEAD
 
   build-package-archives:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call'
+    if: github.event_name != 'pull_request'
     name: Build and audit ARM64 custom-prefix package archives
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -144,6 +145,27 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
 
+      - name: Compute pinned termux-am Gradle cache key
+        id: gradle-key
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle_build_sha="$(sha256sum packages/termux-am/build.sh | cut -d' ' -f1)"
+          patch_sha="$(sha256sum ../termux-app/scripts/ci/patch_termux_am_gradle.py | cut -d' ' -f1)"
+          key="termux-gradle-${RUNNER_OS}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref || '4ab6d15787bd8e7bf697f78e73c008bad0037c55' }}-${gradle_build_sha}-${patch_sha}"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "Gradle dependency cache key: $key"
+
+      - name: Restore pinned termux-am Gradle dependency cache
+        id: gradle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: termux-packages/output/.ci-gradle-cache
+          key: ${{ steps.gradle-key.outputs.key }}
+          restore-keys: |
+            termux-gradle-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref || '4ab6d15787bd8e7bf697f78e73c008bad0037c55' }}-
+
       - name: Configure custom Termux package identity in upstream build system
         working-directory: termux-packages
         shell: bash
@@ -159,6 +181,19 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           PY
           grep -n 'TERMUX_APP__PACKAGE_NAME="com.termux.dev"' scripts/properties.sh
+
+      - name: Patch pinned termux-am Gradle mirror and retry policy
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../termux-app/scripts/ci/patch_termux_am_gradle.py packages/termux-am/build.sh
+          bash -n packages/termux-am/build.sh
+          grep -n -E 'maven.aliyun.com|mavenCentral|GRADLE_USER_HOME|attempt in 1 2 3 4' packages/termux-am/build.sh
+          grep -qF 'GRADLE_USER_HOME="$TERMUX_PKGS__BUILD__REPO_ROOT_DIR/output/.ci-gradle-cache"' packages/termux-am/build.sh
+          curl --fail --silent --show-error --location --retry 2 --retry-all-errors --output /dev/null \
+            https://maven.aliyun.com/repository/central/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom
+          echo "Maven mirror preflight succeeded; Maven Central remains configured as fallback."
 
       - name: Apply guarded custom-prefix patches to closure packages
         working-directory: termux-packages
@@ -214,6 +249,7 @@ jobs:
             scripts/ci/resolve_custom_prefix_package_closure.py
             scripts/ci/patch_upstream_bootstrap.py
             scripts/ci/patch_upstream_git_clone_retry.py
+            scripts/ci/patch_termux_am_gradle.py
             scripts/ci/custom-prefix-package-set.txt
             scripts/ci/custom-prefix-generated-package-allowlist.json
           )
@@ -260,11 +296,33 @@ jobs:
         run: |
           set -euo pipefail
           output_dir="$PWD/output"
+          gradle_cache_dir="$output_dir/.ci-gradle-cache"
           test -d "$PWD"
-          sudo install -d -m 0777 "$output_dir" "$output_dir/logs" "$output_dir/audits" "$output_dir/provenance"
+          if [[ -e "$PWD/.ci-gradle-cache" ]]; then
+            echo "Unexpected root-level Gradle cache; refusing to continue." >&2
+            exit 1
+          fi
+          sudo install -d -m 0777 "$output_dir" "$output_dir/logs" "$output_dir/audits" "$output_dir/provenance" "$gradle_cache_dir"
           sudo chmod -R a+rwX "$output_dir"
           rm -f "$output_dir/.reuse-debs"
-          stat -c '%A %a %U:%G %n' "$output_dir" "$output_dir/logs" "$output_dir/audits" "$output_dir/provenance"
+          stat -c '%A %a %U:%G %n' "$output_dir" "$output_dir/logs" "$output_dir/audits" "$output_dir/provenance" "$gradle_cache_dir"
+          test -w "$gradle_cache_dir"
+
+      - name: Preflight container Gradle cache write access
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" ./scripts/run-docker.sh bash -c '
+            set -euo pipefail
+            cache=/home/builder/termux-packages/output/.ci-gradle-cache
+            test -d "$cache"
+            test -w "$cache"
+            probe="$cache/.write-probe-$$"
+            : > "$probe"
+            rm -f "$probe"
+            echo "Container Gradle cache is writable as uid=$(id -u) gid=$(id -g): $cache"
+          '
 
       - name: Audit cached debs before extraction
         if: inputs.force_rebuild != true && steps.deb-cache.outputs.cache-hit == 'true'
@@ -385,6 +443,13 @@ jobs:
           done
           shopt -u nullglob
           find output -maxdepth 1 -type f -name '*.deb' -printf '%f\n' | sort
+
+      - name: Save pinned termux-am Gradle dependency cache
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: termux-packages/output/.ci-gradle-cache
+          key: ${{ steps.gradle-key.outputs.key }}
 
       - name: Audit every generated custom-prefix Debian archive
         working-directory: termux-packages

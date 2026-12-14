@@ -288,10 +288,6 @@ class ProvenanceLogTests(unittest.TestCase):
             self.assertEqual(logs["git"].read_bytes(), original)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ProvenanceMainIntegrationTests(unittest.TestCase):
     def _fixture(self, root: Path):
         import hashlib
@@ -384,6 +380,22 @@ class ProvenanceMainIntegrationTests(unittest.TestCase):
             argv, fields, cached, log = self._fixture(root)
             log.write_bytes(b"tampered build log\n")
             with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
+                self._invoke(argv, fields)
+
+    def test_main_rejects_cached_manifest_that_does_not_match_on_disk_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            argv, fields, cached, log = self._fixture(root)
+            import hashlib
+            import json
+
+            checksums = root / "cached-checksums.json"
+            checksums.write_text(json.dumps({
+                "pkg_1.0_aarch64.deb": "0" * 64,
+                "provenance/logs/pkg.log": hashlib.sha256(log.read_bytes()).hexdigest(),
+            }), encoding="utf-8")
+            argv += ["--cached-checksums", str(checksums)]
+            with self.assertRaisesRegex(SystemExit, "On-disk archive checksum does not match"):
                 self._invoke(argv, fields)
 
     def test_main_reports_missing_cached_log_separately(self):
@@ -530,3 +542,7 @@ class ProvenanceMainIntegrationTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(SystemExit, "No build log"):
                 self._invoke(argv, fields)
+
+
+if __name__ == "__main__":
+    unittest.main()
