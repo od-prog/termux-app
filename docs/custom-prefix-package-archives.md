@@ -317,4 +317,8 @@ python3 scripts/ci/validate_custom_prefix_deb.py path/to/package.deb \
   --skip-licenses-check
 ```
 
-This proof validates archives; it does not yet publish an APT repository.
+This document covers archive production and its evidence chain. The validated
+archives are published as a signed APT repository by
+[`publish_custom_prefix_apt_repository.yml`](../.github/workflows/publish_custom_prefix_apt_repository.yml);
+see [`custom-prefix-apt-repository.md`](custom-prefix-apt-repository.md) for the
+repository layout, signing key, trust configuration, and failure rules.

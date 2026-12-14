@@ -208,4 +208,18 @@ resolution across the generated package set. It also applies the same guarded
 `termux-tools` and `termux-exec` source patches used by the bootstrap proof
 before building. See
 [`custom-prefix-package-archives.md`](../custom-prefix-package-archives.md).
-This is an archive proof, not a published APT repository.
+
+## Repository publication (issues #16 and #17)
+
+Validated archives are published by
+`.github/workflows/publish_custom_prefix_apt_repository.yml` to
+`https://od-prog.github.io/termux-app/apt` from the `gh-pages` branch. The
+repository is signed with the key whose fingerprint is
+`FA3251D5B51174AC7D57F487C6BF919D85CB287B`; only the corresponding public
+keyring is committed. The patched `packages/apt/build.sh` scopes trust to that
+keyring with `signed-by`, and the patched `packages/termux-keyring/build.sh`
+installs the key under the custom prefix. The private key and passphrase exist
+only as GitHub Actions secrets. Publication is a separate gate: it re-verifies
+checksums, audits, provenance, dependency closure, and the signature before an
+atomic `gh-pages` commit, then proves resolution with a clean ARM64 apt client.
+See [`custom-prefix-apt-repository.md`](../custom-prefix-apt-repository.md).
