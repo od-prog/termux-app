@@ -322,3 +322,26 @@ archives are published as a signed APT repository by
 [`publish_custom_prefix_apt_repository.yml`](../.github/workflows/publish_custom_prefix_apt_repository.yml);
 see [`custom-prefix-apt-repository.md`](custom-prefix-apt-repository.md) for the
 repository layout, signing key, trust configuration, and failure rules.
+
+## Coreutils installation proof (issue #23)
+
+The isolated install proof supports `TARGET_PACKAGE=coreutils` in addition to
+`git`. Dispatch `.github/workflows/install_custom_prefix_packages.yml` with
+`target_package=coreutils` and the archive build run id. The job resolves the
+Coreutils dependency closure from the verified archives, then installs and
+configures it with `dpkg` into an empty admin database rooted at
+`/data/data/com.termux.dev/files/usr` inside the pinned ARM64 Termux Docker
+image under QEMU.
+
+The script exercises `ls --version`, `sort`, `cp`/`cmp`, `sha256sum`, and
+`find`, then moves the official `com.termux` subtrees aside and repeats the same
+commands, proving the installed utilities and their dynamic libraries do not
+resolve through the official prefix. It records `proof/install.log`,
+`dpkg-status.tsv`, `installed-packages.txt`, quarantined directories, and
+`proof/result.env` in the `custom-prefix-install-proof-*` artifact.
+
+Coreutils is part of the bootstrap, so the on-device bundle path remains
+Git-specific; the Coreutils proof is the isolated empty-database installation.
+Licence checks are intentionally skipped (`licenses_check: false`) and are not
+claimed as verified. Archive inspection and audit reports are still not a
+substitute for the installation command above.

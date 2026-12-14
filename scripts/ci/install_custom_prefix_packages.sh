@@ -54,7 +54,10 @@ fail() {
 
 log "date: $(date -u 2>/dev/null || true)"
 log "target: $TARGET_PACKAGE"
-[ "$TARGET_PACKAGE" = "git" ] || fail "This functional proof is Git-specific; unsupported target: $TARGET_PACKAGE"
+case "$TARGET_PACKAGE" in
+    git|coreutils) ;;
+    *) fail "Unsupported functional proof target: $TARGET_PACKAGE" ;;
+esac
 log "prefix: $CUSTOM_PREFIX"
 log "official prefix: $OFFICIAL_PREFIX"
 log "system target: $(readlink /system 2>/dev/null || true)"
@@ -160,26 +163,28 @@ log "Every selected archive is present and install ok installed."
 "$DPKG_QUERY_BIN" --admindir="$ADMINDIR" -W -f='${Package}\n' | sort \
     > "$PROOF_DIR/installed-packages.txt"
 
-unset GIT_EXEC_PATH
-export GIT_PAGER=cat
-export PAGER=cat
-export GIT_TERMINAL_PROMPT=0
-export SSL_CERT_FILE="$CUSTOM_PREFIX/etc/tls/cert.pem"
+if [ "$TARGET_PACKAGE" = "git" ]; then
+    unset GIT_EXEC_PATH
+    export GIT_PAGER=cat
+    export PAGER=cat
+    export GIT_TERMINAL_PROMPT=0
+    export SSL_CERT_FILE="$CUSTOM_PREFIX/etc/tls/cert.pem"
 
-test -x "$CUSTOM_PREFIX/bin/git" || fail "Git was not installed at the custom prefix"
-git_bin="$(command -v git)"
-test "$git_bin" = "$CUSTOM_PREFIX/bin/git" || fail "Git resolves outside the custom prefix: $git_bin"
+    test -x "$CUSTOM_PREFIX/bin/git" || fail "Git was not installed at the custom prefix"
+    git_bin="$(command -v git)"
+    test "$git_bin" = "$CUSTOM_PREFIX/bin/git" || fail "Git resolves outside the custom prefix: $git_bin"
 
-log "=== Installed git binary ==="
-log "git path: $git_bin"
-log "git version: $(git --version)"
-compiled_git_exec_path="$(git --exec-path)"
-test "$compiled_git_exec_path" = "$CUSTOM_PREFIX/libexec/git-core" \
-    || fail "Git compiled-in exec path is outside the custom prefix: $compiled_git_exec_path"
-export GIT_EXEC_PATH="$CUSTOM_PREFIX/libexec/git-core"
-log "git compiled-in exec path: $compiled_git_exec_path"
-log "git effective exec path: $(git --exec-path)"
-log "git runpath check: $(readlink -f "$git_bin")"
+    log "=== Installed git binary ==="
+    log "git path: $git_bin"
+    log "git version: $(git --version)"
+    compiled_git_exec_path="$(git --exec-path)"
+    test "$compiled_git_exec_path" = "$CUSTOM_PREFIX/libexec/git-core" \
+        || fail "Git compiled-in exec path is outside the custom prefix: $compiled_git_exec_path"
+    export GIT_EXEC_PATH="$CUSTOM_PREFIX/libexec/git-core"
+    log "git compiled-in exec path: $compiled_git_exec_path"
+    log "git effective exec path: $(git --exec-path)"
+    log "git runpath check: $(readlink -f "$git_bin")"
+fi
 
 run_git_proof() {
     label=$1
@@ -202,12 +207,45 @@ run_git_proof() {
     return 0
 }
 
-log "=== Functional git test before official-prefix quarantine ==="
-commit_before=$(run_git_proof before)
-test -n "$commit_before" || fail "Could not create the before-quarantine commit"
-log "before commit: $commit_before"
+run_coreutils_proof() {
+    label=$1
+    work="$CUSTOM_PREFIX/home/coreutils-proof-$label"
+    rm -rf "$work"
+    mkdir -p "$work"
+    cd "$work" || fail "Cannot enter $work"
+    ls_bin="$(command -v ls)"
+    test "$ls_bin" = "$CUSTOM_PREFIX/bin/ls" \
+        || fail "ls resolves outside the custom prefix: $ls_bin"
+    ls_version="$(ls --version | head -n 1)"
+    printf 'beta\nalpha\ngamma\n' > input.txt
+    sorted="$(sort input.txt | tr '\n' ' ')"
+    test "$sorted" = "alpha beta gamma " || fail "Unexpected sort output: $sorted"
+    printf 'coreutils installation proof: %s\n' "$label" > source.txt
+    cp source.txt copy.txt
+    cmp source.txt copy.txt || fail "cp/cmp did not preserve file contents"
+    digest="$(sha256sum source.txt | cut -d' ' -f1)"
+    test "${#digest}" -eq 64 || fail "sha256sum did not produce a 64-character digest"
+    mkdir -p nested/deeper
+    printf 'x\n' > nested/deeper/find-me.txt
+    found="$(find nested -name find-me.txt -type f | head -n 1)"
+    test "$found" = "nested/deeper/find-me.txt" || fail "find did not locate the nested file"
+    printf '%s|%s|%s\n' "$ls_version" "$digest" "$sorted"
+    return 0
+}
 
-if [ "$NETWORK_TEST" = "1" ]; then
+run_functional_proof() {
+    case "$TARGET_PACKAGE" in
+        git) run_git_proof "$1" ;;
+        coreutils) run_coreutils_proof "$1" ;;
+    esac
+}
+
+log "=== Functional $TARGET_PACKAGE test before official-prefix quarantine ==="
+proof_before=$(run_functional_proof before)
+test -n "$proof_before" || fail "Could not run the before-quarantine functional proof"
+log "before proof: $proof_before"
+
+if [ "$NETWORK_TEST" = "1" ] && [ "$TARGET_PACKAGE" = "git" ]; then
     log "=== HTTPS transport test with custom libcurl/OpenSSL ==="
     if git ls-remote https://github.com/git/git.git HEAD \
         > "$PROOF_DIR/network-ls-remote.txt" 2>&1; then
@@ -232,18 +270,32 @@ if [ -e "$OFFICIAL_PREFIX/opt/aosp" ]; then
     log "Preserved official opt/aosp because /system resolves to it."
     readlink -f /system > "$PROOF_DIR/system-target.txt" 2>/dev/null || true
 fi
-test ! -e "$OFFICIAL_PREFIX/bin/git" || fail "Official git is still accessible"
-test -x "$CUSTOM_PREFIX/bin/git" || fail "Custom git disappeared during quarantine"
+if [ "$TARGET_PACKAGE" = "git" ]; then
+    test ! -e "$OFFICIAL_PREFIX/bin/git" || fail "Official git is still accessible"
+    test -x "$CUSTOM_PREFIX/bin/git" || fail "Custom git disappeared during quarantine"
+else
+    test -x "$CUSTOM_PREFIX/bin/ls" || fail "Custom coreutils disappeared during quarantine"
+fi
 
-log "=== Functional git test after official-prefix quarantine ==="
-commit_after=$(run_git_proof after)
-test -n "$commit_after" || fail "Could not create the after-quarantine commit"
-log "after commit: $commit_after"
+log "=== Functional $TARGET_PACKAGE test after official-prefix quarantine ==="
+proof_after=$(run_functional_proof after)
+test -n "$proof_after" || fail "Could not run the after-quarantine functional proof"
+log "after proof: $proof_after"
 
-git_version=$(git --version)
-git_exec_path=$(git --exec-path)
+git_version=""
+git_exec_path=""
+commit_before=""
+commit_after=""
+if [ "$TARGET_PACKAGE" = "git" ]; then
+    git_version=$(git --version)
+    git_exec_path=$(git --exec-path)
+    commit_before=$proof_before
+    commit_after=$proof_after
+fi
 {
     printf 'target_package=%s\n' "$TARGET_PACKAGE"
+    printf 'functional_proof_before=%s\n' "$proof_before"
+    printf 'functional_proof_after=%s\n' "$proof_after"
     printf 'git_version=%s\n' "$git_version"
     printf 'git_exec_path=%s\n' "$git_exec_path"
     printf 'before_commit=%s\n' "$commit_before"
