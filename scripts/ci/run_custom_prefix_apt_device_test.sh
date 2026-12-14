@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# Clean-device end-to-end proof for the custom-prefix APT repository.
+#
+# Runs on a self-hosted runner with adb access to an ARM64 Android device.
+# Usage: run_custom_prefix_apt_device_test.sh <apk> [report-dir]
+set -euo pipefail
+
+apk=${1:?APK path is required}
+report_dir=${2:-device-apt-report}
+app_package=${APP_PACKAGE:-com.termux.dev}
+prefix=${TERMUX_PREFIX:-/data/data/$app_package/files/usr}
+adb_bin=${ADB:-adb}
+attempts=${BOOTSTRAP_WAIT_ATTEMPTS:-120}
+delay=${BOOTSTRAP_WAIT_SECONDS:-5}
+upgrade_package=${UPGRADE_PACKAGE:-git}
+
+serial_args=()
+if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+  serial_args+=(-s "$ANDROID_SERIAL")
+fi
+
+mkdir -p "$report_dir"
+rm -f "$report_dir"/*.log "$report_dir/device-report.json"
+
+run_host() {
+  "$adb_bin" "${serial_args[@]}" "$@"
+}
+
+record_device() {
+  {
+    echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    for prop in ro.product.manufacturer ro.product.model ro.product.device \
+      ro.build.version.release ro.build.version.sdk ro.product.cpu.abilist; do
+      echo "$prop=$(run_host shell getprop "$prop" | tr -d '\r')"
+    done
+    echo "apk_sha256=$(sha256sum "$apk" | cut -d' ' -f1)"
+    echo "app_package=$app_package"
+    echo "prefix=$prefix"
+  } | tee "$report_dir/device.log"
+}
+
+official_packages_before=$(run_host shell pm list packages | tr -d '\r' | sort)
+
+run_host install -r -g "$apk" | tee "$report_dir/install.log"
+run_host shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1 \
+  > "$report_dir/launch.log" 2>&1 || true
+
+bootstrapped=0
+for attempt in $(seq 1 "$attempts"); do
+  if run_host shell "run-as $app_package /system/bin/sh -c 'test -x $prefix/bin/bash'" 2>/dev/null; then
+    bootstrapped=1
+    break
+  fi
+  echo "Waiting for bootstrap ($attempt/$attempts)"
+  sleep "$delay"
+done
+if [[ "$bootstrapped" != 1 ]]; then
+  echo "Bootstrap did not complete within the timeout" >&2
+  exit 1
+fi
+
+cat > "$report_dir/on-device-test.sh" <<'DEVICE_SCRIPT'
+#!/system/bin/sh
+set -eu
+export PREFIX="@PREFIX@"
+export HOME="$PREFIX/home"
+export TMPDIR="$PREFIX/tmp"
+export PATH="$PREFIX/bin"
+export LD_LIBRARY_PATH="$PREFIX/lib"
+export TERMUX_PACKAGE_MANAGER=apt
+export TERMUX_PACKAGE_ARCH=aarch64
+cd "$HOME"
+
+echo "=== apt-get update ==="
+apt-get update
+echo "=== apt-get check ==="
+apt-get check
+echo "=== install requested packages ==="
+apt-get install -y clang git python make cmake
+echo "=== binary checks ==="
+git --version
+python --version
+make --version
+cmake --version
+clang --version
+echo "=== upgrade attempt ==="
+apt-get install --only-upgrade -y "@UPGRADE@"
+echo "=== installed paths ==="
+dpkg -L coreutils | while IFS= read -r path; do
+  case "$path" in
+    "$PREFIX"|"$PREFIX"/*) ;;
+    *) echo "Installed path outside custom prefix: $path" >&2; exit 1 ;;
+  esac
+done
+echo "=== repository configuration ==="
+if grep -R -E 'packages(-cf)?\.termux\.dev' "$PREFIX/etc/apt" 2>/dev/null; then
+  echo "Official Termux repository reference found in custom apt configuration" >&2
+  exit 1
+fi
+grep -R -F 'https://od-prog.github.io/termux-app/apt' "$PREFIX/etc/apt/sources.list"
+test -e "$PREFIX/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg"
+echo "DEVICE_TEST_PASS"
+DEVICE_SCRIPT
+sed -e "s|@PREFIX@|$prefix|g" -e "s|@UPGRADE@|$upgrade_package|g" \
+  "$report_dir/on-device-test.sh" > "$report_dir/on-device-test.rendered.sh"
+
+run_host push "$report_dir/on-device-test.rendered.sh" /data/local/tmp/custom-prefix-test.sh \
+  | tee "$report_dir/push.log"
+set +e
+run_host shell "run-as $app_package /system/bin/sh /data/local/tmp/custom-prefix-test.sh" \
+  2>&1 | tee "$report_dir/apt-test.log"
+test_status=${PIPESTATUS[0]:-1}
+set -e
+if [[ "$test_status" != 0 ]]; then
+  echo "On-device apt test failed with status $test_status" >&2
+  exit "$test_status"
+fi
+grep -q 'DEVICE_TEST_PASS' "$report_dir/apt-test.log"
+
+official_packages_after=$(run_host shell pm list packages | tr -d '\r' | sort)
+if [[ "$official_packages_before" != "$official_packages_after" ]]; then
+  echo "Installed package set changed during the test" >&2
+  exit 1
+fi
+if ! grep -q '^package:com.termux$' <<< "$official_packages_after"; then
+  echo "Official com.termux package was not present before or after the test" >&2
+fi
+if grep -q '^package:com.termux$' <<< "$official_packages_after"; then
+  echo "official_com_termux_present=true"
+else
+  echo "official_com_termux_present=false"
+fi
+
+python3 - "$report_dir" "$app_package" "$prefix" "$upgrade_package" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+report_dir = Path(sys.argv[1])
+log = (report_dir / "apt-test.log").read_text(errors="replace")
+device = (report_dir / "device.log").read_text(errors="replace")
+checks = {
+    "apt_update": "=== apt-get update ===" in log and "Err:" not in log,
+    "apt_check": "=== apt-get check ===" in log,
+    "installed_packages": all(
+        re.search(rf"Setting up {name} ", log)
+        for name in ("clang", "git", "python", "make", "cmake")
+    ),
+    "binaries_executed": all(
+        marker in log for marker in ("git version", "Python ", "GNU Make", "cmake version", "clang version")
+    ),
+    "upgrade_attempted": "=== upgrade attempt ===" in log,
+    "paths_in_custom_prefix": "Installed path outside custom prefix" not in log,
+    "no_official_repository": "Official Termux repository reference" not in log,
+    "device_test_pass": "DEVICE_TEST_PASS" in log,
+}
+report = {
+    "schema": 1,
+    "result": "PASS" if all(checks.values()) else "FAIL",
+    "app_package": sys.argv[2],
+    "prefix": sys.argv[3],
+    "upgrade_package": sys.argv[4],
+    "device": dict(
+        line.split("=", 1) for line in device.splitlines() if "=" in line
+    ),
+    "checks": checks,
+    "log_sha256_note": "see apt-test.log artifact",
+}
+if report["result"] != "PASS":
+    print(json.dumps(report, indent=2))
+    raise SystemExit("Device report checks failed")
+(report_dir / "device-report.json").write_text(json.dumps(report, indent=2) + "\n")
+print(json.dumps(report, indent=2))
+PY
+
+echo "Clean-device APT test passed"

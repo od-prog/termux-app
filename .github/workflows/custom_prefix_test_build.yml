@@ -537,6 +537,7 @@ jobs:
             termux-app/bootstrap-aarch64.sha256
             termux-packages/bootstrap-compat-patch.sha256
             termux-app/custom-prefix-build-info.txt
+            termux-packages/output/bootstrap-aarch64.zip
             termux-app/custom-prefix-proof/*.deb
             termux-app/custom-prefix-proof/custom-prefix-deb-audit.json
             termux-app/custom-prefix-proof/SHA256SUMS

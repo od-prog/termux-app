@@ -127,3 +127,45 @@ pass.
 
 A repository signed with an uncommitted key is rejected by both the workflow
 verification step and the on-device `signed-by` configuration.
+
+## Clean-device proof (issue #19)
+
+`.github/workflows/custom_prefix_apt_device_test.yml` runs on a self-hosted
+runner labelled `self-hosted, android, arm64` with adb access to an ARM64
+device. It installs the custom APK, waits for first-run bootstrap, then runs
+inside the app:
+
+- `apt-get update` and `apt-get check`
+- install of `clang`, `git`, `python`, `make`, and `cmake`
+- version/executable checks for all five
+- an upgrade attempt for one package
+- `dpkg -L` verification that installed paths stay under the custom prefix
+- rejection of any official Termux repository reference in `etc/apt`
+
+It records device properties, the APK hash, package-manager output, and a
+`device-report.json`. The repository snapshot currently publishes one version of
+each package, so `apt-get install --only-upgrade` can legitimately report
+"0 upgraded"; the log records the attempt and the command must still succeed.
+
+## Release gate (issue #20)
+
+`.github/workflows/custom_prefix_release_gate.yml` must pass before an APK is
+marked workstation-ready. It checks:
+
+- APK package identity is exactly `com.termux.dev` (via `aapt`) and the binary
+  manifest contains the custom identity.
+- The embedded bootstrap has exactly one active `sources.list` entry, scoped with
+  `signed-by` to the committed key, pointing only at the custom repository, with
+  `stable main` and `aarch64`.
+- The bootstrap keyring matches the committed public keyring byte for byte and
+  the second-stage script has no unsubstituted placeholders and initializes
+  `TERMUX_PACKAGE_MANAGER=apt` / `TERMUX_PACKAGE_ARCH=aarch64`.
+- APT evidence manifest matches the requested repository, commit, and source
+  ref, and `InRelease` verifies against the committed keyring.
+- A clean-device report exists with all installation, dependency, binary,
+  upgrade, prefix, and official-repository checks passing.
+
+Unsigned or checksum-invalid metadata, official-prefix repository references,
+unexpected suite/component/key changes, and missing provenance or device
+evidence fail the job. The gate writes a report artifact with the APK and
+bootstrap SHA-256 plus the pinned source revision.
