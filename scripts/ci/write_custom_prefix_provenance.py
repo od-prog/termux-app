@@ -314,11 +314,18 @@ def main() -> None:
                 cached_record = json.loads(cached_path.read_text(encoding="utf-8"))
             except json.JSONDecodeError as error:
                 raise SystemExit(f"Invalid cached provenance for {package}: {error}") from error
+            on_disk_sha256 = sha256_file(deb)
             verified_deb_sha256 = (
                 cached_checksums.get(deb.name) if args.cached_checksums else None
             )
             if args.cached_checksums and not verified_deb_sha256:
                 raise SystemExit(f"Verified cached archive checksum is missing for {package}")
+            if verified_deb_sha256 and on_disk_sha256 != verified_deb_sha256:
+                raise SystemExit(
+                    f"On-disk archive checksum does not match the verified cache manifest "
+                    f"for {package}"
+                )
+            verified_deb_sha256 = on_disk_sha256
             relative_log = validate_cached_record(
                 cached_record,
                 deb=deb,

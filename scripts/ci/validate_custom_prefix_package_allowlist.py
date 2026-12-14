@@ -19,7 +19,7 @@ def deb_field(deb: Path, field: str) -> str:
     return result.stdout.strip()
 
 
-def load_allowlist(path: Path) -> dict[str, str]:
+def load_allowlist_document(path: Path) -> tuple[dict[str, str], dict]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -54,11 +54,15 @@ def load_allowlist(path: Path) -> dict[str, str]:
         )
     if len(expected) != evidence.get("audited_package_count"):
         raise SystemExit("Package allowlist count does not match its build evidence")
-    return expected
+    return expected, evidence
+
+
+def load_allowlist(path: Path) -> dict[str, str]:
+    return load_allowlist_document(path)[0]
 
 
 def validate_debs(debs_dir: Path, allowlist_path: Path) -> dict:
-    expected = load_allowlist(allowlist_path)
+    expected, declared_metadata = load_allowlist_document(allowlist_path)
     debs = sorted(debs_dir.glob("*.deb"))
     if not debs:
         raise SystemExit(f"No .deb files found in {debs_dir}")
@@ -82,7 +86,7 @@ def validate_debs(debs_dir: Path, allowlist_path: Path) -> dict:
     return {
         "result": "PASS",
         "package_count": len(actual),
-        "evidence": json.loads(allowlist_path.read_text(encoding="utf-8"))["evidence"],
+        "declared_allowlist_metadata": declared_metadata,
     }
 
 

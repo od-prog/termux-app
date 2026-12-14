@@ -178,8 +178,6 @@ class DebCacheChecksumTests(unittest.TestCase):
         source = workflow.read_text(encoding="utf-8")
         self.assertIn('write_text("\\n".join(entries) + "\\n"', source)
         self.assertNotIn('write_text("\\\\n".join(entries) + "\\\\n"', source)
-if __name__ == "__main__":
-    unittest.main()
 
 
 class CachedProvenancePathTests(unittest.TestCase):
@@ -269,3 +267,7 @@ class CachedProvenancePathTests(unittest.TestCase):
                 verified = validate_checksum_coverage(root)
             self.assertEqual(len(verified), len(payloads))
             self.assertEqual(hasher.call_count, len(payloads))
+
+
+if __name__ == "__main__":
+    unittest.main()
