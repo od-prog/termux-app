@@ -66,10 +66,6 @@ jobs:
             scripts/ci/write_custom_prefix_provenance.py \
             scripts/ci/resolve_custom_prefix_package_closure.py \
             scripts/ci/patch_termux_am_gradle.py \
-            scripts/ci/patch_upstream_apt_sources.py \
-            scripts/ci/apt_repository.py \
-            scripts/ci/validate_custom_prefix_apt_inputs.py \
-            scripts/ci/validate_custom_prefix_release.py \
             scripts/ci/tests/test_resolve_custom_prefix_package_closure.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           sh -n scripts/ci/install_custom_prefix_packages.sh
