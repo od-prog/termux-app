@@ -104,18 +104,64 @@ def source_package_name(value: str, binary_package: str) -> str:
     return source.split()[0] if source else binary_package
 
 
+SUBPACKAGE_SUFFIX = ".subpackage.sh"
+PACKAGE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9+.-]*$")
+
+
+def discover_subpackage_sources(
+    termux_packages_dir: Path,
+    package_logs: dict[str, Path],
+) -> dict[str, str]:
+    """Map binary subpackages to the source package that produced them.
+
+    Upstream termux-packages derives each binary subpackage from either an
+    explicit ``<name>.subpackage.sh`` file in the source package's builder
+    directory or the implicit ``<source>-static`` split. This mapping is read
+    from the pinned upstream checkout, never inferred from the archives under
+    validation, so a tampered archive cannot assert its own provenance parent.
+    """
+    if not termux_packages_dir.is_dir():
+        raise SystemExit(f"termux-packages directory is missing: {termux_packages_dir}")
+    sources: dict[str, str] = {}
+    for source in package_logs:
+        if not PACKAGE_NAME_RE.fullmatch(source):
+            raise SystemExit(f"Unsafe package name in build log: {source!r}")
+        builder_dir = None
+        for parent in ("packages", "disabled-packages"):
+            candidate = termux_packages_dir / parent / source
+            if candidate.is_dir():
+                builder_dir = candidate
+                break
+        if builder_dir is None:
+            continue
+        for script in sorted(builder_dir.glob(f"*{SUBPACKAGE_SUFFIX}")):
+            subpackage = script.name[: -len(SUBPACKAGE_SUFFIX)]
+            if not PACKAGE_NAME_RE.fullmatch(subpackage):
+                raise SystemExit(
+                    f"Unsafe subpackage name for {source!r}: {subpackage!r}"
+                )
+            sources.setdefault(subpackage, source)
+        sources.setdefault(f"{source}-static", source)
+    return sources
+
+
 def package_log_name(
     binary_package: str,
     source_package: str,
     package_logs: dict[str, Path],
+    subpackage_sources: dict[str, str] | None = None,
 ) -> str:
     if binary_package in package_logs:
         return binary_package
     if source_package in package_logs:
         return source_package
+    if subpackage_sources and binary_package in subpackage_sources:
+        return subpackage_sources[binary_package]
+    if binary_package.endswith("-static") and binary_package[:-7] in package_logs:
+        return binary_package[:-7]
     raise SystemExit(
-        f"No build log for binary package {binary_package!r} "
-        f"or source package {source_package!r}"
+        f"No build log for binary package {binary_package!r}, "
+        f"source package {source_package!r}, or declared subpackage mapping"
     )
 
 
@@ -205,6 +251,7 @@ def main() -> None:
     parser.add_argument("--audits", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--build-log", type=Path, required=True)
+    parser.add_argument("--termux-packages-dir", type=Path)
     parser.add_argument("--cached-provenance", type=Path)
     parser.add_argument("--cached-checksums", type=Path)
     parser.add_argument("--source-ref", required=True)
@@ -220,6 +267,11 @@ def main() -> None:
 
     args.out.mkdir(parents=True, exist_ok=True)
     package_logs = split_log(args.build_log, args.out / "logs", allow_empty=True)
+    subpackage_sources = (
+        discover_subpackage_sources(args.termux_packages_dir, package_logs)
+        if args.termux_packages_dir
+        else {}
+    )
     cached_checksums: dict[str, str] = {}
     if args.cached_checksums:
         try:
@@ -328,7 +380,9 @@ def main() -> None:
             provenance_count += 1
             continue
 
-        log_package = package_log_name(package, source_package, package_logs)
+        log_package = package_log_name(
+            package, source_package, package_logs, subpackage_sources
+        )
         record = {
             "schema": 1,
             "deb": deb.name,

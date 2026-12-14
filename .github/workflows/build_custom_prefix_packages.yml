@@ -441,6 +441,7 @@ jobs:
             --audits output/audits \
             --out output/provenance \
             --build-log output/logs/build.log \
+            --termux-packages-dir "$PWD" \
             --cached-provenance output/.ci-cached-provenance \
             "${cached_checksum_args[@]}" \
             --source-ref "$SOURCE_REF" \

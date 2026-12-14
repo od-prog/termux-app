@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from write_custom_prefix_provenance import (
+    discover_subpackage_sources,
     package_log_name,
     sha256_file,
     normalize_prefix,
@@ -402,4 +403,130 @@ class ProvenanceMainIntegrationTests(unittest.TestCase):
             log.unlink()
             log.symlink_to(outside)
             with self.assertRaisesRegex(SystemExit, "escapes provenance directory"):
+                self._invoke(argv, fields)
+
+    def _built_fixture(
+        self,
+        root: Path,
+        *,
+        package: str,
+        source: str,
+        declared_subpackage: str | None = None,
+    ):
+        import json
+
+        debs = root / "debs"
+        audits = root / "audits"
+        out = root / "out"
+        for directory in (debs, audits):
+            directory.mkdir(parents=True, exist_ok=True)
+        deb = debs / f"{package}_1.0_aarch64.deb"
+        deb.write_bytes(b"fixture archive bytes")
+        audit = {
+            "deb": deb.name,
+            "package": package,
+            "version": "1.0",
+            "architecture": "aarch64",
+            "payload_root": "data/data/com.termux.dev/files/usr",
+            "result": "PASS",
+            "official_prefix_occurrences": 0,
+        }
+        (audits / f"{deb.name}.json").write_text(json.dumps(audit), encoding="utf-8")
+        build_log = root / "build.log"
+        build_log.write_text(
+            f"termux - building {source} for arch aarch64...\n"
+            f"{source} build output\n"
+            f"termux - build of '{source}' done.\n",
+            encoding="utf-8",
+        )
+        termux_packages = root / "termux-packages"
+        builder_dir = termux_packages / "packages" / source
+        builder_dir.mkdir(parents=True)
+        (builder_dir / "build.sh").write_text("", encoding="utf-8")
+        if declared_subpackage:
+            (builder_dir / f"{declared_subpackage}.subpackage.sh").write_text(
+                "", encoding="utf-8"
+            )
+        argv = [
+            "write_custom_prefix_provenance.py",
+            "--debs", str(debs),
+            "--audits", str(audits),
+            "--out", str(out),
+            "--build-log", str(build_log),
+            "--termux-packages-dir", str(termux_packages),
+            "--source-ref", "source-sha",
+            "--builder-digest", "sha256:builder",
+            "--package-set-hash", "package-set-sha",
+            "--workflow-hash", "workflow-sha",
+            "--commit", "current-commit",
+            "--run-id", "49076364229",
+            "--run-attempt", "1",
+        ]
+        fields = {
+            "Package": package,
+            "Version": "1.0",
+            "Architecture": "aarch64",
+            "Source": "",
+            "Depends": "",
+            "Pre-Depends": "",
+            "Provides": "",
+        }
+        return argv, fields, out
+
+    def test_discovers_static_and_declared_subpackage_sources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "packages" / "apr").mkdir(parents=True)
+            (root / "packages" / "apr" / "build.sh").write_text("")
+            (root / "packages" / "git").mkdir(parents=True)
+            (root / "packages" / "git" / "git-gitk.subpackage.sh").write_text("")
+            package_logs = {"apr": Path("apr.log"), "git": Path("git.log")}
+            sources = discover_subpackage_sources(root, package_logs)
+            self.assertEqual(sources["apr-static"], "apr")
+            self.assertEqual(sources["git-gitk"], "git")
+            self.assertEqual(
+                package_log_name("apr-static", "apr-static", package_logs, sources),
+                "apr",
+            )
+            with self.assertRaisesRegex(SystemExit, "No build log"):
+                package_log_name("mystery-extra", "mystery-extra", package_logs, sources)
+
+    def test_main_maps_static_subpackage_to_source_log(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            argv, fields, out = self._built_fixture(
+                root, package="apr-static", source="apr"
+            )
+            self._invoke(argv, fields)
+            import json
+
+            record = json.loads((out / "apr-static.json").read_text(encoding="utf-8"))
+            self.assertEqual(record["build_origin"], "built")
+            self.assertEqual(record["package_log_package"], "apr")
+            self.assertEqual(Path(record["package_log"]), Path("logs") / "apr.log")
+            self.assertTrue((out / "logs" / "apr.log").is_file())
+
+    def test_main_maps_declared_subpackage_to_source_log(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            argv, fields, out = self._built_fixture(
+                root,
+                package="git-gitk",
+                source="git",
+                declared_subpackage="git-gitk",
+            )
+            self._invoke(argv, fields)
+            import json
+
+            record = json.loads((out / "git-gitk.json").read_text(encoding="utf-8"))
+            self.assertEqual(record["package_log_package"], "git")
+            self.assertEqual(Path(record["package_log"]), Path("logs") / "git.log")
+
+    def test_main_rejects_undeclared_subpackage(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            argv, fields, _ = self._built_fixture(
+                root, package="git-extra", source="git"
+            )
+            with self.assertRaisesRegex(SystemExit, "No build log"):
                 self._invoke(argv, fields)
