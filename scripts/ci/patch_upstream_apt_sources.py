@@ -95,13 +95,13 @@ def patch_keyring_install(source: str) -> str:
 
 
 def patch_package_manager(source: str) -> str:
-    if "TERMUX_PACKAGE_MANAGER" in source:
-        if PACKAGE_MANAGER_LINE not in source:
-            raise SystemExit(
-                "TERMUX_PACKAGE_MANAGER is already referenced with unexpected text; "
-                "refusing to overwrite the pinned bootstrap script."
-            )
+    if PACKAGE_MANAGER_LINE in source:
         return source
+    if "export TERMUX_PACKAGE_MANAGER=" in source:
+        raise SystemExit(
+            "TERMUX_PACKAGE_MANAGER is already referenced with unexpected text; "
+            "refusing to overwrite the pinned bootstrap script."
+        )
     return replace_once(
         source,
         PROPERTIES_ANCHOR,

@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from patch_upstream_apt_sources import (
     APT_SOURCES_BLOCK,
     KEYRING_ANCHOR,
+    PACKAGE_MANAGER_LINE,
     PROPERTIES_ANCHOR,
     patch_apt_sources,
     patch_keyring_install,
@@ -90,6 +91,15 @@ class BootstrapPatchTests(unittest.TestCase):
     def test_bootstrap_patch_is_idempotent(self):
         once = patch_package_manager(PROPERTIES_ANCHOR)
         self.assertEqual(patch_package_manager(once), once)
+
+    def test_bootstrap_patch_allows_existing_upstream_references(self):
+        source = (
+            PROPERTIES_ANCHOR
+            + '\tsed -e "s|@TERMUX_PACKAGE_MANAGER@|${TERMUX_PACKAGE_MANAGER}|g"\n'
+        )
+        patched = patch_package_manager(source)
+        self.assertIn(PACKAGE_MANAGER_LINE, patched)
+        self.assertEqual(patch_package_manager(patched), patched)
 
     def test_refuses_to_overwrite_unexpected_package_manager_setting(self):
         with self.assertRaisesRegex(SystemExit, "unexpected text"):
