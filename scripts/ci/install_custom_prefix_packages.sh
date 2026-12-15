@@ -131,7 +131,8 @@ unset GIT_EXEC_PATH
 export PREFIX="$CUSTOM_PREFIX"
 export HOME="$CUSTOM_PREFIX/home"
 export TMPDIR="$CUSTOM_PREFIX/tmp"
-export PATH="$CUSTOM_PREFIX/bin:/system/bin"
+dpkg_helper_dir=${DPKG_BIN%/*}
+export PATH="$CUSTOM_PREFIX/bin:$dpkg_helper_dir:/system/bin"
 mkdir -p "$HOME" "$TMPDIR"
 
 log "=== Unpacking only selected custom-prefix archives ==="
@@ -283,6 +284,7 @@ else
 fi
 
 log "=== Functional $TARGET_PACKAGE test after official-prefix quarantine ==="
+export PATH="$CUSTOM_PREFIX/bin:/system/bin"
 proof_after=$(run_functional_proof after)
 test -n "$proof_after" || fail "Could not run the after-quarantine functional proof"
 log "after proof: $proof_after"
