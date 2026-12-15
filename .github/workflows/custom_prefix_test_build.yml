@@ -401,13 +401,11 @@ jobs:
           test -f "$bootstrap_root/etc/apt/sources.list"
           test "$(grep -cvE '^[[:space:]]*(#|$)' "$bootstrap_root/etc/apt/sources.list")" = "1"
           grep -qxF 'deb [signed-by=/data/data/com.termux.dev/files/usr/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg] https://od-prog.github.io/termux-app/apt stable main' "$bootstrap_root/etc/apt/sources.list"
-          if [[ ! -e "$bootstrap_root/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg" && ! -L "$bootstrap_root/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg" ]]; then
-            echo "Bootstrap does not install the custom-prefix archive key" >&2
-            exit 1
-          fi
-          key_target="$(readlink "$bootstrap_root/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg" || true)"
-          if [[ "$key_target" != "/data/data/com.termux.dev/files/usr/share/termux-keyring/custom-prefix-archive.gpg" ]]; then
-            echo "Unexpected custom-prefix archive key target: '$key_target'" >&2
+          test -s "$bootstrap_root/SYMLINKS.txt"
+          expected_key_target="/data/data/com.termux.dev/files/usr/share/termux-keyring/custom-prefix-archive.gpg"
+          expected_link_entry="$expected_key_target←./etc/apt/trusted.gpg.d/custom-prefix-archive.gpg"
+          if ! grep -qxF "$expected_link_entry" "$bootstrap_root/SYMLINKS.txt"; then
+            echo "Bootstrap SYMLINKS.txt does not create the custom-prefix archive key symlink" >&2
             exit 1
           fi
           test -s "$bootstrap_root/share/termux-keyring/custom-prefix-archive.gpg"
