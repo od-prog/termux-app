@@ -335,6 +335,8 @@ jobs:
     steps:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scripts_ref || github.ref }}
 
       - name: Resolve packages with an empty dpkg status database
         env:
