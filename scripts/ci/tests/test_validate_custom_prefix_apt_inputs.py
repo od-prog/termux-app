@@ -21,6 +21,26 @@ EXPECTED = {
 }
 
 
+def fake_control_reader(deb, field):
+    values = {
+        "Package": "coreutils",
+        "Version": "9.5",
+        "Architecture": "aarch64",
+    }
+    return values[field]
+
+
+def verify(artifact, expected=EXPECTED, control_reader=fake_control_reader):
+    debs = sorted(artifact.glob("*.deb"))
+    sums = parse_sha256sums((artifact / "SHA256SUMS").read_text())
+    return verify_records(
+        artifact,
+        expected=expected,
+        sums=sums,
+        control_reader=control_reader,
+    )
+
+
 def build_artifact(root: Path) -> Path:
     artifact = root / "artifact"
     artifact.mkdir()
@@ -94,21 +114,28 @@ class RecordTests(unittest.TestCase):
     def test_valid_artifact_records_pass(self):
         with tempfile.TemporaryDirectory() as temp:
             artifact = build_artifact(Path(temp))
-            debs = sorted(artifact.glob("*.deb"))
-            sums = parse_sha256sums((artifact / "SHA256SUMS").read_text())
-            self.assertEqual(
-                verify_records(artifact, expected=EXPECTED, sums=sums), []
-            )
+            self.assertEqual(verify(artifact), [])
 
     def test_detects_missing_audit_report(self):
         with tempfile.TemporaryDirectory() as temp:
             artifact = build_artifact(Path(temp))
             for path in (artifact / "audits").glob("*.json"):
                 path.unlink()
-            debs = sorted(artifact.glob("*.deb"))
-            sums = parse_sha256sums((artifact / "SHA256SUMS").read_text())
-            errors = verify_records(artifact, expected=EXPECTED, sums=sums)
+            errors = verify(artifact)
             self.assertTrue(any("Missing audit report" in error for error in errors))
+
+    def test_detects_extra_and_duplicate_audit_reports(self):
+        with tempfile.TemporaryDirectory() as temp:
+            artifact = build_artifact(Path(temp))
+            source = next((artifact / "audits").glob("*.json"))
+            duplicate = artifact / "audits" / "duplicate.json"
+            duplicate.write_text(source.read_text())
+            extra = artifact / "audits" / "orphan.json"
+            extra.write_text(source.read_text().replace("coreutils_9.5_aarch64.deb", "orphan.deb"))
+            errors = verify(artifact)
+            joined = "\n".join(errors)
+            self.assertIn("Duplicate audit report for coreutils_9.5_aarch64.deb", joined)
+            self.assertIn("Audit report has no archive: orphan.deb", joined)
 
     def test_detects_provenance_source_mismatch(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -117,27 +144,61 @@ class RecordTests(unittest.TestCase):
             record = json.loads(path.read_text())
             record["source_ref"] = "d" * 40
             path.write_text(json.dumps(record))
-            debs = sorted(artifact.glob("*.deb"))
-            sums = parse_sha256sums((artifact / "SHA256SUMS").read_text())
-            errors = verify_records(artifact, expected=EXPECTED, sums=sums)
+            errors = verify(artifact)
             self.assertTrue(any("field source_ref" in error for error in errors))
+
+    def test_detects_archive_control_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            artifact = build_artifact(Path(temp))
+            errors = verify(
+                artifact,
+                control_reader=lambda deb, field: "tampered" if field == "Version" else fake_control_reader(deb, field),
+            )
+            self.assertTrue(any("archive" in error and "declares 'tampered'" in error for error in errors))
+
+    def test_cached_provenance_checks_cache_reuse_commit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            artifact = build_artifact(Path(temp))
+            path = artifact / "provenance" / "coreutils.json"
+            record = json.loads(path.read_text())
+            record["commit"] = "d" * 40
+            record["build_origin"] = "cached"
+            record["cache_reuse"] = {
+                "commit": EXPECTED["commit"],
+                "current_audit_result": "PASS",
+            }
+            path.write_text(json.dumps(record))
+            self.assertEqual(verify(artifact), [])
+            record["cache_reuse"]["commit"] = "e" * 40
+            path.write_text(json.dumps(record))
+            errors = verify(artifact)
+            self.assertTrue(any("cache_reuse.commit" in error for error in errors))
+
+    def test_rejects_build_log_path_outside_provenance(self):
+        with tempfile.TemporaryDirectory() as temp:
+            artifact = build_artifact(Path(temp))
+            outside = artifact / "outside.log"
+            outside.write_bytes(b"build log")
+            path = artifact / "provenance" / "coreutils.json"
+            record = json.loads(path.read_text())
+            record["package_log"] = "../outside.log"
+            record["package_log_sha256"] = sha256_file(outside)
+            path.write_text(json.dumps(record))
+            errors = verify(artifact)
+            self.assertTrue(any("escapes the provenance directory" in error for error in errors))
 
     def test_detects_tampered_build_log(self):
         with tempfile.TemporaryDirectory() as temp:
             artifact = build_artifact(Path(temp))
             (artifact / "provenance" / "logs" / "coreutils.log").write_bytes(b"tampered")
-            debs = sorted(artifact.glob("*.deb"))
-            sums = parse_sha256sums((artifact / "SHA256SUMS").read_text())
-            errors = verify_records(artifact, expected=EXPECTED, sums=sums)
+            errors = verify(artifact)
             self.assertTrue(any("build log checksum mismatch" in error for error in errors))
 
     def test_detects_missing_package_set_audit(self):
         with tempfile.TemporaryDirectory() as temp:
             artifact = build_artifact(Path(temp))
             (artifact / "package-set-audit.json").unlink()
-            debs = sorted(artifact.glob("*.deb"))
-            sums = parse_sha256sums((artifact / "SHA256SUMS").read_text())
-            errors = verify_records(artifact, expected=EXPECTED, sums=sums)
+            errors = verify(artifact)
             self.assertTrue(any("Missing package-set-audit.json" in error for error in errors))
 
 

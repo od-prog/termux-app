@@ -8,11 +8,16 @@ custom-prefix trust root.
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
 
 DEFAULT_REPOSITORY_URL = "https://od-prog.github.io/termux-app/apt"
+REPOSITORY_URL_RE = re.compile(
+    r"^https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?"
+    r"(?:/[A-Za-z0-9._~-]+)*$"
+)
 APT_SOURCES_BLOCK = """\
 \t{
 \t\techo "# The main termux repository, with cloudflare cache"
@@ -37,32 +42,65 @@ def replace_once(source: str, old: str, new: str, *, description: str) -> str:
     return source.replace(old, new)
 
 
+def validate_repository_url(repo_url: str) -> str:
+    normalized = repo_url.rstrip("/")
+    if not REPOSITORY_URL_RE.fullmatch(normalized):
+        raise SystemExit(
+            f"Repository URL must be a plain HTTPS URL without spaces, quotes, or "
+            f"shell metacharacters: {repo_url!r}"
+        )
+    return normalized
+
+
 def patch_apt_sources(source: str, repo_url: str) -> str:
+    expected_line = (
+        "\t\techo \"deb [signed-by=$TERMUX_PREFIX/etc/apt/trusted.gpg.d/"
+        f"custom-prefix-archive.gpg] {repo_url} stable main\"\n"
+    )
     if CUSTOM_MARKER in source:
+        if expected_line not in source:
+            raise SystemExit(
+                "Custom apt sources marker is present but the expected signed "
+                "sources.list line is missing; refusing to treat the file as patched."
+            )
+        if APT_SOURCES_BLOCK in source:
+            raise SystemExit(
+                "Custom apt sources marker and the official sources block are both "
+                "present; refusing to guess which repository should be active."
+            )
         return source
     replacement = (
         "\t{\n"
         f'\t\techo "# {CUSTOM_MARKER}"\n'
-        '\t\techo "deb [signed-by=$TERMUX_PREFIX/etc/apt/trusted.gpg.d/'
-        f'custom-prefix-archive.gpg] {repo_url} stable main"\n'
-        "\t} > $TERMUX_PREFIX/etc/apt/sources.list\n"
+        + expected_line
+        + "\t} > $TERMUX_PREFIX/etc/apt/sources.list\n"
     )
     return replace_once(source, APT_SOURCES_BLOCK, replacement, description="apt sources.list")
 
 
 def patch_keyring_install(source: str) -> str:
-    if "custom-prefix-archive.gpg" in source:
-        return source
-    insert = (
-        "\t# Key for the custom-prefix apt repository.\n"
+    install_line = (
         '\tinstall -Dm600 "$TERMUX_PKG_BUILDER_DIR/custom-prefix-archive.gpg" '
-        '"$GPG_SHARE_DIR"\n\n'
+        '"$GPG_SHARE_DIR"\n'
     )
+    if "custom-prefix-archive.gpg" in source:
+        if install_line not in source:
+            raise SystemExit(
+                "Custom keyring filename is present without the expected install "
+                "command; refusing to treat termux-keyring as patched."
+            )
+        return source
+    insert = "\t# Key for the custom-prefix apt repository.\n" + install_line + "\n"
     return replace_once(source, KEYRING_ANCHOR, insert + KEYRING_ANCHOR, description="keyring")
 
 
 def patch_package_manager(source: str) -> str:
-    if PACKAGE_MANAGER_LINE.strip() in source:
+    if "TERMUX_PACKAGE_MANAGER" in source:
+        if PACKAGE_MANAGER_LINE not in source:
+            raise SystemExit(
+                "TERMUX_PACKAGE_MANAGER is already referenced with unexpected text; "
+                "refusing to overwrite the pinned bootstrap script."
+            )
         return source
     return replace_once(
         source,
@@ -87,21 +125,17 @@ def main() -> None:
         if not path.is_file():
             raise SystemExit(f"Required file is missing: {path}")
 
-    apt_build.write_text(
-        patch_apt_sources(apt_build.read_text(encoding="utf-8"), args.repo_url.rstrip("/")),
-        encoding="utf-8",
-    )
-    keyring_build.write_text(
-        patch_keyring_install(keyring_build.read_text(encoding="utf-8")),
-        encoding="utf-8",
-    )
-    bootstrap.write_text(
-        patch_package_manager(bootstrap.read_text(encoding="utf-8")),
-        encoding="utf-8",
-    )
+    repo_url = validate_repository_url(args.repo_url)
+    apt_source = patch_apt_sources(apt_build.read_text(encoding="utf-8"), repo_url)
+    keyring_source = patch_keyring_install(keyring_build.read_text(encoding="utf-8"))
+    bootstrap_source = patch_package_manager(bootstrap.read_text(encoding="utf-8"))
+
+    apt_build.write_text(apt_source, encoding="utf-8")
+    keyring_build.write_text(keyring_source, encoding="utf-8")
+    bootstrap.write_text(bootstrap_source, encoding="utf-8")
     destination = keyring_build.parent / "custom-prefix-archive.gpg"
     shutil.copyfile(args.keyring, destination)
-    print(f"Patched {apt_build} for {args.repo_url.rstrip('/')}")
+    print(f"Patched {apt_build} for {repo_url}")
     print(f"Installed custom keyring as {destination}")
     print(f"Patched {bootstrap} to default TERMUX_PACKAGE_MANAGER=apt")
 

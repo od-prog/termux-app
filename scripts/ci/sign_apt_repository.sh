@@ -4,11 +4,13 @@
 # Usage: sign_apt_repository.sh <repo-dir> <private-key-file> <trusted-public-keyring>
 #
 # Environment:
-#   APT_SIGNING_PASSPHRASE  passphrase for the private key (required)
+#   APT_SIGNING_PASSPHRASE       passphrase for the private key (required)
+#   APT_TRUSTED_FINGERPRINT_FILE committed fingerprint file (preferred)
+#   APT_SIGNING_KEY_FINGERPRINT  expected fingerprint when no file is supplied
 #
-# The signing key must match the public keyring committed to the repository;
-# this prevents a misconfigured secret from publishing archives the app will
-# not trust.
+# The signing key must be present in the public keyring committed to the
+# repository and match the pinned fingerprint; this prevents a misconfigured
+# secret from publishing archives the app will not trust.
 set -euo pipefail
 
 repo_dir=${1:?repository directory is required}
@@ -45,25 +47,45 @@ printf '%s' "$APT_SIGNING_PASSPHRASE" > "$passphrase_file"
 
 export GNUPGHOME="$gnupg_home"
 
-fingerprint() {
+fingerprints() {
   gpg --batch --with-colons --import-options show-only --import "$1" 2>/dev/null \
-    | awk -F: '$1 == "fpr" { print $10; exit }'
+    | awk -F: '$1 == "fpr" { print $10 }'
 }
 
-signing_fingerprint=$(fingerprint "$private_key")
-trusted_fingerprint=$(fingerprint "$trusted_keyring")
-if [[ -z "$signing_fingerprint" || -z "$trusted_fingerprint" ]]; then
+if [[ -n "${APT_TRUSTED_FINGERPRINT_FILE:-}" ]]; then
+  if [[ ! -f "$APT_TRUSTED_FINGERPRINT_FILE" ]]; then
+    echo "Trusted fingerprint file does not exist: $APT_TRUSTED_FINGERPRINT_FILE" >&2
+    exit 1
+  fi
+  expected_fingerprint=$(tr -d '[:space:]' < "$APT_TRUSTED_FINGERPRINT_FILE")
+else
+  expected_fingerprint=${APT_SIGNING_KEY_FINGERPRINT:-}
+fi
+if [[ -z "$expected_fingerprint" ]]; then
+  echo "Set APT_TRUSTED_FINGERPRINT_FILE or APT_SIGNING_KEY_FINGERPRINT" >&2
+  exit 1
+fi
+if [[ ! "$expected_fingerprint" =~ ^[0-9A-Fa-f]{40}$ && ! "$expected_fingerprint" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+  echo "Expected signing fingerprint is not a valid OpenPGP fingerprint" >&2
+  exit 1
+fi
+
+mapfile -t trusted_fingerprints < <(fingerprints "$trusted_keyring")
+mapfile -t signing_fingerprints < <(fingerprints "$private_key")
+if [[ ${#trusted_fingerprints[@]} -eq 0 || ${#signing_fingerprints[@]} -eq 0 ]]; then
   echo "Unable to read signing or trusted key fingerprint" >&2
   exit 1
 fi
-if [[ "$signing_fingerprint" != "$trusted_fingerprint" ]]; then
-  echo "Signing key $signing_fingerprint does not match trusted key $trusted_fingerprint" >&2
+signing_fingerprint=${signing_fingerprints[0]}
+if ! printf '%s\n' "${signing_fingerprints[@]}" | grep -qxF "$expected_fingerprint"; then
+  echo "Signing key does not match expected fingerprint $expected_fingerprint" >&2
   exit 1
 fi
-if [[ -n "${APT_SIGNING_KEY_FINGERPRINT:-}" && "$APT_SIGNING_KEY_FINGERPRINT" != "$signing_fingerprint" ]]; then
-  echo "Signing key $signing_fingerprint does not match expected $APT_SIGNING_KEY_FINGERPRINT" >&2
+if ! printf '%s\n' "${trusted_fingerprints[@]}" | grep -qxF "$expected_fingerprint"; then
+  echo "Trusted keyring does not contain expected fingerprint $expected_fingerprint" >&2
   exit 1
 fi
+signing_fingerprint=$expected_fingerprint
 
 gpg --batch --import "$private_key"
 gpg --batch --import "$trusted_keyring"

@@ -10,6 +10,7 @@ from patch_upstream_apt_sources import (
     patch_apt_sources,
     patch_keyring_install,
     patch_package_manager,
+    validate_repository_url,
 )
 
 
@@ -31,6 +32,35 @@ class AptSourcesPatchTests(unittest.TestCase):
     def test_refuses_to_patch_changed_upstream_text(self):
         with self.assertRaisesRegex(SystemExit, "apt sources.list anchor"):
             patch_apt_sources("completely different build script\n", "https://example.test/apt")
+
+    def test_refuses_partial_custom_sources_marker(self):
+        partial = (
+            "# The custom com.termux.dev repository\n"
+            "deb https://attacker.test/apt stable main\n"
+        )
+        with self.assertRaisesRegex(SystemExit, "expected signed"):
+            patch_apt_sources(partial, "https://example.test/apt")
+
+    def test_refuses_mixed_custom_and_official_sources(self):
+        once = patch_apt_sources(APT_SOURCES_BLOCK, "https://example.test/apt")
+        with self.assertRaisesRegex(SystemExit, "official sources block"):
+            patch_apt_sources(once + APT_SOURCES_BLOCK, "https://example.test/apt")
+
+    def test_repository_url_rejects_shell_metacharacters(self):
+        self.assertEqual(
+            validate_repository_url("https://example.test/apt/"),
+            "https://example.test/apt",
+        )
+        for bad in (
+            "http://example.test/apt",
+            "https://example.test/apt;touch /tmp/x",
+            "https://example.test/apt\nfake",
+            "https://example.test/apt\"x",
+            "https://example.test/apt?x=1",
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(SystemExit, "plain HTTPS URL"):
+                    validate_repository_url(bad)
 
 
 class KeyringPatchTests(unittest.TestCase):
@@ -56,6 +86,16 @@ class BootstrapPatchTests(unittest.TestCase):
     def test_bootstrap_patch_is_idempotent(self):
         once = patch_package_manager(PROPERTIES_ANCHOR)
         self.assertEqual(patch_package_manager(once), once)
+
+    def test_refuses_to_overwrite_unexpected_package_manager_setting(self):
+        with self.assertRaisesRegex(SystemExit, "unexpected text"):
+            patch_package_manager(
+                PROPERTIES_ANCHOR + 'export TERMUX_PACKAGE_MANAGER="${TERMUX_PACKAGE_MANAGER:-pacman}"\n'
+            )
+
+    def test_refuses_missing_bootstrap_anchor(self):
+        with self.assertRaisesRegex(SystemExit, "bootstrap package manager anchor"):
+            patch_package_manager("unrelated script\n")
 
 
 if __name__ == "__main__":

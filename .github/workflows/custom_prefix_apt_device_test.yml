@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --json status,conclusion,headSha,workflowName > "$RUNNER_TEMP/apk-run.json"
+            --json status,conclusion,headSha,workflowName,event > "$RUNNER_TEMP/apk-run.json"
           python3 - "$RUNNER_TEMP/apk-run.json" <<'PY'
           import json, os, sys
           run = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -45,6 +45,10 @@ jobs:
               raise SystemExit(f"APK run is not successful: {run['status']}/{run['conclusion']}")
           if run["headSha"] != os.environ["EXPECTED_COMMIT"]:
               raise SystemExit(f"APK run built {run['headSha']}, expected {os.environ['EXPECTED_COMMIT']}")
+          if run["workflowName"] != "Custom Prefix Side-by-Side Test Build":
+              raise SystemExit(f"Unexpected APK workflow: {run['workflowName']}")
+          if run["event"] not in {"workflow_dispatch", "push"}:
+              raise SystemExit(f"Unexpected APK run event: {run['event']}")
           print(f"APK run {os.environ['RUN_ID']} built {run['headSha']}")
           PY
 
@@ -57,19 +61,25 @@ jobs:
           merge-multiple: true
           path: apk-artifact
 
-      - name: Verify APK checksum file when present
+      - name: Verify APK checksum file
         run: |
           set -euo pipefail
-          apk="$(find apk-artifact -maxdepth 1 -name '*.apk' -print -quit)"
-          test -n "$apk"
-          sumfile="$(find apk-artifact -maxdepth 1 -name '*.sha256' -print -quit || true)"
-          if [[ -n "$sumfile" ]]; then
-            expected="$(cut -d' ' -f1 "$sumfile")"
-            actual="$(sha256sum "$apk" | cut -d' ' -f1)"
-            if [[ "$expected" != "$actual" ]]; then
-              echo "APK checksum mismatch: $actual != $expected" >&2
-              exit 1
-            fi
+          mapfile -t aps < <(find apk-artifact -type f -name '*.apk' -print)
+          if [[ ${#aps[@]} -ne 1 ]]; then
+            echo "Expected exactly one APK in the artifact, found ${#aps[@]}" >&2
+            exit 1
+          fi
+          apk="${aps[0]}"
+          mapfile -t sums < <(find apk-artifact -type f -name 'custom-prefix-arm64.sha256' -print)
+          if [[ ${#sums[@]} -ne 1 ]]; then
+            echo "Expected exactly one APK checksum file in the artifact, found ${#sums[@]}" >&2
+            exit 1
+          fi
+          expected="$(cut -d' ' -f1 "${sums[0]}")"
+          actual="$(sha256sum "$apk" | cut -d' ' -f1)"
+          if [[ -z "$expected" || "$expected" != "$actual" ]]; then
+            echo "APK checksum mismatch: $actual != $expected" >&2
+            exit 1
           fi
           ls -l apk-artifact
 
@@ -77,9 +87,10 @@ jobs:
         env:
           APP_PACKAGE: com.termux.dev
           TERMUX_PREFIX: /data/data/com.termux.dev/files/usr
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
         run: |
           set -euo pipefail
-          apk="$(find apk-artifact -maxdepth 1 -name '*.apk' -print -quit)"
+          apk="$(find apk-artifact -type f -name '*.apk' -print -quit)"
           test -n "$apk"
           bash scripts/ci/run_custom_prefix_apt_device_test.sh "$apk" device-apt-report
 

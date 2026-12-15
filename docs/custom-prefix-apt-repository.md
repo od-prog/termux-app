@@ -16,8 +16,10 @@ signed APT repository used by the `com.termux.dev` app. It implements issues
 - Public keyring:
   `scripts/ci/apt/custom-prefix-archive-keyring.gpg` (committed)
 - Private key and passphrase: GitHub Actions secrets `APT_SIGNING_KEY` and
-  `APT_SIGNING_PASSPHRASE`; the fingerprint is the repository variable
-  `APT_SIGNING_KEY_FINGERPRINT`.
+  `APT_SIGNING_PASSPHRASE`. The expected fingerprint is committed in
+  `scripts/ci/apt/fingerprint.txt`; the repository variable
+  `APT_SIGNING_KEY_FINGERPRINT` is only a fallback if no fingerprint file is
+  supplied.
 
 The public keyring is installed by the patched `termux-keyring` package and the
 bootstrap `sources.list` scopes trust to it with `signed-by`:
@@ -47,8 +49,10 @@ apt/
 - `Packages` and `Release` are generated deterministically: archives are sorted,
   `Packages.gz` uses mtime 0, and `Date` honours `SOURCE_DATE_EPOCH` when set.
 - `Release` declares `Acquire-By-Hash: yes` and checksums both indexes.
-- Pool filenames are normalized (`%3A`/`:` become `_`) so HTTP and artifact
-  filename restrictions cannot make an index entry unfetchable.
+- Pool filenames are normalized: `%3A`/`:` (including Debian epoch separators)
+  become `_` before the first `%`/`:` pass, and any remaining `:` or `%` also
+  become `_`, so HTTP and artifact filename restrictions cannot make an index
+  entry unfetchable.
 - `manifest.json` records the source ref, builder digest, workflow hash, app
   commit, build run, and every published archive's SHA-256.
 
@@ -57,11 +61,14 @@ apt/
 `.github/workflows/publish_custom_prefix_apt_repository.yml` is manually
 dispatched with the successful build run id and its app commit. It:
 
-1. Verifies the source run succeeded and built the expected commit.
+1. Verifies the source run succeeded with the expected workflow and event; the
+   expected commit is bound by provenance validation rather than run `headSha`.
 2. Downloads the archive artifact and validates `SHA256SUMS`, audit coverage,
    provenance records, build-log hashes, and the generated-package allowlist.
 3. Re-runs `validate_custom_prefix_deb.py` and the package-set dependency audit
    independently, so the repository does not trust build-time reports alone.
+   License verification is not performed (`licenses_check: false`) and is not
+   claimed as verified.
 4. Generates the repository with `scripts/ci/apt_repository.py generate`.
 5. Signs `Release` with `scripts/ci/sign_apt_repository.sh`, which refuses to run
    unless the private key fingerprint matches the committed public keyring.
@@ -87,10 +94,19 @@ python3 scripts/ci/apt_repository.py generate \
   --run-id <run-id> --run-attempt <attempt> \
   --public-key scripts/ci/apt/custom-prefix-archive-keyring.gpg
 
+APT_SIGNING_PASSPHRASE='<passphrase>' \
+APT_TRUSTED_FINGERPRINT_FILE=scripts/ci/apt/fingerprint.txt \
+bash scripts/ci/sign_apt_repository.sh \
+  staging/apt path/to/private-key.asc \
+  scripts/ci/apt/custom-prefix-archive-keyring.gpg
+
 python3 scripts/ci/apt_repository.py verify \
   --repo staging/apt --require-signature \
   --keyring scripts/ci/apt/custom-prefix-archive-keyring.gpg
 ```
+
+The local signing key must match `scripts/ci/apt/fingerprint.txt` and be present
+in the committed keyring; the signing script rejects any other key.
 
 ## Failure behavior
 

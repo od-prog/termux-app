@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v6
       - name: Validate preparation script
         run: |
-          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py scripts/ci/patch_upstream_apt_sources.py scripts/ci/apt/custom-prefix-archive-keyring.gpg scripts/ci/patch_termux_am_gradle.py scripts/ci/patch_upstream_deb_cache.py scripts/ci/patch_upstream_git_clone_retry.py scripts/ci/validate_custom_prefix_deb.py
+          python3 -m py_compile scripts/ci/prepare_custom_prefix_test.py scripts/ci/patch_upstream_bootstrap.py scripts/ci/patch_upstream_apt_sources.py scripts/ci/patch_termux_am_gradle.py scripts/ci/patch_upstream_deb_cache.py scripts/ci/patch_upstream_git_clone_retry.py scripts/ci/validate_custom_prefix_deb.py
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py'
           python3 scripts/ci/prepare_custom_prefix_test.py
           git diff --check
@@ -399,13 +399,14 @@ jobs:
           PY
           bootstrap_root="$RUNNER_TEMP/custom-bootstrap-check"
           test -f "$bootstrap_root/etc/apt/sources.list"
-          grep -qF 'deb [signed-by=/data/data/com.termux.dev/files/usr/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg] https://od-prog.github.io/termux-app/apt stable main' "$bootstrap_root/etc/apt/sources.list"
+          test "$(grep -cvE '^[[:space:]]*(#|$)' "$bootstrap_root/etc/apt/sources.list")" = "1"
+          grep -qxF 'deb [signed-by=/data/data/com.termux.dev/files/usr/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg] https://od-prog.github.io/termux-app/apt stable main' "$bootstrap_root/etc/apt/sources.list"
           if [[ ! -e "$bootstrap_root/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg" && ! -L "$bootstrap_root/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg" ]]; then
             echo "Bootstrap does not install the custom-prefix archive key" >&2
             exit 1
           fi
           key_target="$(readlink "$bootstrap_root/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg" || true)"
-          if [[ -z "$key_target" || "$key_target" != *"/share/termux-keyring/custom-prefix-archive.gpg" ]]; then
+          if [[ "$key_target" != "/data/data/com.termux.dev/files/usr/share/termux-keyring/custom-prefix-archive.gpg" ]]; then
             echo "Unexpected custom-prefix archive key target: '$key_target'" >&2
             exit 1
           fi

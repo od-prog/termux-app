@@ -7,6 +7,7 @@ set -euo pipefail
 
 apk=${1:?APK path is required}
 report_dir=${2:-device-apt-report}
+expected_commit=${EXPECTED_COMMIT:?EXPECTED_COMMIT is required}
 app_package=${APP_PACKAGE:-com.termux.dev}
 prefix=${TERMUX_PREFIX:-/data/data/$app_package/files/usr}
 adb_bin=${ADB:-adb}
@@ -34,14 +35,18 @@ record_device() {
       echo "$prop=$(run_host shell getprop "$prop" | tr -d '\r')"
     done
     echo "apk_sha256=$(sha256sum "$apk" | cut -d' ' -f1)"
+    echo "commit=$expected_commit"
     echo "app_package=$app_package"
     echo "prefix=$prefix"
   } | tee "$report_dir/device.log"
 }
 
-official_packages_before=$(run_host shell pm list packages | tr -d '\r' | sort)
+official_packages_before=$(run_host shell pm list packages | tr -d '\r' \
+  | grep -vx "package:$app_package" | sort || true)
 
-run_host install -r -g "$apk" | tee "$report_dir/install.log"
+run_host uninstall "$app_package" > "$report_dir/uninstall.log" 2>&1 || true
+run_host install -g "$apk" | tee "$report_dir/install.log"
+record_device
 run_host shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1 \
   > "$report_dir/launch.log" 2>&1 || true
 
@@ -86,19 +91,23 @@ clang --version
 echo "=== upgrade attempt ==="
 apt-get install --only-upgrade -y "@UPGRADE@"
 echo "=== installed paths ==="
-dpkg -L coreutils | while IFS= read -r path; do
-  case "$path" in
-    "$PREFIX"|"$PREFIX"/*) ;;
-    *) echo "Installed path outside custom prefix: $path" >&2; exit 1 ;;
-  esac
+for package in coreutils clang git python make cmake; do
+  dpkg -L "$package" | while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$path" in
+      "$PREFIX"|"$PREFIX"/*) ;;
+      *) echo "Installed path outside custom prefix: $path (package $package)" >&2; exit 1 ;;
+    esac
+  done
 done
 echo "=== repository configuration ==="
 if grep -R -E 'packages(-cf)?\.termux\.dev' "$PREFIX/etc/apt" 2>/dev/null; then
   echo "Official Termux repository reference found in custom apt configuration" >&2
   exit 1
 fi
-grep -R -F 'https://od-prog.github.io/termux-app/apt' "$PREFIX/etc/apt/sources.list"
-test -e "$PREFIX/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg"
+expected_source='deb [signed-by=@PREFIX@/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg] https://od-prog.github.io/termux-app/apt stable main'
+grep -qxF "$expected_source" "$PREFIX/etc/apt/sources.list"
+test -s "$PREFIX/etc/apt/trusted.gpg.d/custom-prefix-archive.gpg"
 echo "DEVICE_TEST_PASS"
 DEVICE_SCRIPT
 sed -e "s|@PREFIX@|$prefix|g" -e "s|@UPGRADE@|$upgrade_package|g" \
@@ -117,13 +126,11 @@ if [[ "$test_status" != 0 ]]; then
 fi
 grep -q 'DEVICE_TEST_PASS' "$report_dir/apt-test.log"
 
-official_packages_after=$(run_host shell pm list packages | tr -d '\r' | sort)
+official_packages_after=$(run_host shell pm list packages | tr -d '\r' \
+  | grep -vx "package:$app_package" | sort || true)
 if [[ "$official_packages_before" != "$official_packages_after" ]]; then
   echo "Installed package set changed during the test" >&2
   exit 1
-fi
-if ! grep -q '^package:com.termux$' <<< "$official_packages_after"; then
-  echo "Official com.termux package was not present before or after the test" >&2
 fi
 if grep -q '^package:com.termux$' <<< "$official_packages_after"; then
   echo "official_com_termux_present=true"
@@ -131,15 +138,19 @@ else
   echo "official_com_termux_present=false"
 fi
 
-python3 - "$report_dir" "$app_package" "$prefix" "$upgrade_package" <<'PY'
+python3 - "$report_dir" "$app_package" "$prefix" "$upgrade_package" "$expected_commit" <<'PY'
 import json
 import re
 import sys
 from pathlib import Path
 
 report_dir = Path(sys.argv[1])
+expected_commit = sys.argv[5]
 log = (report_dir / "apt-test.log").read_text(errors="replace")
 device = (report_dir / "device.log").read_text(errors="replace")
+device_info = dict(
+    line.split("=", 1) for line in device.splitlines() if "=" in line
+)
 checks = {
     "apt_update": "=== apt-get update ===" in log and "Err:" not in log,
     "apt_check": "=== apt-get check ===" in log,
@@ -151,9 +162,17 @@ checks = {
         marker in log for marker in ("git version", "Python ", "GNU Make", "cmake version", "clang version")
     ),
     "upgrade_attempted": "=== upgrade attempt ===" in log,
-    "paths_in_custom_prefix": "Installed path outside custom prefix" not in log,
-    "no_official_repository": "Official Termux repository reference" not in log,
-    "device_test_pass": "DEVICE_TEST_PASS" in log,
+    "paths_in_custom_prefix": (
+        "=== installed paths ===" in log
+        and "Installed path outside custom prefix" not in log
+    ),
+    "no_official_repository": (
+        "=== repository configuration ===" in log
+        and "Official Termux repository reference" not in log
+    ),
+    "device_test_pass": "DEVICE_TEST_PASS" in log
+    and device_info.get("commit") == expected_commit
+    and bool(device_info.get("apk_sha256")),
 }
 report = {
     "schema": 1,
@@ -161,9 +180,9 @@ report = {
     "app_package": sys.argv[2],
     "prefix": sys.argv[3],
     "upgrade_package": sys.argv[4],
-    "device": dict(
-        line.split("=", 1) for line in device.splitlines() if "=" in line
-    ),
+    "commit": device_info.get("commit"),
+    "apk_sha256": device_info.get("apk_sha256"),
+    "device": device_info,
     "checks": checks,
     "log_sha256_note": "see apt-test.log artifact",
 }

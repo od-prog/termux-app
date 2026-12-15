@@ -103,16 +103,20 @@ build commit/run and log forward, marks the package `build_origin: cached`, and
 adds the current run's reuse and audit evidence. Packages built during a partial
 cache hit receive new `build_origin: built` records tied to the current run.
 
+A full cache hit is allowed to have no new package build sections; it does not
+invent build-log output. Missing, mismatched, or corrupt cached provenance fails
+the job rather than relabelling reused archives as newly built.
+
 The Gradle dependency cache used by `termux-am` is separate from the deb cache.
 It is stored at `termux-packages/output/.ci-gradle-cache` and keyed by the
 runner OS, architecture, custom app identity, pinned `termux-packages` revision,
 the SHA-256 of the unpatched `packages/termux-am/build.sh`, and the SHA-256 of
 `scripts/ci/patch_termux_am_gradle.py`. The key is computed before the Gradle
-patch is applied so restore and save always agree. A missing cache only causes
-Gradle to re-download dependencies; it never blocks reuse of valid deb archives.
-A full cache hit is allowed to have no new package build sections; it does not
-invent build-log output. Missing, mismatched, or corrupt cached provenance fails
-the job rather than relabelling reused archives as newly built.
+patch is applied so restore and save always agree. `restore-keys` may fall back
+to an older Gradle dependency cache for the same pinned revision even when the
+patch-script hash differs; the cache holds only downloaded Gradle dependencies,
+not package archives. A missing cache only causes Gradle to re-download
+dependencies; it never blocks reuse of valid deb archives.
 
 `build-package.sh` does not accept `-i` for this setup because the upstream
 package name and the Android app package differ. Dependencies must therefore be

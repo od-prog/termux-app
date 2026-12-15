@@ -79,8 +79,8 @@ def pool_filename(archive_name: str) -> str:
     return normalized
 
 
-def pool_relative_path(package: str, filename: str) -> str:
-    return f"pool/{DEFAULT_COMPONENT}/{package}/{filename}"
+def pool_relative_path(package: str, filename: str, component: str = DEFAULT_COMPONENT) -> str:
+    return f"pool/{component}/{package}/{filename}"
 
 
 def render_packages_index(entries: list[dict]) -> str:
@@ -98,13 +98,12 @@ def render_packages_index(entries: list[dict]) -> str:
         package = entry["package"].lower()
         if not PACKAGE_NAME_RE.fullmatch(package):
             raise SystemExit(f"Invalid package name in index entry: {entry['package']!r}")
-        key = (package, entry["version"], entry["architecture"])
-        if key in seen:
+        if package in seen:
             raise SystemExit(
                 f"Duplicate package index entry for {package} {entry['version']} "
-                f"{entry['architecture']}"
+                f"{entry['architecture']} (already provided by {seen[package]})"
             )
-        seen[key] = entry["filename"]
+        seen[package] = entry["filename"]
         control = entry["control"].rstrip("\n")
         for field in APPENDED_INDEX_FIELDS:
             if re.search(rf"(?im)^{field}:", control):
@@ -254,6 +253,8 @@ def generate_repository(
     archives: list[dict] = []
     for deb in debs:
         package = deb_field(deb, "Package")
+        if not PACKAGE_NAME_RE.fullmatch(package.lower()):
+            raise SystemExit(f"Invalid package name in {deb.name}: {package!r}")
         version = deb_field(deb, "Version")
         deb_architecture = deb_field(deb, "Architecture")
         if deb_architecture not in {architecture, "all"}:
@@ -265,7 +266,7 @@ def generate_repository(
             if not re.search(rf"(?im)^{field}:", control):
                 raise SystemExit(f"Control metadata for {deb.name} is missing {field}")
         filename = pool_filename(deb.name)
-        relative = pool_relative_path(package.lower(), filename)
+        relative = pool_relative_path(package.lower(), filename, component)
         destination = out_dir / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(deb, destination)
@@ -491,26 +492,46 @@ def verify_repository(
     if require_signature:
         inrelease = dists_dir / "InRelease"
         release_gpg = dists_dir / "Release.gpg"
-        if not inrelease.is_file() and not release_gpg.is_file():
+        if keyring is None:
+            errors.append("Signature verification requires an explicit keyring")
+        elif not inrelease.is_file() and not release_gpg.is_file():
             errors.append("Repository is not signed (missing InRelease and Release.gpg)")
         else:
-            command = ["gpg", "--batch", "--no-tty", "--verify"]
-            if keyring is not None:
-                command += [
-                    "--no-default-keyring",
-                    "--keyring",
-                    str(keyring),
-                ]
-            target = inrelease if inrelease.is_file() else release_gpg
-            args = command + ([str(target)] if target == release_gpg else [str(target)])
-            if target == release_gpg:
-                args.append(str(release_path))
-            result = subprocess.run(args, text=True, capture_output=True)
-            if result.returncode != 0:
-                errors.append(
-                    "Repository signature verification failed: "
-                    + (result.stderr.strip() or result.stdout.strip())
+            command = [
+                "gpg",
+                "--batch",
+                "--no-tty",
+                "--no-default-keyring",
+                "--keyring",
+                str(keyring),
+            ]
+            if inrelease.is_file():
+                # --decrypt both verifies the signature and yields the signed
+                # cleartext, which must match the Release file in the tree.
+                result = subprocess.run(
+                    command + ["--decrypt", str(inrelease)],
+                    capture_output=True,
                 )
+                if result.returncode != 0:
+                    errors.append(
+                        "InRelease signature verification failed: "
+                        + (result.stderr.decode("utf-8", "replace").strip())
+                    )
+                elif result.stdout != release_path.read_bytes():
+                    errors.append(
+                        "InRelease signed cleartext does not match Release"
+                    )
+            else:
+                result = subprocess.run(
+                    command + ["--verify", str(release_gpg), str(release_path)],
+                    text=True,
+                    capture_output=True,
+                )
+                if result.returncode != 0:
+                    errors.append(
+                        "Release.gpg signature verification failed: "
+                        + (result.stderr.strip() or result.stdout.strip())
+                    )
     return errors
 
 

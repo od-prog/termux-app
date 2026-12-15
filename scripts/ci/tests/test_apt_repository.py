@@ -48,6 +48,10 @@ class PackageIndexTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "Duplicate package index entry"):
             render_packages_index([_entry(), _entry()])
 
+    def test_rejects_multiple_versions_of_the_same_package(self):
+        with self.assertRaisesRegex(SystemExit, "Duplicate package index entry"):
+            render_packages_index([_entry(version="1.0"), _entry(version="2.0")])
+
     def test_rejects_control_that_already_has_pool_fields(self):
         entry = _entry()
         entry["control"] += "\nFilename: elsewhere.deb"
@@ -116,7 +120,7 @@ class ChecksumTests(unittest.TestCase):
 
 
 class DependencyClosureTests(unittest.TestCase):
-    def test_flags_unresolved_dependency(self):
+    def test_accepts_satisfied_dependency(self):
         stanzas = [
             {"Package": "git", "Version": "2.0", "Architecture": "aarch64", "Depends": "libc6 (>= 1.0)"},
             {"Package": "libc6", "Version": "1.0", "Architecture": "aarch64"},
@@ -124,6 +128,17 @@ class DependencyClosureTests(unittest.TestCase):
         import validate_custom_prefix_package_set as package_set
         with mock.patch.object(package_set, "version_satisfies", return_value=True):
             self.assertEqual(verify_dependency_closure(stanzas), [])
+
+    def test_flags_unsatisfied_dependency_version(self):
+        stanzas = [
+            {"Package": "git", "Version": "2.0", "Architecture": "aarch64", "Depends": "libc6 (>= 2.0)"},
+            {"Package": "libc6", "Version": "1.0", "Architecture": "aarch64"},
+        ]
+        import validate_custom_prefix_package_set as package_set
+        with mock.patch.object(package_set, "version_satisfies", return_value=False):
+            errors = verify_dependency_closure(stanzas)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Unresolved dependency for git", errors[0])
 
     def test_reports_dependency_without_provider(self):
         stanzas = [{"Package": "git", "Version": "2.0", "Architecture": "aarch64", "Depends": "missing"}]
@@ -215,7 +230,7 @@ class RepositoryVerificationTests(unittest.TestCase):
             )
             self.assertTrue(any("Packages SHA256 mismatch" in error for error in errors))
 
-    def test_requires_signature_when_requested(self):
+    def test_signature_requires_an_explicit_keyring(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             _write_repository(root, self._stanzas())
@@ -223,7 +238,36 @@ class RepositoryVerificationTests(unittest.TestCase):
                 root, suite="stable", component="main", architecture="aarch64",
                 require_signature=True, keyring=None,
             )
+            self.assertTrue(any("explicit keyring" in error for error in errors))
+
+    def test_requires_signature_when_requested(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_repository(root, self._stanzas())
+            errors = verify_repository(
+                root, suite="stable", component="main", architecture="aarch64",
+                require_signature=True, keyring=root / "keyring.gpg",
+            )
             self.assertTrue(any("not signed" in error for error in errors))
+
+    def test_detects_inrelease_cleartext_not_matching_release(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_repository(root, self._stanzas())
+            dists = root / "dists" / "stable"
+            (dists / "InRelease").write_text("signed")
+            keyring = root / "keyring.gpg"
+            keyring.write_bytes(b"keyring")
+            completed = mock.Mock(returncode=0, stdout=b"different release bytes", stderr=b"")
+            with mock.patch.object(apt_repository.subprocess, "run", return_value=completed) as run:
+                errors = verify_repository(
+                    root, suite="stable", component="main", architecture="aarch64",
+                    require_signature=True, keyring=keyring,
+                )
+            self.assertTrue(any("does not match Release" in error for error in errors))
+            command = run.call_args.args[0]
+            self.assertIn("--decrypt", command)
+            self.assertIn(str(keyring), command)
 
     def test_rejects_wrong_architecture(self):
         with tempfile.TemporaryDirectory() as temp:
