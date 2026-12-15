@@ -10,19 +10,22 @@ SCRIPT = (
 class CustomPrefixInstallerContractTests(unittest.TestCase):
     def test_captures_dpkg_tools_before_restricting_path_and_quarantines_later(self):
         capture = SCRIPT.index('DPKG_BIN=$(command -v dpkg')
-        helper_path = SCRIPT.index(
-            'export PATH="$CUSTOM_PREFIX/bin:$dpkg_helper_dir:/system/bin"'
-        )
+        dpkg_path = SCRIPT.index('export PATH="$dpkg_helper_dir:/system/bin"')
         unpack = SCRIPT.index('"$DPKG_BIN" --admindir="$ADMINDIR" --force-architecture')
         configure = SCRIPT.index('"$DPKG_BIN" --admindir="$ADMINDIR" --force-confnew --configure -a')
+        before_proof = SCRIPT.index(
+            'export PATH="$CUSTOM_PREFIX/bin:$dpkg_helper_dir:/system/bin"\n'
+            'proof_before='
+        )
         quarantine = SCRIPT.index('log "=== Quarantining official Termux package subtrees ==="')
         restricted_after = SCRIPT.index(
             'export PATH="$CUSTOM_PREFIX/bin:/system/bin"\nproof_after='
         )
-        self.assertLess(capture, helper_path)
-        self.assertLess(helper_path, unpack)
+        self.assertLess(capture, dpkg_path)
+        self.assertLess(dpkg_path, unpack)
         self.assertLess(unpack, configure)
-        self.assertLess(configure, quarantine)
+        self.assertLess(configure, before_proof)
+        self.assertLess(before_proof, quarantine)
         self.assertLess(quarantine, restricted_after)
 
     def test_every_selected_archive_package_is_checked_in_dpkg(self):

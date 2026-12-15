@@ -132,7 +132,7 @@ export PREFIX="$CUSTOM_PREFIX"
 export HOME="$CUSTOM_PREFIX/home"
 export TMPDIR="$CUSTOM_PREFIX/tmp"
 dpkg_helper_dir=${DPKG_BIN%/*}
-export PATH="$CUSTOM_PREFIX/bin:$dpkg_helper_dir:/system/bin"
+export PATH="$dpkg_helper_dir:/system/bin"
 mkdir -p "$HOME" "$TMPDIR"
 
 log "=== Unpacking only selected custom-prefix archives ==="
@@ -247,6 +247,7 @@ run_functional_proof() {
 }
 
 log "=== Functional $TARGET_PACKAGE test before official-prefix quarantine ==="
+export PATH="$CUSTOM_PREFIX/bin:$dpkg_helper_dir:/system/bin"
 proof_before=$(run_functional_proof before)
 test -n "$proof_before" || fail "Could not run the before-quarantine functional proof"
 log "before proof: $proof_before"
