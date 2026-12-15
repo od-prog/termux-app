@@ -217,7 +217,7 @@ run_coreutils_proof() {
     rm -rf "$work"
     mkdir -p "$work"
     cd "$work" || fail "Cannot enter $work"
-    for utility in ls sort cp cmp sha256sum find head tr cut; do
+    for utility in ls sort cp sha256sum head tr cut wc mkdir; do
         utility_bin="$(command -v "$utility" 2>/dev/null || true)"
         test "$utility_bin" = "$CUSTOM_PREFIX/bin/$utility" \
             || fail "$utility resolves outside the custom prefix: $utility_bin"
@@ -228,14 +228,16 @@ run_coreutils_proof() {
     test "$sorted" = "alpha beta gamma " || fail "Unexpected sort output: $sorted"
     printf 'coreutils installation proof: %s\n' "$label" > source.txt
     cp source.txt copy.txt
-    cmp source.txt copy.txt || fail "cp/cmp did not preserve file contents"
-    digest="$(sha256sum source.txt | cut -d' ' -f1)"
+    source_digest="$(sha256sum source.txt | cut -d' ' -f1)"
+    copy_digest="$(sha256sum copy.txt | cut -d' ' -f1)"
+    test "$source_digest" = "$copy_digest" || fail "cp did not preserve file contents"
+    digest="$source_digest"
     test "${#digest}" -eq 64 || fail "sha256sum did not produce a 64-character digest"
     mkdir -p nested/deeper
-    printf 'x\n' > nested/deeper/find-me.txt
-    found="$(find nested -name find-me.txt -type f | head -n 1)"
-    test "$found" = "nested/deeper/find-me.txt" || fail "find did not locate the nested file"
-    printf '%s|%s|%s\n' "$ls_version" "$digest" "$sorted"
+    printf 'x\n' > nested/deeper/count-me.txt
+    line_count="$(wc -l < nested/deeper/count-me.txt | tr -d ' ')"
+    test "$line_count" = "1" || fail "wc did not count the nested file: $line_count"
+    printf '%s|%s|%s|%s\n' "$ls_version" "$digest" "$sorted" "$line_count"
     return 0
 }
 
