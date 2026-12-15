@@ -94,7 +94,7 @@ def load_package_set(audits: Path) -> dict[str, Package]:
             raise SystemExit(f"Audit package identity/version mismatch: {audit_path}")
         if audit.get("architecture") not in {"aarch64", "all"}:
             raise SystemExit(f"Unexpected package architecture in {audit_path}")
-        if audit.get("multi_arch", "") not in {"", "same", "foreign", "allowed"}:
+        if audit.get("multi_arch", "") not in {"", "no", "same", "foreign", "allowed"}:
             raise SystemExit(f"Invalid Multi-Arch value in {audit_path}")
         if name in packages:
             raise SystemExit(f"Duplicate package in audit set: {name}")
