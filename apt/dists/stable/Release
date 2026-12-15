@@ -1,0 +1,12 @@
+Origin: Termux Custom Prefix
+Label: Termux Custom Prefix (com.termux.dev)
+Suite: stable
+Codename: stable
+Architectures: aarch64
+Components: main
+Description: Signed custom-prefix packages for the com.termux.dev application
+Date: Mon, 14 Dec 2026 12:45:08 GMT
+Acquire-By-Hash: yes
+SHA256:
+ b6f75a7c36b79f59b8e5935a4d82e2b7bc09c856754c80e002973b58a2877819 86827 main/binary-aarch64/Packages
+ b4398c8a9fc41af9d2673da0c850acfc49ab63d066930dfb3fad3c5de993cfbb 23003 main/binary-aarch64/Packages.gz

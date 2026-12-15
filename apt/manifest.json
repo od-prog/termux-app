@@ -1,0 +1,1948 @@
+{
+  "schema": 1,
+  "repository_url": "https://od-prog.github.io/termux-app/apt",
+  "suite": "stable",
+  "component": "main",
+  "architecture": "aarch64",
+  "prefix": "/data/data/com.termux.dev/files/usr",
+  "source_ref": "4ab6d15787bd8e7bf697f78e73c008bad0037c55",
+  "builder_digest": "sha256:670ab362bcc1d35872370544e2df3d413fb227c9ac15bbb28caa88eb65938dd8",
+  "workflow_hash": "abcaae86a989e167e80259121b201eda059ecc4ac6726e5f3d2e1a159bf0aa90",
+  "commit": "0661606dbdb5b45a722bad2f4a414a17f769c23d",
+  "run_id": "49289236309",
+  "run_attempt": "1",
+  "generated_at": "Mon, 14 Dec 2026 12:45:08 GMT",
+  "package_count": 214,
+  "archives": [
+    {
+      "archive": "apr-static_1.7.6-2_aarch64.deb",
+      "package": "apr-static",
+      "version": "1.7.6-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/apr-static/apr-static_1.7.6-2_aarch64.deb",
+      "size": 83704,
+      "sha256": "71ae8bd485429fcdc3b4e2569327af630e5fe1b8756470c967fdab5ebae02e1f"
+    },
+    {
+      "archive": "apr-util-static_1.6.6_aarch64.deb",
+      "package": "apr-util-static",
+      "version": "1.6.6",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/apr-util-static/apr-util-static_1.6.6_aarch64.deb",
+      "size": 69344,
+      "sha256": "3a091f6b81c62d4b7aec8ad6d169f2ff9acbaa097a333a67af3bf490feb697dc"
+    },
+    {
+      "archive": "apr-util_1.6.6_aarch64.deb",
+      "package": "apr-util",
+      "version": "1.6.6",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/apr-util/apr-util_1.6.6_aarch64.deb",
+      "size": 112324,
+      "sha256": "156666b6130c7fb6d673c5640bbc07cde800ea7e96d5eaee062c91db93c5d73e"
+    },
+    {
+      "archive": "apr_1.7.6-2_aarch64.deb",
+      "package": "apr",
+      "version": "1.7.6-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/apr/apr_1.7.6-2_aarch64.deb",
+      "size": 237548,
+      "sha256": "7306aea1c721036f5b48de840a17d5fbc5ce61dd018c7d58ac08b47404867643"
+    },
+    {
+      "archive": "attr-static_2.6.0_aarch64.deb",
+      "package": "attr-static",
+      "version": "2.6.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/attr-static/attr-static_2.6.0_aarch64.deb",
+      "size": 7004,
+      "sha256": "464c2654bea8557ebaf7fb38d773f4999ebbbf559ec35963becbaf2ecd73b4ef"
+    },
+    {
+      "archive": "attr_2.6.0_aarch64.deb",
+      "package": "attr",
+      "version": "2.6.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/attr/attr_2.6.0_aarch64.deb",
+      "size": 56272,
+      "sha256": "5c5f8faa0d6dac5c3b1920521798e5abf817cea7a9b81431818bc86dfc1dd720"
+    },
+    {
+      "archive": "bash_5.3.20_aarch64.deb",
+      "package": "bash",
+      "version": "5.3.20",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/bash/bash_5.3.20_aarch64.deb",
+      "size": 957016,
+      "sha256": "743628bb576542f49dc6ed9a732239c44d02d819644b98b504759ac9f662448a"
+    },
+    {
+      "archive": "binutils-cross_2.47_aarch64.deb",
+      "package": "binutils-cross",
+      "version": "2.47",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/binutils-cross/binutils-cross_2.47_aarch64.deb",
+      "size": 2339104,
+      "sha256": "e15e5170bc1e94018aec5742f85008157fc9cc4c737c1b96c6caf11fd40c4cd3"
+    },
+    {
+      "archive": "binutils_2.47_aarch64.deb",
+      "package": "binutils",
+      "version": "2.47",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/binutils/binutils_2.47_aarch64.deb",
+      "size": 2451488,
+      "sha256": "757d318598ed41c57091388a8a74d891f6fc6aa5281655068b3ac83d0b41544d"
+    },
+    {
+      "archive": "blk-utils_2.42.4_aarch64.deb",
+      "package": "blk-utils",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/blk-utils/blk-utils_2.42.4_aarch64.deb",
+      "size": 184884,
+      "sha256": "f0fa327502cea79c2e6dc8372e398f8adaf5d67c6f0244f668f87f341d394979"
+    },
+    {
+      "archive": "brotli_1.2.1_aarch64.deb",
+      "package": "brotli",
+      "version": "1.2.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/brotli/brotli_1.2.1_aarch64.deb",
+      "size": 342976,
+      "sha256": "58a70bc1517250fb04a0eed0481fed56ed9dd535525e7b9e2bd87bd07ba96d8a"
+    },
+    {
+      "archive": "bsdtar_3.8.11_aarch64.deb",
+      "package": "bsdtar",
+      "version": "3.8.11",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/bsdtar/bsdtar_3.8.11_aarch64.deb",
+      "size": 356288,
+      "sha256": "9abce5d218fe5e49877ca5ef8cb31bbaf3454e227dd4b599a9acfe98d66d2621"
+    },
+    {
+      "archive": "bzip2_1.0.8-8_aarch64.deb",
+      "package": "bzip2",
+      "version": "1.0.8-8",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/bzip2/bzip2_1.0.8-8_aarch64.deb",
+      "size": 26380,
+      "sha256": "865d2c2d88a07cb79572b634eb8d13d7f51584972ec11929e902beb2a25a8b90"
+    },
+    {
+      "archive": "ca-certificates-java_1%3A2026.12.03_all.deb",
+      "package": "ca-certificates-java",
+      "version": "1:2026.12.03",
+      "architecture": "all",
+      "pool_path": "pool/main/ca-certificates-java/ca-certificates-java_1_2026.12.03_all.deb",
+      "size": 89280,
+      "sha256": "691dee0259f27368fc21b7176bb82ba81f2ddd75174c91570605aef8a76eae22"
+    },
+    {
+      "archive": "ca-certificates_1%3A2026.12.03_all.deb",
+      "package": "ca-certificates",
+      "version": "1:2026.12.03",
+      "architecture": "all",
+      "pool_path": "pool/main/ca-certificates/ca-certificates_1_2026.12.03_all.deb",
+      "size": 103904,
+      "sha256": "dcd97ecadf86c9bdedd176cc28073eb792b208b0c25ab5fc29d0e140133f33de"
+    },
+    {
+      "archive": "clang_21.1.8-3_aarch64.deb",
+      "package": "clang",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/clang/clang_21.1.8-3_aarch64.deb",
+      "size": 30781076,
+      "sha256": "1149509a65fd05d6786ee7ec3f39bc94ebb128e1ec443dd0984a5f868dd692f4"
+    },
+    {
+      "archive": "cmake-curses-gui_4.5.1_aarch64.deb",
+      "package": "cmake-curses-gui",
+      "version": "4.5.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/cmake-curses-gui/cmake-curses-gui_4.5.1_aarch64.deb",
+      "size": 2621200,
+      "sha256": "3f62ab64ece264277cf8466cd5e07dbcb58484e2e7c06ac872b658fdc32143ea"
+    },
+    {
+      "archive": "cmake_4.5.1_aarch64.deb",
+      "package": "cmake",
+      "version": "4.5.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/cmake/cmake_4.5.1_aarch64.deb",
+      "size": 11208328,
+      "sha256": "18ec6707461eec1ae282c77fdd8d8723a47dccee00abdcdc6c73f6ce644bedee"
+    },
+    {
+      "archive": "coreutils_9.12_aarch64.deb",
+      "package": "coreutils",
+      "version": "9.12",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/coreutils/coreutils_9.12_aarch64.deb",
+      "size": 825896,
+      "sha256": "75127ac1bdb789619151e14ddb3b161cd94ee370e5b2de5412130ddf036a5a8d"
+    },
+    {
+      "archive": "curl_8.24.0_aarch64.deb",
+      "package": "curl",
+      "version": "8.24.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/curl/curl_8.24.0_aarch64.deb",
+      "size": 248036,
+      "sha256": "363053290027f9549fb66a0fea1604728ad25df513932441549e98dff53609e9"
+    },
+    {
+      "archive": "dash_0.5.13.6_aarch64.deb",
+      "package": "dash",
+      "version": "0.5.13.6",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/dash/dash_0.5.13.6_aarch64.deb",
+      "size": 70588,
+      "sha256": "a5ebae0789d4ef1221d88ef20f922be29d68d74a8d526e3674d5410d8d6fec61"
+    },
+    {
+      "archive": "dialog-static_1.3-20260721-0_aarch64.deb",
+      "package": "dialog-static",
+      "version": "1.3-20260721-0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/dialog-static/dialog-static_1.3-20260721-0_aarch64.deb",
+      "size": 93388,
+      "sha256": "87e34f6a8cf2ff8d0a350ef498bebaa58be2f14f5bf6ed229907d50dec95169b"
+    },
+    {
+      "archive": "dialog_1.3-20260721-0_aarch64.deb",
+      "package": "dialog",
+      "version": "1.3-20260721-0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/dialog/dialog_1.3-20260721-0_aarch64.deb",
+      "size": 100568,
+      "sha256": "b33138b73981764d312e870f837d00d7cec5a79d8813cd639aac43d55b42157c"
+    },
+    {
+      "archive": "diffutils_3.12-2_aarch64.deb",
+      "package": "diffutils",
+      "version": "3.12-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/diffutils/diffutils_3.12-2_aarch64.deb",
+      "size": 163188,
+      "sha256": "d8385f01d2451fb7c758c9c0e009ef2fe1dd1b5a2934814d78c92350d838c9b7"
+    },
+    {
+      "archive": "doxygen_1.18.0_aarch64.deb",
+      "package": "doxygen",
+      "version": "1.18.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/doxygen/doxygen_1.18.0_aarch64.deb",
+      "size": 10700852,
+      "sha256": "9cdf28200f359b4fdcfcfed19ff11ab6b3d1b9a4a76a7bd64974966ac06e0aa6"
+    },
+    {
+      "archive": "fdisk_2.42.4_aarch64.deb",
+      "package": "fdisk",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/fdisk/fdisk_2.42.4_aarch64.deb",
+      "size": 117180,
+      "sha256": "77ec51ad41cf85b3c16914c35a445dd10d516c69cfa2965297f08e277ee6ee6e"
+    },
+    {
+      "archive": "file_5.48-3_aarch64.deb",
+      "package": "file",
+      "version": "5.48-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/file/file_5.48-3_aarch64.deb",
+      "size": 17580,
+      "sha256": "8a2aad0bfc8e9e1dabef180ec2c05ef8ee83eba12d25c37ac7657478a44697fa"
+    },
+    {
+      "archive": "findutils_4.11.0_aarch64.deb",
+      "package": "findutils",
+      "version": "4.11.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/findutils/findutils_4.11.0_aarch64.deb",
+      "size": 261512,
+      "sha256": "fbfb453ff45f50e1aeba6fdd129d8a6b522ed80f30dd4009aa0a6413148fd3cc"
+    },
+    {
+      "archive": "fontconfig-static_2.18.4_aarch64.deb",
+      "package": "fontconfig-static",
+      "version": "2.18.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/fontconfig-static/fontconfig-static_2.18.4_aarch64.deb",
+      "size": 136140,
+      "sha256": "36d965f90f1802030e5ffe1504bc155f4c418e607b38af7b0da90d773744f7bf"
+    },
+    {
+      "archive": "fontconfig-utils_2.18.4_aarch64.deb",
+      "package": "fontconfig-utils",
+      "version": "2.18.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/fontconfig-utils/fontconfig-utils_2.18.4_aarch64.deb",
+      "size": 14636,
+      "sha256": "f4ee9d847e2ee78f82832e060bf9418543d6bb9e14e71747002fde15b2fe9967"
+    },
+    {
+      "archive": "fontconfig_2.18.4_aarch64.deb",
+      "package": "fontconfig",
+      "version": "2.18.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/fontconfig/fontconfig_2.18.4_aarch64.deb",
+      "size": 141036,
+      "sha256": "a9155470cb0c6e687a7b417df77ceebb022d8d6aea2fcf1f5af9497759c5625f"
+    },
+    {
+      "archive": "freetype-static_2.15.0_aarch64.deb",
+      "package": "freetype-static",
+      "version": "2.15.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/freetype-static/freetype-static_2.15.0_aarch64.deb",
+      "size": 312216,
+      "sha256": "2176bca0c97064dc8399237ec6313f5a053d840134d06540b71e9d1c449163e4"
+    },
+    {
+      "archive": "freetype_2.15.0_aarch64.deb",
+      "package": "freetype",
+      "version": "2.15.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/freetype/freetype_2.15.0_aarch64.deb",
+      "size": 421744,
+      "sha256": "ca68e73526a56aafde4f700d72eb12985fa9ca4193da32af9fd4cc1b34030fe4"
+    },
+    {
+      "archive": "g-ir-scanner_1.86.0-2_aarch64.deb",
+      "package": "g-ir-scanner",
+      "version": "1.86.0-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/g-ir-scanner/g-ir-scanner_1.86.0-2_aarch64.deb",
+      "size": 130584,
+      "sha256": "a6e4f51599b8ed58d3e18224549bb8a112148562ad43a859f219d201dcd8916c"
+    },
+    {
+      "archive": "gawk-static_5.4.2_aarch64.deb",
+      "package": "gawk-static",
+      "version": "5.4.2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/gawk-static/gawk-static_5.4.2_aarch64.deb",
+      "size": 25840,
+      "sha256": "63050dbdb553db9a49bc774329c64f15d96b6ad403f5abd5bb2eeaeec3d64771"
+    },
+    {
+      "archive": "gawk_5.4.2_aarch64.deb",
+      "package": "gawk",
+      "version": "5.4.2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/gawk/gawk_5.4.2_aarch64.deb",
+      "size": 929440,
+      "sha256": "87169aa7b1ffe738fe0008e60c4cf21a0b3337f6611b8536f3f69282b799dda0"
+    },
+    {
+      "archive": "gdbm-static_1.26-1_aarch64.deb",
+      "package": "gdbm-static",
+      "version": "1.26-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/gdbm-static/gdbm-static_1.26-1_aarch64.deb",
+      "size": 32040,
+      "sha256": "78fd0c0ed58e9f0e79b4f87e337c1e847d2ec41b72f8c5b45a9528af2747aa75"
+    },
+    {
+      "archive": "gdbm_1.26-1_aarch64.deb",
+      "package": "gdbm",
+      "version": "1.26-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/gdbm/gdbm_1.26-1_aarch64.deb",
+      "size": 150220,
+      "sha256": "a522d663d64abb0a0f0963abb7a79bb3e6fab78712cc2a76e9a4fd5de3321935"
+    },
+    {
+      "archive": "git-gitk_2.56.1-1_all.deb",
+      "package": "git-gitk",
+      "version": "2.56.1-1",
+      "architecture": "all",
+      "pool_path": "pool/main/git-gitk/git-gitk_2.56.1-1_all.deb",
+      "size": 145500,
+      "sha256": "6f3a8044d47d2c2bc7c218021611b6ab1ee25fb3fd5e6dcfaa8c7b7ed36520f3"
+    },
+    {
+      "archive": "git-gui_2.56.1-1_all.deb",
+      "package": "git-gui",
+      "version": "2.56.1-1",
+      "architecture": "all",
+      "pool_path": "pool/main/git-gui/git-gui_2.56.1-1_all.deb",
+      "size": 215628,
+      "sha256": "235a6d1174702114bd7a98c656e8f2fb19daaf10b0bce24c589dc8f7842ee7a3"
+    },
+    {
+      "archive": "git-svn_2.56.1-1_all.deb",
+      "package": "git-svn",
+      "version": "2.56.1-1",
+      "architecture": "all",
+      "pool_path": "pool/main/git-svn/git-svn_2.56.1-1_all.deb",
+      "size": 75548,
+      "sha256": "63fb4bdd990e38103e4366e4640d6b83d914b4fbe34220d057d445ca5489dd09"
+    },
+    {
+      "archive": "git_2.56.1-1_aarch64.deb",
+      "package": "git",
+      "version": "2.56.1-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/git/git_2.56.1-1_aarch64.deb",
+      "size": 4551244,
+      "sha256": "16831c8575e18903c1b833f11a869ea55476a6e9f2cdeab3d74a11f59b1020c7"
+    },
+    {
+      "archive": "glib-cross_2.90.2_all.deb",
+      "package": "glib-cross",
+      "version": "2.90.2",
+      "architecture": "all",
+      "pool_path": "pool/main/glib-cross/glib-cross_2.90.2_all.deb",
+      "size": 13315980,
+      "sha256": "62c34ae0bbea2dc6a07c08fdee5db480920b38acfe8edf9a4891abdf9d32275d"
+    },
+    {
+      "archive": "glib_2.90.2_aarch64.deb",
+      "package": "glib",
+      "version": "2.90.2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/glib/glib_2.90.2_aarch64.deb",
+      "size": 2573240,
+      "sha256": "a033206810c2258e403e9397f819d4fd8f74b0284b08c7a7799463ff954f0dd4"
+    },
+    {
+      "archive": "gobject-introspection_1.86.0-2_aarch64.deb",
+      "package": "gobject-introspection",
+      "version": "1.86.0-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/gobject-introspection/gobject-introspection_1.86.0-2_aarch64.deb",
+      "size": 203232,
+      "sha256": "d23aec74062fbd44b7f68efc9513a011d234ac93a9b09c06deca2fe298fe4962"
+    },
+    {
+      "archive": "grep_3.12-3_aarch64.deb",
+      "package": "grep",
+      "version": "3.12-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/grep/grep_3.12-3_aarch64.deb",
+      "size": 128464,
+      "sha256": "e735deb5058160a39c30205ebee78866da4a23b571b6c6317badc0cebdcd9655"
+    },
+    {
+      "archive": "gzip_1.15_aarch64.deb",
+      "package": "gzip",
+      "version": "1.15",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/gzip/gzip_1.15_aarch64.deb",
+      "size": 75828,
+      "sha256": "8d1d87169bb7df9748af0ad51ba16547d476266ab8fa821f4a985a296d4e6c1a"
+    },
+    {
+      "archive": "harfbuzz-icu_15.2.0_aarch64.deb",
+      "package": "harfbuzz-icu",
+      "version": "15.2.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/harfbuzz-icu/harfbuzz-icu_15.2.0_aarch64.deb",
+      "size": 5480,
+      "sha256": "c095577c648b20788590816db20d94abc6ae0982ecb39672814c07421e6a1824"
+    },
+    {
+      "archive": "harfbuzz-utils_15.2.0_aarch64.deb",
+      "package": "harfbuzz-utils",
+      "version": "15.2.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/harfbuzz-utils/harfbuzz-utils_15.2.0_aarch64.deb",
+      "size": 87072,
+      "sha256": "66a40e8e320d86ffc21ba88ef0509bcbd97a6f3b4fb2c8b063f14e572f3098c6"
+    },
+    {
+      "archive": "harfbuzz_15.2.0_aarch64.deb",
+      "package": "harfbuzz",
+      "version": "15.2.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/harfbuzz/harfbuzz_15.2.0_aarch64.deb",
+      "size": 994176,
+      "sha256": "cb97dfe2369a348d94d7fdcdbe88f2e4b6183c8fcf6dd2ba778f1fbf4ad79b04"
+    },
+    {
+      "archive": "iconv_1.19.1_aarch64.deb",
+      "package": "iconv",
+      "version": "1.19.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/iconv/iconv_1.19.1_aarch64.deb",
+      "size": 10208,
+      "sha256": "eacdacca82ed211ffce2af3d52d82f31267bf0637c1a53e06d195b0ac1b49f2e"
+    },
+    {
+      "archive": "icu-devtools_79.1_aarch64.deb",
+      "package": "icu-devtools",
+      "version": "79.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/icu-devtools/icu-devtools_79.1_aarch64.deb",
+      "size": 205368,
+      "sha256": "423dc401750dc4caafab7d9a89cf3dfad99def285ae3d220353de18b321dd7bc"
+    },
+    {
+      "archive": "jsoncpp-static_1.9.8_aarch64.deb",
+      "package": "jsoncpp-static",
+      "version": "1.9.8",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/jsoncpp-static/jsoncpp-static_1.9.8_aarch64.deb",
+      "size": 73104,
+      "sha256": "7c03796e2c6a98b138638aadee912d44f1bd05c252bafc30f4f8e0da2eb979c5"
+    },
+    {
+      "archive": "jsoncpp_1.9.8_aarch64.deb",
+      "package": "jsoncpp",
+      "version": "1.9.8",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/jsoncpp/jsoncpp_1.9.8_aarch64.deb",
+      "size": 96324,
+      "sha256": "c5edb938ad136980405796c39aadbd62ce78521d8eee42c41354e74baba88939"
+    },
+    {
+      "archive": "ldd_0.3-2_aarch64.deb",
+      "package": "ldd",
+      "version": "0.3-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/ldd/ldd_0.3-2_aarch64.deb",
+      "size": 1832,
+      "sha256": "85efa467fcbae425bf4072e404ee1a7a3424e27bb17ded36e587bb50d76d6158"
+    },
+    {
+      "archive": "less_710_aarch64.deb",
+      "package": "less",
+      "version": "710",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/less/less_710_aarch64.deb",
+      "size": 143496,
+      "sha256": "f5796eb26cfc41bde6a630609370b3999cdd8df8f530d15e0d63f3ebd5217f15"
+    },
+    {
+      "archive": "libacl-static_2.4.0_aarch64.deb",
+      "package": "libacl-static",
+      "version": "2.4.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libacl-static/libacl-static_2.4.0_aarch64.deb",
+      "size": 20204,
+      "sha256": "74d25568203970d9028cecb4ac3c311c7efac9cf0e65709b5e0f4fdfe2fd463a"
+    },
+    {
+      "archive": "libacl_2.4.0_aarch64.deb",
+      "package": "libacl",
+      "version": "2.4.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libacl/libacl_2.4.0_aarch64.deb",
+      "size": 123632,
+      "sha256": "8707bd0018b3ce54e08dd22551ccc00a203a33c3d2b3604c021879de805a8062"
+    },
+    {
+      "archive": "libandroid-execinfo-static_0.1-3_aarch64.deb",
+      "package": "libandroid-execinfo-static",
+      "version": "0.1-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-execinfo-static/libandroid-execinfo-static_0.1-3_aarch64.deb",
+      "size": 2412,
+      "sha256": "a0029a9e02d26404f472383c3d417636c93d3df17ad6149646d425d5adb16c29"
+    },
+    {
+      "archive": "libandroid-execinfo_0.1-3_aarch64.deb",
+      "package": "libandroid-execinfo",
+      "version": "0.1-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-execinfo/libandroid-execinfo_0.1-3_aarch64.deb",
+      "size": 15272,
+      "sha256": "c3110ab681ad4937624ae850b047116564730fc77e878ce9306f1944a019ea0e"
+    },
+    {
+      "archive": "libandroid-glob-static_0.6-3_aarch64.deb",
+      "package": "libandroid-glob-static",
+      "version": "0.6-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-glob-static/libandroid-glob-static_0.6-3_aarch64.deb",
+      "size": 4636,
+      "sha256": "c7205b8cf4344a2bb97415363699c3fbbb5738e68c8f3edc7759af1db166eb03"
+    },
+    {
+      "archive": "libandroid-glob_0.6-3_aarch64.deb",
+      "package": "libandroid-glob",
+      "version": "0.6-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-glob/libandroid-glob_0.6-3_aarch64.deb",
+      "size": 7080,
+      "sha256": "aee9695b847a4feb5e5ffa692fc65b9eeaac52441e779f1ff32ddabc6394f808"
+    },
+    {
+      "archive": "libandroid-posix-semaphore-static_0.1-4_aarch64.deb",
+      "package": "libandroid-posix-semaphore-static",
+      "version": "0.1-4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-posix-semaphore-static/libandroid-posix-semaphore-static_0.1-4_aarch64.deb",
+      "size": 2880,
+      "sha256": "0ea24d6e4ee3e5bbdb1818c410afd35f06ba1170a1dc1360233dc51c7ba2ab24"
+    },
+    {
+      "archive": "libandroid-posix-semaphore_0.1-4_aarch64.deb",
+      "package": "libandroid-posix-semaphore",
+      "version": "0.1-4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-posix-semaphore/libandroid-posix-semaphore_0.1-4_aarch64.deb",
+      "size": 4160,
+      "sha256": "7477701da1118dd83fbf77db46e73e9dfe9b0a10779bcef3690c729152904212"
+    },
+    {
+      "archive": "libandroid-selinux_14.0.0.11-2_aarch64.deb",
+      "package": "libandroid-selinux",
+      "version": "14.0.0.11-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-selinux/libandroid-selinux_14.0.0.11-2_aarch64.deb",
+      "size": 59236,
+      "sha256": "99d0c4cc38cc59e65be0d8a48602406596fa0c02cbfabe6593493c54ce0a7923"
+    },
+    {
+      "archive": "libandroid-shmem-static_0.7_aarch64.deb",
+      "package": "libandroid-shmem-static",
+      "version": "0.7",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-shmem-static/libandroid-shmem-static_0.7_aarch64.deb",
+      "size": 6044,
+      "sha256": "b921490ad7557821d6612d7c12533a7b417d9da9d42e1d93b1d947cf2dac926e"
+    },
+    {
+      "archive": "libandroid-shmem_0.7_aarch64.deb",
+      "package": "libandroid-shmem",
+      "version": "0.7",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb",
+      "size": 7280,
+      "sha256": "e01c510c2d1eaf4eb54bc60f802cfddef409c93b56a887865affdfb0d77ad0c4"
+    },
+    {
+      "archive": "libandroid-spawn-static_0.3_aarch64.deb",
+      "package": "libandroid-spawn-static",
+      "version": "0.3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-spawn-static/libandroid-spawn-static_0.3_aarch64.deb",
+      "size": 4040,
+      "sha256": "06705abce0d7f0e95968de9607db3ec5a1f3c4c1a3dc05e958c5b8ffe2f7a867"
+    },
+    {
+      "archive": "libandroid-spawn_0.3_aarch64.deb",
+      "package": "libandroid-spawn",
+      "version": "0.3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-spawn/libandroid-spawn_0.3_aarch64.deb",
+      "size": 16172,
+      "sha256": "d60e7991f3f5ae13a4ab28fc972f16ea46c6d272e9413a1beb63a80d3650a0e0"
+    },
+    {
+      "archive": "libandroid-support-static_29-1_aarch64.deb",
+      "package": "libandroid-support-static",
+      "version": "29-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-support-static/libandroid-support-static_29-1_aarch64.deb",
+      "size": 8644,
+      "sha256": "67789c5e8aadd0faa3de3ba2c656ade4ee4e8901fdfc33a790f9fef0885e97db"
+    },
+    {
+      "archive": "libandroid-support_29-1_aarch64.deb",
+      "package": "libandroid-support",
+      "version": "29-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-support/libandroid-support_29-1_aarch64.deb",
+      "size": 10996,
+      "sha256": "55caec2011e48674d5cf0eb16a1c0a1e1fdb311ddcaaca8c1dc9796fd1cbdda1"
+    },
+    {
+      "archive": "libandroid-utimes-static_0.4_aarch64.deb",
+      "package": "libandroid-utimes-static",
+      "version": "0.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-utimes-static/libandroid-utimes-static_0.4_aarch64.deb",
+      "size": 1704,
+      "sha256": "94ed62beb408ce33b4896dfaa22efeb6cba9313244e69cff0f8d7b58e32a4537"
+    },
+    {
+      "archive": "libandroid-utimes_0.4_aarch64.deb",
+      "package": "libandroid-utimes",
+      "version": "0.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libandroid-utimes/libandroid-utimes_0.4_aarch64.deb",
+      "size": 3184,
+      "sha256": "8eb0069d64938eda8d83fed358e9aff4d8afe320992e9e1e41b4a1542bc318fe"
+    },
+    {
+      "archive": "libarchive-static_3.8.11_aarch64.deb",
+      "package": "libarchive-static",
+      "version": "3.8.11",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libarchive-static/libarchive-static_3.8.11_aarch64.deb",
+      "size": 366580,
+      "sha256": "39515f9294e4adea21ce1e706867d9758fada02652964aca1a6bf347aee10c82"
+    },
+    {
+      "archive": "libarchive_3.8.11_aarch64.deb",
+      "package": "libarchive",
+      "version": "3.8.11",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libarchive/libarchive_3.8.11_aarch64.deb",
+      "size": 397304,
+      "sha256": "cf858b74232c3d50cd0ee297e505b3e15ff3c01395cd3842d06464260f833796"
+    },
+    {
+      "archive": "libblkid_2.42.4_aarch64.deb",
+      "package": "libblkid",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libblkid/libblkid_2.42.4_aarch64.deb",
+      "size": 128760,
+      "sha256": "d4ba3bfaf3107fbaa8fc41f972f61d57052f15d02d7acacbbf09573434c9f82d"
+    },
+    {
+      "archive": "libbz2_1.0.8-8_aarch64.deb",
+      "package": "libbz2",
+      "version": "1.0.8-8",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libbz2/libbz2_1.0.8-8_aarch64.deb",
+      "size": 26168,
+      "sha256": "a0078e50ac3d468ae0154258422dfad5d582eb07ecad628271d4222d0b3bd2ac"
+    },
+    {
+      "archive": "libc++_30_aarch64.deb",
+      "package": "libc++",
+      "version": "30",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libc++/libc++_30_aarch64.deb",
+      "size": 341708,
+      "sha256": "b619a6f729880084a8bd954dcb591142082397146068f7739baaa5d5e733f66e"
+    },
+    {
+      "archive": "libcairo_1.18.6_aarch64.deb",
+      "package": "libcairo",
+      "version": "1.18.6",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libcairo/libcairo_1.18.6_aarch64.deb",
+      "size": 488712,
+      "sha256": "a23da5ec9e3f6e1b5d9f2f77eb9be886f0bdd8f5791d2824174809a8d2ed4379"
+    },
+    {
+      "archive": "libcap-ng-static_2%3A1.0_aarch64.deb",
+      "package": "libcap-ng-static",
+      "version": "2:1.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libcap-ng-static/libcap-ng-static_2_1.0_aarch64.deb",
+      "size": 10532,
+      "sha256": "1d555a39510ee108998efac4ba837b28d67a6a68bb7c30bf6ba25f6c949d3c92"
+    },
+    {
+      "archive": "libcap-ng_2%3A1.0_aarch64.deb",
+      "package": "libcap-ng",
+      "version": "2:1.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libcap-ng/libcap-ng_2_1.0_aarch64.deb",
+      "size": 62600,
+      "sha256": "7b8c92bbebc7881778e617fd3c9d733686b7598a35051411b37fc62cb38574d8"
+    },
+    {
+      "archive": "libcompiler-rt_21.1.8-3_aarch64.deb",
+      "package": "libcompiler-rt",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libcompiler-rt/libcompiler-rt_21.1.8-3_aarch64.deb",
+      "size": 3021304,
+      "sha256": "7b716624dc2a34656d59e66986ffed7220257f71429636f75ea598fead2efde6"
+    },
+    {
+      "archive": "libcrypt_0.2-6_aarch64.deb",
+      "package": "libcrypt",
+      "version": "0.2-6",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libcrypt/libcrypt_0.2-6_aarch64.deb",
+      "size": 8876,
+      "sha256": "946f933559b1a13aa5c63e885db0e60c1504d8b270079f9091ae7bab06108752"
+    },
+    {
+      "archive": "libcurl-static_8.24.0_aarch64.deb",
+      "package": "libcurl-static",
+      "version": "8.24.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libcurl-static/libcurl-static_8.24.0_aarch64.deb",
+      "size": 448872,
+      "sha256": "8e2ce5c0a87da395efd5758fa12585e8ef6ec4f8afa59f1d81f42cf9cd18c1f2"
+    },
+    {
+      "archive": "libcurl_8.24.0_aarch64.deb",
+      "package": "libcurl",
+      "version": "8.24.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libcurl/libcurl_8.24.0_aarch64.deb",
+      "size": 1058108,
+      "sha256": "e76c5698a7af14769f5e9bf4dfd1ba9f84650b8818b96af84d10bba1df11221b"
+    },
+    {
+      "archive": "libedit-static_20260512-3.1-0_aarch64.deb",
+      "package": "libedit-static",
+      "version": "20260512-3.1-0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libedit-static/libedit-static_20260512-3.1-0_aarch64.deb",
+      "size": 77388,
+      "sha256": "53763c63914357cb280d4bf399ac599cbb470c78f25332d15b2e9c3ba1bc8d22"
+    },
+    {
+      "archive": "libedit_20260512-3.1-0_aarch64.deb",
+      "package": "libedit",
+      "version": "20260512-3.1-0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libedit/libedit_20260512-3.1-0_aarch64.deb",
+      "size": 87940,
+      "sha256": "bb9f57b8e16bf37ac7b87e959e92c9a0fcd2d1a728d7a8812301a579b8baecd0"
+    },
+    {
+      "archive": "libexpat-static_2.11.0_aarch64.deb",
+      "package": "libexpat-static",
+      "version": "2.11.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libexpat-static/libexpat-static_2.11.0_aarch64.deb",
+      "size": 64896,
+      "sha256": "58e1940686f8ec5b7e8adc871a53b328077b86c40e0cc598990e8671d3352c34"
+    },
+    {
+      "archive": "libexpat_2.11.0_aarch64.deb",
+      "package": "libexpat",
+      "version": "2.11.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libexpat/libexpat_2.11.0_aarch64.deb",
+      "size": 106112,
+      "sha256": "6724f3e2aae5df5e05f929613516a32b3c19f91eceb6c4321b229809a14b2939"
+    },
+    {
+      "archive": "libfdisk_2.42.4_aarch64.deb",
+      "package": "libfdisk",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libfdisk/libfdisk_2.42.4_aarch64.deb",
+      "size": 160100,
+      "sha256": "cd37a159882ccf2429dac75dab9f3430ee9679dd2bada20d9cc568fd8429d9c8"
+    },
+    {
+      "archive": "libffi-static_3.8.3_aarch64.deb",
+      "package": "libffi-static",
+      "version": "3.8.3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libffi-static/libffi-static_3.8.3_aarch64.deb",
+      "size": 19924,
+      "sha256": "55392cfdbb7cc08994d052a89b2aeb9efa2cdc024f4abd13ef2275c13ec107ce"
+    },
+    {
+      "archive": "libffi_3.8.3_aarch64.deb",
+      "package": "libffi",
+      "version": "3.8.3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libffi/libffi_3.8.3_aarch64.deb",
+      "size": 38124,
+      "sha256": "43b5b9524397d78ef4dcc0a07af9a41e61d2b3a2734ae19d39aa03c1a5bc2ffe"
+    },
+    {
+      "archive": "libgmp-static_6.3.0-2_aarch64.deb",
+      "package": "libgmp-static",
+      "version": "6.3.0-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libgmp-static/libgmp-static_6.3.0-2_aarch64.deb",
+      "size": 226532,
+      "sha256": "edf97e3e94599f39e700a030afef115c6edf7b8b74d2363973976997b09b88a6"
+    },
+    {
+      "archive": "libgmp_6.3.0-2_aarch64.deb",
+      "package": "libgmp",
+      "version": "6.3.0-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libgmp/libgmp_6.3.0-2_aarch64.deb",
+      "size": 328772,
+      "sha256": "acaf93d71584c14100bfc04a2cbd5cce980dffe3848f04b319aa7aa6d0aa25c6"
+    },
+    {
+      "archive": "libgraphite_1.3.15_aarch64.deb",
+      "package": "libgraphite",
+      "version": "1.3.15",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libgraphite/libgraphite_1.3.15_aarch64.deb",
+      "size": 82316,
+      "sha256": "68f85e72405ddaa7d1e4d6a9b1f0d4cc26585cc0cc5175e8f24e48b389ad08ee"
+    },
+    {
+      "archive": "libiconv-static_1.19.1_aarch64.deb",
+      "package": "libiconv-static",
+      "version": "1.19.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libiconv-static/libiconv-static_1.19.1_aarch64.deb",
+      "size": 559336,
+      "sha256": "d994be13e3dc9498822d7c95d0338bb4a0f214f734815a57d1fce54f97a22dfd"
+    },
+    {
+      "archive": "libiconv_1.19.1_aarch64.deb",
+      "package": "libiconv",
+      "version": "1.19.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libiconv/libiconv_1.19.1_aarch64.deb",
+      "size": 563640,
+      "sha256": "527bf95b86874663116e99feaabb45513ee126614fbf378e4c7de790c26ad871"
+    },
+    {
+      "archive": "libicu-static_79.1_aarch64.deb",
+      "package": "libicu-static",
+      "version": "79.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libicu-static/libicu-static_79.1_aarch64.deb",
+      "size": 10093032,
+      "sha256": "d9eb52f6afd5e79d98d32328e1b1fc0b010734c5448d8d083690732d422f9920"
+    },
+    {
+      "archive": "libicu_79.1_aarch64.deb",
+      "package": "libicu",
+      "version": "79.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libicu/libicu_79.1_aarch64.deb",
+      "size": 10312392,
+      "sha256": "b19db3c1d9bf01dab191df22cdcc96932a1b116523d25677bbc6625a8c801054"
+    },
+    {
+      "archive": "libllvm-static_21.1.8-3_aarch64.deb",
+      "package": "libllvm-static",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libllvm-static/libllvm-static_21.1.8-3_aarch64.deb",
+      "size": 89445620,
+      "sha256": "1dbb3562af877c90ae2b8cddaad3301aaaea1aa3e73e0376ae766f9888c2fcd7"
+    },
+    {
+      "archive": "libllvm_21.1.8-3_aarch64.deb",
+      "package": "libllvm",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libllvm/libllvm_21.1.8-3_aarch64.deb",
+      "size": 30881288,
+      "sha256": "b95eb1d61d08a702bb971a83c2eed6c072907922a65db0101589b3ef267e3660"
+    },
+    {
+      "archive": "liblz4_1.11.1_aarch64.deb",
+      "package": "liblz4",
+      "version": "1.11.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/liblz4/liblz4_1.11.1_aarch64.deb",
+      "size": 93932,
+      "sha256": "80ba5a021670bd3991275e6e04ff99dd81ab7cc8b55c57acbd7d8240a81b1507"
+    },
+    {
+      "archive": "liblzma-static_5.8.5_aarch64.deb",
+      "package": "liblzma-static",
+      "version": "5.8.5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/liblzma-static/liblzma-static_5.8.5_aarch64.deb",
+      "size": 91252,
+      "sha256": "c24387872e7916fdab64a5f943c5ee7b48d4d936745cfb7afe47c57e612c0ff7"
+    },
+    {
+      "archive": "liblzma_5.8.5_aarch64.deb",
+      "package": "liblzma",
+      "version": "5.8.5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/liblzma/liblzma_5.8.5_aarch64.deb",
+      "size": 198020,
+      "sha256": "6eec6a581da7c6057be6d3b5a8a5d1386143af0b614c98e023779511f0c237a9"
+    },
+    {
+      "archive": "liblzo-static_2.10-5_aarch64.deb",
+      "package": "liblzo-static",
+      "version": "2.10-5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/liblzo-static/liblzo-static_2.10-5_aarch64.deb",
+      "size": 34428,
+      "sha256": "7ca4389fe325645c293dd631e3b6d73e7358643309b8da1e551acdc94f4027a0"
+    },
+    {
+      "archive": "liblzo_2.10-5_aarch64.deb",
+      "package": "liblzo",
+      "version": "2.10-5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/liblzo/liblzo_2.10-5_aarch64.deb",
+      "size": 69632,
+      "sha256": "83784681907f85e937b0634f4bd00e9b0a0f8f83a393939af303674433fd3c30"
+    },
+    {
+      "archive": "libmagic-static_5.48-3_aarch64.deb",
+      "package": "libmagic-static",
+      "version": "5.48-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libmagic-static/libmagic-static_5.48-3_aarch64.deb",
+      "size": 69764,
+      "sha256": "65f02149ab7b6de58cc7c4aee341eb47fa694031b33257870bcdc300e502df71"
+    },
+    {
+      "archive": "libmagic_5.48-3_aarch64.deb",
+      "package": "libmagic",
+      "version": "5.48-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libmagic/libmagic_5.48-3_aarch64.deb",
+      "size": 397236,
+      "sha256": "5ecd00d081992ba08961153b2cc822559cd050f7c0c88a479c9211389642d333"
+    },
+    {
+      "archive": "libmount_2.42.4_aarch64.deb",
+      "package": "libmount",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libmount/libmount_2.42.4_aarch64.deb",
+      "size": 158836,
+      "sha256": "79c9aed8d28fe0331c9bbbc1a0e3b1db07c86619b86af6237c8dea878356f8af"
+    },
+    {
+      "archive": "libmpfr-static_4.2.2_aarch64.deb",
+      "package": "libmpfr-static",
+      "version": "4.2.2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libmpfr-static/libmpfr-static_4.2.2_aarch64.deb",
+      "size": 208036,
+      "sha256": "d95233c651bd255daba2877047a2416d1f734ae450604bcee61221babbd95a1d"
+    },
+    {
+      "archive": "libmpfr_4.2.2_aarch64.deb",
+      "package": "libmpfr",
+      "version": "4.2.2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libmpfr/libmpfr_4.2.2_aarch64.deb",
+      "size": 273328,
+      "sha256": "f2a8e1b854e31d12890390cff37567b3895986af7ad5dca57f25537c10742a7b"
+    },
+    {
+      "archive": "libnghttp2-static_1.71.0_aarch64.deb",
+      "package": "libnghttp2-static",
+      "version": "1.71.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libnghttp2-static/libnghttp2-static_1.71.0_aarch64.deb",
+      "size": 64668,
+      "sha256": "1f8e499dbdbc6312607318bda3f85e9150232bacf13f6152abc18646433d29c6"
+    },
+    {
+      "archive": "libnghttp2_1.71.0_aarch64.deb",
+      "package": "libnghttp2",
+      "version": "1.71.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libnghttp2/libnghttp2_1.71.0_aarch64.deb",
+      "size": 96436,
+      "sha256": "03407cffb2bc1988e2291e09e38f07b1aa98e89814c6613d0768a1e4deaeb285"
+    },
+    {
+      "archive": "libnghttp3-static_1.19.0_aarch64.deb",
+      "package": "libnghttp3-static",
+      "version": "1.19.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libnghttp3-static/libnghttp3-static_1.19.0_aarch64.deb",
+      "size": 63680,
+      "sha256": "2e0defc5a75dfd1a14a8993b7a80d33887137e6b2a1c65e17ed3db6f807c16fd"
+    },
+    {
+      "archive": "libnghttp3_1.19.0_aarch64.deb",
+      "package": "libnghttp3",
+      "version": "1.19.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libnghttp3/libnghttp3_1.19.0_aarch64.deb",
+      "size": 69888,
+      "sha256": "e64c2f8394a34c6e7f282fbc1e49d323e6a67e37722a56d6a618c6b0fb948b4e"
+    },
+    {
+      "archive": "libngtcp2-static_1.26.0_aarch64.deb",
+      "package": "libngtcp2-static",
+      "version": "1.26.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libngtcp2-static/libngtcp2-static_1.26.0_aarch64.deb",
+      "size": 154896,
+      "sha256": "209415b36813ce975abe082d39f2b2684b2a795b752fcbb10092f3299b490ddc"
+    },
+    {
+      "archive": "libngtcp2_1.26.0_aarch64.deb",
+      "package": "libngtcp2",
+      "version": "1.26.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libngtcp2/libngtcp2_1.26.0_aarch64.deb",
+      "size": 175156,
+      "sha256": "7db7423cae6d15e7319bfaa0a8bf375a7571eb16453e5bf9ca2cf9d9cef2ec1f"
+    },
+    {
+      "archive": "libpixman_0.46.4-1_aarch64.deb",
+      "package": "libpixman",
+      "version": "0.46.4-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libpixman/libpixman_0.46.4-1_aarch64.deb",
+      "size": 159208,
+      "sha256": "c37873e6052c59e314ddbc8d345cfeb7a9fcacecfe21e0354edd50483ab1f1e5"
+    },
+    {
+      "archive": "libpng-static_1.6.59_aarch64.deb",
+      "package": "libpng-static",
+      "version": "1.6.59",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libpng-static/libpng-static_1.6.59_aarch64.deb",
+      "size": 87048,
+      "sha256": "4c44f1c9c5836e6370037d434c6bf415f3b178626f039cdcbba48791c91b4dcb"
+    },
+    {
+      "archive": "libpng_1.6.59_aarch64.deb",
+      "package": "libpng",
+      "version": "1.6.59",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libpng/libpng_1.6.59_aarch64.deb",
+      "size": 195968,
+      "sha256": "60decb2c1dd210e279a66f567b96759a1d5b8d650ca05325e6ca59f83ba00862"
+    },
+    {
+      "archive": "libpolly_21.1.8-3_aarch64.deb",
+      "package": "libpolly",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libpolly/libpolly_21.1.8-3_aarch64.deb",
+      "size": 1227592,
+      "sha256": "81f7d8474ab4dc69e05f1c6737a05de1e519271b3d6f08771e065fda05be09bb"
+    },
+    {
+      "archive": "libsmartcols_2.42.4_aarch64.deb",
+      "package": "libsmartcols",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libsmartcols/libsmartcols_2.42.4_aarch64.deb",
+      "size": 103924,
+      "sha256": "1acbc812b186887fba68d731ac8294bce87780ec7c677a270eb22bc4767e1ca4"
+    },
+    {
+      "archive": "libsqlite-static_3.55.0_aarch64.deb",
+      "package": "libsqlite-static",
+      "version": "3.55.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libsqlite-static/libsqlite-static_3.55.0_aarch64.deb",
+      "size": 594104,
+      "sha256": "51db0653fccd3e8069a328d1b732a1b11149a067ce8b5d81ff172a47b2429c3e"
+    },
+    {
+      "archive": "libsqlite-tcl_3.55.0_aarch64.deb",
+      "package": "libsqlite-tcl",
+      "version": "3.55.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libsqlite-tcl/libsqlite-tcl_3.55.0_aarch64.deb",
+      "size": 570200,
+      "sha256": "ed64e3710b4ad7aa07a3feb7dd772a9421354983a9ad4e7f274f2be33d4a1f7a"
+    },
+    {
+      "archive": "libsqlite_3.55.0_aarch64.deb",
+      "package": "libsqlite",
+      "version": "3.55.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libsqlite/libsqlite_3.55.0_aarch64.deb",
+      "size": 691300,
+      "sha256": "5baa8c1bac57a8911544dbf3d09aed66e76b95798ca559f1dd4f91fdf0482889"
+    },
+    {
+      "archive": "libssh2-static_1.11.1-2_aarch64.deb",
+      "package": "libssh2-static",
+      "version": "1.11.1-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libssh2-static/libssh2-static_1.11.1-2_aarch64.deb",
+      "size": 111752,
+      "sha256": "a2fabb318f4231f47bd1215455fd60bea2d25d604cbac92dba4dac688acfa983"
+    },
+    {
+      "archive": "libssh2_1.11.1-2_aarch64.deb",
+      "package": "libssh2",
+      "version": "1.11.1-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libssh2/libssh2_1.11.1-2_aarch64.deb",
+      "size": 219296,
+      "sha256": "01306b3075aa0dd96dacb65a1d38cbc87fcd1e9871d1890f632c51b055d6283e"
+    },
+    {
+      "archive": "libuuid_2.42.4_aarch64.deb",
+      "package": "libuuid",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libuuid/libuuid_2.42.4_aarch64.deb",
+      "size": 15472,
+      "sha256": "730bbbf380051703b9ffc6921a444c52fdee08310fce954bd3fd61df16609600"
+    },
+    {
+      "archive": "libuv-static_1.53.0_aarch64.deb",
+      "package": "libuv-static",
+      "version": "1.53.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libuv-static/libuv-static_1.53.0_aarch64.deb",
+      "size": 295604,
+      "sha256": "62c2492834baa023741835eab0bfbd0f55c5320dd398fbae6944378b8019a0d9"
+    },
+    {
+      "archive": "libuv_1.53.0_aarch64.deb",
+      "package": "libuv",
+      "version": "1.53.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libuv/libuv_1.53.0_aarch64.deb",
+      "size": 84076,
+      "sha256": "f7a160ebbfaee269a77bc5e129e5ebe0c00e69b124d33c0af3dba0e8eee91d5f"
+    },
+    {
+      "archive": "libx11-static_1.8.14_aarch64.deb",
+      "package": "libx11-static",
+      "version": "1.8.14",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libx11-static/libx11-static_1.8.14_aarch64.deb",
+      "size": 568244,
+      "sha256": "9fc1493201df36c98b0e0794e83ae2d9342b4e0d8d62790c9eee151e717df697"
+    },
+    {
+      "archive": "libx11_1.8.14_aarch64.deb",
+      "package": "libx11",
+      "version": "1.8.14",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libx11/libx11_1.8.14_aarch64.deb",
+      "size": 1909832,
+      "sha256": "aeeb0ea9eb693489b252fbe5fb22c986957b208ec26b7107ac0cca84c63cc610"
+    },
+    {
+      "archive": "libxau_1.0.12-2_aarch64.deb",
+      "package": "libxau",
+      "version": "1.0.12-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxau/libxau_1.0.12-2_aarch64.deb",
+      "size": 9220,
+      "sha256": "5401d0bdf7a7d4a8438e75cba6e43d016e78c483fdfa65e71c916ed88c7530c2"
+    },
+    {
+      "archive": "libxcb-static_1.17.0-1_aarch64.deb",
+      "package": "libxcb-static",
+      "version": "1.17.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxcb-static/libxcb-static_1.17.0-1_aarch64.deb",
+      "size": 161684,
+      "sha256": "244d89ea82212516057bd35dfba8d1304da299dded5f26b7d02eef1447c92a5d"
+    },
+    {
+      "archive": "libxcb_1.17.0-1_aarch64.deb",
+      "package": "libxcb",
+      "version": "1.17.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxcb/libxcb_1.17.0-1_aarch64.deb",
+      "size": 917288,
+      "sha256": "8e4d6e481b4a951ba906b5b62c22669dec024c589bf21f8d7387fb12e64719a9"
+    },
+    {
+      "archive": "libxdmcp-static_1.1.5-2_aarch64.deb",
+      "package": "libxdmcp-static",
+      "version": "1.1.5-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxdmcp-static/libxdmcp-static_1.1.5-2_aarch64.deb",
+      "size": 7956,
+      "sha256": "9687458d258a61092359e265f8421ef70600bfa88695d0bbe88460cebceab84f"
+    },
+    {
+      "archive": "libxdmcp_1.1.5-2_aarch64.deb",
+      "package": "libxdmcp",
+      "version": "1.1.5-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxdmcp/libxdmcp_1.1.5-2_aarch64.deb",
+      "size": 24476,
+      "sha256": "af996a95f6581d015706170ea43637ad6001ee83c003ec7097d9faab55fc2141"
+    },
+    {
+      "archive": "libxext-static_1.3.7_aarch64.deb",
+      "package": "libxext-static",
+      "version": "1.3.7",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxext-static/libxext-static_1.3.7_aarch64.deb",
+      "size": 26012,
+      "sha256": "239e1d3bf84621f7edafa96e212d82985aa7de8174ab0e01ec0779457954ef27"
+    },
+    {
+      "archive": "libxext_1.3.7_aarch64.deb",
+      "package": "libxext",
+      "version": "1.3.7",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxext/libxext_1.3.7_aarch64.deb",
+      "size": 98156,
+      "sha256": "4e5865bf449629018c764bf4250dc462a8701a65395fd5075fe3c55383b17f4d"
+    },
+    {
+      "archive": "libxft-static_2.3.9-1_aarch64.deb",
+      "package": "libxft-static",
+      "version": "2.3.9-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxft-static/libxft-static_2.3.9-1_aarch64.deb",
+      "size": 36528,
+      "sha256": "0f218d59adb7f771a5fc05812d70d639e660cb66efa541a1aa6e83d0c0649836"
+    },
+    {
+      "archive": "libxft_2.3.9-1_aarch64.deb",
+      "package": "libxft",
+      "version": "2.3.9-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxft/libxft_2.3.9-1_aarch64.deb",
+      "size": 47936,
+      "sha256": "c84c97edc66493271716247affae3291fe3a5c96c4a3e50b63763263e932a836"
+    },
+    {
+      "archive": "libxml2-python_2.15.4-1_aarch64.deb",
+      "package": "libxml2-python",
+      "version": "2.15.4-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxml2-python/libxml2-python_2.15.4-1_aarch64.deb",
+      "size": 95388,
+      "sha256": "3acca0124d8a90d72acc4b4bb156a57f1ca03a3a2179a0a30df8f42b43ce32b0"
+    },
+    {
+      "archive": "libxml2-utils_2.15.4-1_aarch64.deb",
+      "package": "libxml2-utils",
+      "version": "2.15.4-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxml2-utils/libxml2-utils_2.15.4-1_aarch64.deb",
+      "size": 34204,
+      "sha256": "f717e2ac600aa2f928f68c73bbd58b8ece6d013496a7d2735e4e28242cba1d10"
+    },
+    {
+      "archive": "libxml2_2.15.4-1_aarch64.deb",
+      "package": "libxml2",
+      "version": "2.15.4-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxml2/libxml2_2.15.4-1_aarch64.deb",
+      "size": 442264,
+      "sha256": "bd01bf0788c2bbe2c55f0800c64e4913a1d1a2e1c4c7684333fa7d4f205e480b"
+    },
+    {
+      "archive": "libxrender_0.9.13_aarch64.deb",
+      "package": "libxrender",
+      "version": "0.9.13",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxrender/libxrender_0.9.13_aarch64.deb",
+      "size": 24764,
+      "sha256": "797bacc08f382efa666549667c64829532b603f93144e1becbc3c3705acccb2e"
+    },
+    {
+      "archive": "libxss-static_1.2.5_aarch64.deb",
+      "package": "libxss-static",
+      "version": "1.2.5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxss-static/libxss-static_1.2.5_aarch64.deb",
+      "size": 4416,
+      "sha256": "8259a274e2d1ba4df594a4672d3010e68123c2a9f221b103b8def110240bbca5"
+    },
+    {
+      "archive": "libxss_1.2.5_aarch64.deb",
+      "package": "libxss",
+      "version": "1.2.5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/libxss/libxss_1.2.5_aarch64.deb",
+      "size": 12056,
+      "sha256": "1e0d62ce5ef2202992d20854455a93b6fe8a9540b9efa7f2d5d1a6b0cb0e1d14"
+    },
+    {
+      "archive": "lld_21.1.8-3_aarch64.deb",
+      "package": "lld",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/lld/lld_21.1.8-3_aarch64.deb",
+      "size": 2809876,
+      "sha256": "642834af83445e2d5c835bf429562f98f63d2207b932a03131bac5d3f02218b6"
+    },
+    {
+      "archive": "lldb_21.1.8-3_aarch64.deb",
+      "package": "lldb",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/lldb/lldb_21.1.8-3_aarch64.deb",
+      "size": 5493788,
+      "sha256": "1368b072b94717401a046b92bea4eb1c864a7dbd7dd4901e552623a163ae284b"
+    },
+    {
+      "archive": "llvm-tools_21.1.8-3_aarch64.deb",
+      "package": "llvm-tools",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/llvm-tools/llvm-tools_21.1.8-3_aarch64.deb",
+      "size": 2384768,
+      "sha256": "04c5b732fcc707a6de94fe1b6b3e0a5d41d52322158f5d0e803d292694285142"
+    },
+    {
+      "archive": "llvm_21.1.8-3_aarch64.deb",
+      "package": "llvm",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/llvm/llvm_21.1.8-3_aarch64.deb",
+      "size": 14983844,
+      "sha256": "be29ffb753cb4c254a5460118a8aa0dd9795f7157eb308f524f080b554baa16a"
+    },
+    {
+      "archive": "lz4_1.11.1_aarch64.deb",
+      "package": "lz4",
+      "version": "1.11.1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/lz4/lz4_1.11.1_aarch64.deb",
+      "size": 102316,
+      "sha256": "7ca61308c15d4996229670d5cf2742bef24a3105ac1350a467e883d6cb978a14"
+    },
+    {
+      "archive": "make_4.4.1-1_aarch64.deb",
+      "package": "make",
+      "version": "4.4.1-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/make/make_4.4.1-1_aarch64.deb",
+      "size": 240548,
+      "sha256": "d263bc5d4ba698073fe2562a6e8fc43e0e079ad2a45512c2241a179a7cb7cf31"
+    },
+    {
+      "archive": "mlir_21.1.8-3_aarch64.deb",
+      "package": "mlir",
+      "version": "21.1.8-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/mlir/mlir_21.1.8-3_aarch64.deb",
+      "size": 29977236,
+      "sha256": "a911fb60c7a228e560d5b390e431bbb7463321417d008d5e7442bba9dc7978a3"
+    },
+    {
+      "archive": "mount-utils_2.42.4_aarch64.deb",
+      "package": "mount-utils",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/mount-utils/mount-utils_2.42.4_aarch64.deb",
+      "size": 152424,
+      "sha256": "5ed5f82f7ed0da51ee42d40a990aaa92bb76898b458ee69d74fe5d90962c84e7"
+    },
+    {
+      "archive": "ncurses-static_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "package": "ncurses-static",
+      "version": "6.6.20260307+really6.5.20250830",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/ncurses-static/ncurses-static_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "size": 154036,
+      "sha256": "999be1be6bf6dbfecf476393f5fd597db11814cf4f67c6de8347822e62894736"
+    },
+    {
+      "archive": "ncurses-ui-libs-static_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "package": "ncurses-ui-libs-static",
+      "version": "6.6.20260307+really6.5.20250830",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/ncurses-ui-libs-static/ncurses-ui-libs-static_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "size": 39488,
+      "sha256": "a29fb93b5563ddb6dd840cdb7c54c1e9b0d3211e1dee7db9bf69e9a227ab1de5"
+    },
+    {
+      "archive": "ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "package": "ncurses-ui-libs",
+      "version": "6.6.20260307+really6.5.20250830",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/ncurses-ui-libs/ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "size": 33024,
+      "sha256": "a19385f92ecf631783739e54a06e59bc35de4c6372eec5aedb5490b85f4ac37b"
+    },
+    {
+      "archive": "ncurses-utils_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "package": "ncurses-utils",
+      "version": "6.6.20260307+really6.5.20250830",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/ncurses-utils/ncurses-utils_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "size": 89076,
+      "sha256": "607b65e9a9e0e252dd03c2dfb79841607fee1e95873ee65a43ec406504e80aeb"
+    },
+    {
+      "archive": "ncurses_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "package": "ncurses",
+      "version": "6.6.20260307+really6.5.20250830",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "size": 557840,
+      "sha256": "84634602358140f4a7fd8ae763ff98f31aa1512810373dac7071013d0c850862"
+    },
+    {
+      "archive": "ndk-sysroot_30_aarch64.deb",
+      "package": "ndk-sysroot",
+      "version": "30",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/ndk-sysroot/ndk-sysroot_30_aarch64.deb",
+      "size": 1996384,
+      "sha256": "f1b1a342c2690658f2dca8df74b46304e52cbb974d6fa2915bfe0d1078103263"
+    },
+    {
+      "archive": "openssl-static_1%3A3.6.5_aarch64.deb",
+      "package": "openssl-static",
+      "version": "1:3.6.5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/openssl-static/openssl-static_1_3.6.5_aarch64.deb",
+      "size": 2644920,
+      "sha256": "e98e1f65b0d018ed263eb2c6aa8cf6d4c5ed8ad081ba20ffe95b759d3f21c610"
+    },
+    {
+      "archive": "openssl-tool_1%3A3.6.5_aarch64.deb",
+      "package": "openssl-tool",
+      "version": "1:3.6.5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/openssl-tool/openssl-tool_1_3.6.5_aarch64.deb",
+      "size": 277592,
+      "sha256": "e834da2f970d256f53540f056e94d13c18b03450b21934edf4b0048b796e6010"
+    },
+    {
+      "archive": "openssl_1%3A3.6.5_aarch64.deb",
+      "package": "openssl",
+      "version": "1:3.6.5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/openssl/openssl_1_3.6.5_aarch64.deb",
+      "size": 2484736,
+      "sha256": "7aed3177c62ff7c204f18e5763b881f9d498987e2c0341c068ec00cbc4c00208"
+    },
+    {
+      "archive": "pcre2-static_10.49_aarch64.deb",
+      "package": "pcre2-static",
+      "version": "10.49",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/pcre2-static/pcre2-static_10.49_aarch64.deb",
+      "size": 378908,
+      "sha256": "df301ffba8494ff0cc1e851512ceb779818669271d5ffc45e6f28cee96a9339e"
+    },
+    {
+      "archive": "pcre2_10.49_aarch64.deb",
+      "package": "pcre2",
+      "version": "10.49",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/pcre2/pcre2_10.49_aarch64.deb",
+      "size": 1001076,
+      "sha256": "4cb915761cc52dd1d8043e8a733551257f446d2763cc92def7c5110642a7c801"
+    },
+    {
+      "archive": "pcre2grep_10.49_aarch64.deb",
+      "package": "pcre2grep",
+      "version": "10.49",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/pcre2grep/pcre2grep_10.49_aarch64.deb",
+      "size": 34316,
+      "sha256": "ff906eb136e39e13f322ac0cb0ff9eeafae08cb8a6eeae1ae117a22797501e40"
+    },
+    {
+      "archive": "perl_5.44.0-1_aarch64.deb",
+      "package": "perl",
+      "version": "5.44.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/perl/perl_5.44.0-1_aarch64.deb",
+      "size": 15425756,
+      "sha256": "efd16b1d51c8e2120b24bc337cc8ef2061c1e9ee4b211fb4334a6c75c76e7d22"
+    },
+    {
+      "archive": "procps-static_4.0.7-2_aarch64.deb",
+      "package": "procps-static",
+      "version": "4.0.7-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/procps-static/procps-static_4.0.7-2_aarch64.deb",
+      "size": 53220,
+      "sha256": "ee972b236c8aab626abefbc9cf89ae867445717b465bbd8e8a942651d1ff3ab5"
+    },
+    {
+      "archive": "procps_4.0.7-2_aarch64.deb",
+      "package": "procps",
+      "version": "4.0.7-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/procps/procps_4.0.7-2_aarch64.deb",
+      "size": 226192,
+      "sha256": "c7ef11ee298aa90e5194799815d39c80f2774f4cd1a020324f3d454133b032eb"
+    },
+    {
+      "archive": "psmisc_23.7-1_aarch64.deb",
+      "package": "psmisc",
+      "version": "23.7-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/psmisc/psmisc_23.7-1_aarch64.deb",
+      "size": 93212,
+      "sha256": "1a4cbd4695766073910cffae5c5b60e6cdf3a3647e435ca8e55632a06a3e506a"
+    },
+    {
+      "archive": "python-ensurepip-wheels_3.14.10-2_all.deb",
+      "package": "python-ensurepip-wheels",
+      "version": "3.14.10-2",
+      "architecture": "all",
+      "pool_path": "pool/main/python-ensurepip-wheels/python-ensurepip-wheels_3.14.10-2_all.deb",
+      "size": 1741040,
+      "sha256": "4ed66e9b00ffaa9eb288d6a7f5db0511f139706046539dd7142f9ecb4f8eb16e"
+    },
+    {
+      "archive": "python-static_3.14.10-2_aarch64.deb",
+      "package": "python-static",
+      "version": "3.14.10-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/python-static/python-static_3.14.10-2_aarch64.deb",
+      "size": 7828640,
+      "sha256": "e292192adb88953dffc505b1e84d2c87ad419dbb43798b256a53b348e0db5776"
+    },
+    {
+      "archive": "python-tkinter_9.1.0-1_aarch64.deb",
+      "package": "python-tkinter",
+      "version": "9.1.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/python-tkinter/python-tkinter_9.1.0-1_aarch64.deb",
+      "size": 521600,
+      "sha256": "ce8daac161635000a48c8bb222e43246d07b6b0cd377c1f3b449e8fcb137f708"
+    },
+    {
+      "archive": "python-xcbgen_1.17.0-4_all.deb",
+      "package": "python-xcbgen",
+      "version": "1.17.0-4",
+      "architecture": "all",
+      "pool_path": "pool/main/python-xcbgen/python-xcbgen_1.17.0-4_all.deb",
+      "size": 15196,
+      "sha256": "c579d1a556743473b658ba4500f689fd8b0fe20b3653bf87ab6296b3fab09193"
+    },
+    {
+      "archive": "python_3.14.10-2_aarch64.deb",
+      "package": "python",
+      "version": "3.14.10-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/python/python_3.14.10-2_aarch64.deb",
+      "size": 4893340,
+      "sha256": "df0ba51a7a39fa9a4cc004ddcf02a4377588046a87511fc4349f726ce4edf4e7"
+    },
+    {
+      "archive": "pzstd_1.6.0_aarch64.deb",
+      "package": "pzstd",
+      "version": "1.6.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/pzstd/pzstd_1.6.0_aarch64.deb",
+      "size": 42944,
+      "sha256": "59b04123268500a74c8b25e191cdbd350f4b78625413174b250f7bfa87d4079b"
+    },
+    {
+      "archive": "readline-static_8.3.6_aarch64.deb",
+      "package": "readline-static",
+      "version": "8.3.6",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/readline-static/readline-static_8.3.6_aarch64.deb",
+      "size": 125168,
+      "sha256": "f2b456d9a4c6fffd6197eaa164a2eecd5046e46ed3d4244d5ee273e25b4d5fc8"
+    },
+    {
+      "archive": "readline_8.3.6_aarch64.deb",
+      "package": "readline",
+      "version": "8.3.6",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/readline/readline_8.3.6_aarch64.deb",
+      "size": 294040,
+      "sha256": "bb8a760ea5aea6b5e562d7031bb9504759be08c081a45bf1e4456c5ab873f4ac"
+    },
+    {
+      "archive": "resolv-conf_1.3-1_all.deb",
+      "package": "resolv-conf",
+      "version": "1.3-1",
+      "architecture": "all",
+      "pool_path": "pool/main/resolv-conf/resolv-conf_1.3-1_all.deb",
+      "size": 1020,
+      "sha256": "ffecb2bf467efdd95d13e4e8e10232697f57043bedafcc4f0b71490f6c004954"
+    },
+    {
+      "archive": "rhash-static_1.4.6-1_aarch64.deb",
+      "package": "rhash-static",
+      "version": "1.4.6-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/rhash-static/rhash-static_1.4.6-1_aarch64.deb",
+      "size": 128744,
+      "sha256": "cb94d1788ddf224c9b6ad068bf3c169ea8f0d721c948992541957e09f89962f4"
+    },
+    {
+      "archive": "rhash_1.4.6-1_aarch64.deb",
+      "package": "rhash",
+      "version": "1.4.6-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/rhash/rhash_1.4.6-1_aarch64.deb",
+      "size": 160500,
+      "sha256": "54c66ff7083fe27cec6f8c6867550baf3d8e617e3081d1534682b28f8f329233"
+    },
+    {
+      "archive": "sed_4.10_aarch64.deb",
+      "package": "sed",
+      "version": "4.10",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/sed/sed_4.10_aarch64.deb",
+      "size": 123816,
+      "sha256": "336d559ab21e5835b84ec27dfde352ff4df998b6846c05d28e66d03ec9c9126d"
+    },
+    {
+      "archive": "serf-static_1.3.10-2_aarch64.deb",
+      "package": "serf-static",
+      "version": "1.3.10-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/serf-static/serf-static_1.3.10-2_aarch64.deb",
+      "size": 39268,
+      "sha256": "a6dfc8f38a3081b032899704903a72e348e4a346e2a4d4505e7b794d5f130256"
+    },
+    {
+      "archive": "serf_1.3.10-2_aarch64.deb",
+      "package": "serf",
+      "version": "1.3.10-2",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/serf/serf_1.3.10-2_aarch64.deb",
+      "size": 47740,
+      "sha256": "7b54d06686d73150f8f52082d1f24c0fb27151a0d5fd96f0cd53f8c785ad55eb"
+    },
+    {
+      "archive": "sqlite_3.55.0_aarch64.deb",
+      "package": "sqlite",
+      "version": "3.55.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/sqlite/sqlite_3.55.0_aarch64.deb",
+      "size": 694580,
+      "sha256": "d4e30f3a0edb6993afc606471fbc1a22f3e207b1917061f5c87e24915a0464de"
+    },
+    {
+      "archive": "subversion-perl-static_1.15.0-1_aarch64.deb",
+      "package": "subversion-perl-static",
+      "version": "1.15.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/subversion-perl-static/subversion-perl-static_1.15.0-1_aarch64.deb",
+      "size": 15936,
+      "sha256": "8f78fd6685562baab86ac5f22a0b59a8cbe7008d4262826fdb235a74d8f53416"
+    },
+    {
+      "archive": "subversion-perl_1.15.0-1_aarch64.deb",
+      "package": "subversion-perl",
+      "version": "1.15.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/subversion-perl/subversion-perl_1.15.0-1_aarch64.deb",
+      "size": 791348,
+      "sha256": "d7afdf9af5cf83c261e815425792964616b1fea1466fb4f704dd87043cc44a16"
+    },
+    {
+      "archive": "subversion-static_1.15.0-1_aarch64.deb",
+      "package": "subversion-static",
+      "version": "1.15.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/subversion-static/subversion-static_1.15.0-1_aarch64.deb",
+      "size": 1146164,
+      "sha256": "6611098e44693d8e9f7f7a4f88dad355a11dc7e82e22b7b93aacdf21c2849881"
+    },
+    {
+      "archive": "subversion_1.15.0-1_aarch64.deb",
+      "package": "subversion",
+      "version": "1.15.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/subversion/subversion_1.15.0-1_aarch64.deb",
+      "size": 1400524,
+      "sha256": "e75833965a210319fd56895adc8ea98c3493c0ab5a6f238e9bc9d36be796a94a"
+    },
+    {
+      "archive": "tar_1.35-3_aarch64.deb",
+      "package": "tar",
+      "version": "1.35-3",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/tar/tar_1.35-3_aarch64.deb",
+      "size": 345544,
+      "sha256": "d73c85cd59afd1724d715be671c50fb07394bc45f9c82cb112b83e821b06f26b"
+    },
+    {
+      "archive": "tcl_9.1.0_aarch64.deb",
+      "package": "tcl",
+      "version": "9.1.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/tcl/tcl_9.1.0_aarch64.deb",
+      "size": 2577960,
+      "sha256": "a4061849ec62192ee00df1761236b961ad67400fad6822615b1e268356067c31"
+    },
+    {
+      "archive": "termux-am-socket_1.5.0-1_aarch64.deb",
+      "package": "termux-am-socket",
+      "version": "1.5.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/termux-am-socket/termux-am-socket_1.5.0-1_aarch64.deb",
+      "size": 16364,
+      "sha256": "747352e2c81168f8ea3f3819bdb3b274ae5bcec75986f46041995a9382c3c080"
+    },
+    {
+      "archive": "termux-am_0.8.1_all.deb",
+      "package": "termux-am",
+      "version": "0.8.1",
+      "architecture": "all",
+      "pool_path": "pool/main/termux-am/termux-am_0.8.1_all.deb",
+      "size": 575996,
+      "sha256": "d84ce87328719b806e59baec2203f694c8eabf3be67be59e26bad93ea714c14a"
+    },
+    {
+      "archive": "termux-core-static_0.4.0-1_aarch64.deb",
+      "package": "termux-core-static",
+      "version": "0.4.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/termux-core-static/termux-core-static_0.4.0-1_aarch64.deb",
+      "size": 20116,
+      "sha256": "f2ef5819c065c7ce1af9ae60ae4a9ecb2e43aacc25bfa38ed37801a7369f8925"
+    },
+    {
+      "archive": "termux-core_0.4.0-1_aarch64.deb",
+      "package": "termux-core",
+      "version": "0.4.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/termux-core/termux-core_0.4.0-1_aarch64.deb",
+      "size": 198416,
+      "sha256": "e67d335e9e4beaedcfb9eab863c836831747340710fc20e76c9b924c15ccdd0b"
+    },
+    {
+      "archive": "termux-exec-static_1%3A2.5.0-1_aarch64.deb",
+      "package": "termux-exec-static",
+      "version": "1:2.5.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/termux-exec-static/termux-exec-static_1_2.5.0-1_aarch64.deb",
+      "size": 10568,
+      "sha256": "e67ad7f01615c6167ac627cf3803ed7df8fc2f0ffec8885a25b9b2863aeb0dfc"
+    },
+    {
+      "archive": "termux-exec_1%3A2.5.0-1_aarch64.deb",
+      "package": "termux-exec",
+      "version": "1:2.5.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/termux-exec/termux-exec_1_2.5.0-1_aarch64.deb",
+      "size": 286656,
+      "sha256": "71cbd8f8b13e9e5fad059d89838dfe963219149b31b3cd47b602be0139732651"
+    },
+    {
+      "archive": "termux-tools_1.46.0+really1.45.0-1_aarch64.deb",
+      "package": "termux-tools",
+      "version": "1.46.0+really1.45.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/termux-tools/termux-tools_1.46.0+really1.45.0-1_aarch64.deb",
+      "size": 33640,
+      "sha256": "00849c1830641e65a57cfe7cd28683d488b286c48b1e14a38a9b48841fbf3995"
+    },
+    {
+      "archive": "tk_9.1.0-1_aarch64.deb",
+      "package": "tk",
+      "version": "9.1.0-1",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/tk/tk_9.1.0-1_aarch64.deb",
+      "size": 2197828,
+      "sha256": "ac9ba57d3391823bc024f6219cb24083b1ef2c4a753dba1ca86157e563ff5538"
+    },
+    {
+      "archive": "ttf-dejavu_2.37-8_all.deb",
+      "package": "ttf-dejavu",
+      "version": "2.37-8",
+      "architecture": "all",
+      "pool_path": "pool/main/ttf-dejavu/ttf-dejavu_2.37-8_all.deb",
+      "size": 2460324,
+      "sha256": "f27f47579f83f58784b3f8e474dcf802ad4f0754663af0973db9111c168f0b11"
+    },
+    {
+      "archive": "utf8proc-static_2.12.0_aarch64.deb",
+      "package": "utf8proc-static",
+      "version": "2.12.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/utf8proc-static/utf8proc-static_2.12.0_aarch64.deb",
+      "size": 49976,
+      "sha256": "edad80cc6da55159e401194a513d5aa5b711f90939ec9ffffed6f9ae63586180"
+    },
+    {
+      "archive": "utf8proc_2.12.0_aarch64.deb",
+      "package": "utf8proc",
+      "version": "2.12.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/utf8proc/utf8proc_2.12.0_aarch64.deb",
+      "size": 60784,
+      "sha256": "800e30bc564c10bcce5ecf2a2fd2d7aec39ea5db1a7df8c8d2bd1f491aabb18e"
+    },
+    {
+      "archive": "util-linux-static_2.42.4_aarch64.deb",
+      "package": "util-linux-static",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/util-linux-static/util-linux-static_2.42.4_aarch64.deb",
+      "size": 439160,
+      "sha256": "26a2380855698946c5cf687cc3cf3bbee58ce89fa8b6181feb6fd81313c4704c"
+    },
+    {
+      "archive": "util-linux_2.42.4_aarch64.deb",
+      "package": "util-linux",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/util-linux/util-linux_2.42.4_aarch64.deb",
+      "size": 798436,
+      "sha256": "5b2c887ce5a055d43a9a62c1bc0d1eb33f1684482a5318d3d3c3502c6273e6ac"
+    },
+    {
+      "archive": "uuid-utils_2.42.4_aarch64.deb",
+      "package": "uuid-utils",
+      "version": "2.42.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/uuid-utils/uuid-utils_2.42.4_aarch64.deb",
+      "size": 41932,
+      "sha256": "0f2ec734ed462c8ba858dd848adeebe8cbdf897912bcb5ed9e8d177bcce680b6"
+    },
+    {
+      "archive": "xcb-proto_1.17.0-4_all.deb",
+      "package": "xcb-proto",
+      "version": "1.17.0-4",
+      "architecture": "all",
+      "pool_path": "pool/main/xcb-proto/xcb-proto_1.17.0-4_all.deb",
+      "size": 78620,
+      "sha256": "ae23e3fb64a1a5c66324b13bac6fc60e06604a9201518d95b2320eaf6cebc035"
+    },
+    {
+      "archive": "xorg-util-macros_1.20.2_all.deb",
+      "package": "xorg-util-macros",
+      "version": "1.20.2",
+      "architecture": "all",
+      "pool_path": "pool/main/xorg-util-macros/xorg-util-macros_1.20.2_all.deb",
+      "size": 21964,
+      "sha256": "9b7dd394899c918132d3825a12b763afc8540d40b6c13a608742ddd7121abcae"
+    },
+    {
+      "archive": "xorgproto_2026.1_all.deb",
+      "package": "xorgproto",
+      "version": "2026.1",
+      "architecture": "all",
+      "pool_path": "pool/main/xorgproto/xorgproto_2026.1_all.deb",
+      "size": 249780,
+      "sha256": "ecdccb6205c901f11b8f9d4fcac50b419f714d3d1feea1b67a3fa4eaf8e02bf4"
+    },
+    {
+      "archive": "xtrans_1.6.0_all.deb",
+      "package": "xtrans",
+      "version": "1.6.0",
+      "architecture": "all",
+      "pool_path": "pool/main/xtrans/xtrans_1.6.0_all.deb",
+      "size": 39916,
+      "sha256": "bd3a305eab601fafccdc1c344dcb043d44515601ca9c881302891a3d8ab190b1"
+    },
+    {
+      "archive": "xz-utils_5.8.5_aarch64.deb",
+      "package": "xz-utils",
+      "version": "5.8.5",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/xz-utils/xz-utils_5.8.5_aarch64.deb",
+      "size": 71424,
+      "sha256": "3bc456c4f7c3d24985ed7b2bfb766851bed8a20dfe08a4096c4a6c0fe69510bb"
+    },
+    {
+      "archive": "zlib-static_1.4_aarch64.deb",
+      "package": "zlib-static",
+      "version": "1.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/zlib-static/zlib-static_1.4_aarch64.deb",
+      "size": 35932,
+      "sha256": "1d83098474ce464e072da46237962012dd3d1a2bd9040fa06190cc2a6fcdcde6"
+    },
+    {
+      "archive": "zlib_1.4_aarch64.deb",
+      "package": "zlib",
+      "version": "1.4",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/zlib/zlib_1.4_aarch64.deb",
+      "size": 63776,
+      "sha256": "12675a6ad660ec35b7627631f771c4e8c1fb97cc950ddc6eebe2e1acfb1cbea0"
+    },
+    {
+      "archive": "zstd_1.6.0_aarch64.deb",
+      "package": "zstd",
+      "version": "1.6.0",
+      "architecture": "aarch64",
+      "pool_path": "pool/main/zstd/zstd_1.6.0_aarch64.deb",
+      "size": 321344,
+      "sha256": "d3bc6174a32bc5c8c12abedf2469e779bf49efb283c7e7d6b618a7554bc7f8ef"
+    }
+  ],
+  "indexes": [
+    "main/binary-aarch64/Packages",
+    "main/binary-aarch64/Packages.gz"
+  ]
+}
