@@ -372,6 +372,14 @@ def device_errors(
         errors.append("Device proof does not match the APK under test (apk_sha256)")
     if expected_commit is not None and report.get("commit") != expected_commit:
         errors.append("Device proof does not match the expected commit")
+    device = report.get("device") or {}
+    abis = {
+        token.strip().lower()
+        for token in str(device.get("ro.product.cpu.abilist", "")).split(",")
+        if token.strip()
+    }
+    if not abis.intersection({"arm64-v8a", "arm64", "aarch64"}):
+        errors.append("Device proof does not record an ARM64/aarch64 ABI")
     checks = report.get("checks") or {}
     required = {
         "apt_update",

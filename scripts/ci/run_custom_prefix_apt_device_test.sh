@@ -92,7 +92,8 @@ echo "=== upgrade attempt ==="
 apt-get install --only-upgrade -y "@UPGRADE@"
 echo "=== installed paths ==="
 for package in coreutils clang git python make cmake; do
-  dpkg -L "$package" | while IFS= read -r path; do
+  paths=$(dpkg -L "$package")
+  printf '%s\n' "$paths" | while IFS= read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
       "$PREFIX"|"$PREFIX"/*) ;;

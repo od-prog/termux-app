@@ -26,6 +26,11 @@ on:
         required: true
         default: true
         type: boolean
+      scripts_ref:
+        description: Git ref containing the workflow scripts (defaults to the dispatched ref)
+        required: false
+        default: ""
+        type: string
   workflow_call:
     inputs:
       build_run_id:
@@ -51,6 +56,11 @@ on:
         required: false
         default: true
         type: boolean
+      scripts_ref:
+        description: Git ref containing the workflow scripts (defaults to the caller ref)
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -72,6 +82,7 @@ jobs:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.scripts_ref || github.ref }}
           fetch-depth: 0
 
       - name: Set up Python

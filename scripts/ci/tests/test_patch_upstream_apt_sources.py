@@ -80,8 +80,12 @@ class KeyringPatchTests(unittest.TestCase):
 class BootstrapPatchTests(unittest.TestCase):
     def test_defaults_package_manager_to_apt(self):
         patched = patch_package_manager(PROPERTIES_ANCHOR + "next\n")
-        self.assertIn('export TERMUX_PACKAGE_MANAGER="${TERMUX_PACKAGE_MANAGER:-apt}"', patched)
-        self.assertLess(patched.index("TERMUX_PACKAGE_MANAGER"), patched.index("next"))
+        self.assertEqual(
+            patched,
+            PROPERTIES_ANCHOR
+            + 'export TERMUX_PACKAGE_MANAGER="${TERMUX_PACKAGE_MANAGER:-apt}"\n'
+            + "next\n",
+        )
 
     def test_bootstrap_patch_is_idempotent(self):
         once = patch_package_manager(PROPERTIES_ANCHOR)

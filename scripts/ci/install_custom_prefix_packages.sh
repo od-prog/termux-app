@@ -58,6 +58,9 @@ case "$TARGET_PACKAGE" in
     git|coreutils) ;;
     *) fail "Unsupported functional proof target: $TARGET_PACKAGE" ;;
 esac
+if [ "$NETWORK_TEST" = "1" ] && [ "$TARGET_PACKAGE" != "git" ]; then
+    fail "network_test is only supported for target_package=git"
+fi
 log "prefix: $CUSTOM_PREFIX"
 log "official prefix: $OFFICIAL_PREFIX"
 log "system target: $(readlink /system 2>/dev/null || true)"
@@ -213,9 +216,11 @@ run_coreutils_proof() {
     rm -rf "$work"
     mkdir -p "$work"
     cd "$work" || fail "Cannot enter $work"
-    ls_bin="$(command -v ls)"
-    test "$ls_bin" = "$CUSTOM_PREFIX/bin/ls" \
-        || fail "ls resolves outside the custom prefix: $ls_bin"
+    for utility in ls sort cp cmp sha256sum find head tr cut; do
+        utility_bin="$(command -v "$utility" 2>/dev/null || true)"
+        test "$utility_bin" = "$CUSTOM_PREFIX/bin/$utility" \
+            || fail "$utility resolves outside the custom prefix: $utility_bin"
+    done
     ls_version="$(ls --version | head -n 1)"
     printf 'beta\nalpha\ngamma\n' > input.txt
     sorted="$(sort input.txt | tr '\n' ' ')"

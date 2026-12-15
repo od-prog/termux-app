@@ -270,6 +270,41 @@ class AptEvidenceTests(unittest.TestCase):
                 )
             self.assertTrue(any("bad signature" in error for error in errors))
 
+    def test_rejects_wrong_suite_architecture_prefix_and_repository_url(self):
+        cases = (
+            ("suite", "testing", "APT manifest suite is"),
+            ("architecture", "arm64", "APT manifest architecture is"),
+            ("prefix", "/data/data/com.termux/files/usr", "APT manifest prefix is"),
+            ("repository_url", "https://example.invalid/apt", "APT manifest repository_url is"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                with tempfile.TemporaryDirectory() as temp:
+                    evidence, keyring, release, _ = self._evidence(
+                        Path(temp), **{field: value}
+                    )
+                    with mock.patch.object(
+                        gate, "gpg_decrypt", return_value=(release, None)
+                    ):
+                        errors = gate.apt_evidence_errors(
+                            evidence, keyring=keyring, repo_url=URL,
+                            expected_commit=COMMIT, expected_source_ref=SOURCE_REF,
+                        )
+                    self.assertTrue(
+                        any(expected in error for error in errors),
+                        f"missing {expected!r} in {errors}",
+                    )
+
+    def test_rejects_missing_inrelease(self):
+        with tempfile.TemporaryDirectory() as temp:
+            evidence, keyring, _, inrelease = self._evidence(Path(temp))
+            inrelease.unlink()
+            errors = gate.apt_evidence_errors(
+                evidence, keyring=keyring, repo_url=URL,
+                expected_commit=COMMIT, expected_source_ref=SOURCE_REF,
+            )
+            self.assertIn("missing signed InRelease metadata", "\n".join(errors))
+
     def test_rejects_commit_manifest_index_and_release_drift(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -336,6 +371,7 @@ class DeviceTests(unittest.TestCase):
             "prefix": PREFIX,
             "commit": COMMIT,
             "apk_sha256": "d" * 64,
+            "device": {"ro.product.cpu.abilist": "arm64-v8a,armeabi-v7a,armeabi"},
             "checks": checks,
         }
         report.update(overrides)
@@ -374,6 +410,15 @@ class DeviceTests(unittest.TestCase):
             joined = "\n".join(errors)
             self.assertIn("apk_sha256", joined)
             self.assertIn("expected commit", joined)
+
+    def test_rejects_non_arm64_device_abi(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self._report(
+                Path(temp),
+                device={"ro.product.cpu.abilist": "x86_64,armeabi-v7a,armeabi"},
+            )
+            errors = gate.device_errors(path, require=True)
+            self.assertIn("ARM64/aarch64 ABI", "\n".join(errors))
 
     def test_requires_evidence_when_requested_and_rejects_explicit_missing_path(self):
         self.assertTrue(gate.device_errors(None, require=True))

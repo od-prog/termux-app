@@ -172,16 +172,21 @@ marked workstation-ready. It checks:
   manifest contains the custom identity.
 - The embedded bootstrap has exactly one active `sources.list` entry, scoped with
   `signed-by` to the committed key, pointing only at the custom repository, with
-  `stable main` and `aarch64`.
+  `stable main`; the architecture is checked via `TERMUX_PACKAGE_ARCH=aarch64`
+  in the second-stage script.
 - The bootstrap keyring matches the committed public keyring byte for byte and
   the second-stage script has no unsubstituted placeholders and initializes
   `TERMUX_PACKAGE_MANAGER=apt` / `TERMUX_PACKAGE_ARCH=aarch64`.
 - APT evidence manifest matches the requested repository, commit, and source
-  ref, and `InRelease` verifies against the committed keyring.
-- A clean-device report exists with all installation, dependency, binary,
-  upgrade, prefix, and official-repository checks passing.
+  ref; `InRelease` verifies against the committed keyring; Release index
+  checksums, manifest-to-index archive hashes, required packages, and index
+  coverage all match.
+- A clean-device report exists with an ARM64/aarch64 ABI and all installation,
+  dependency, binary, upgrade, prefix, and official-repository checks passing.
 
-Unsigned or checksum-invalid metadata, official-prefix repository references,
-unexpected suite/component/key changes, and missing provenance or device
-evidence fail the job. The gate writes a report artifact with the APK and
-bootstrap SHA-256 plus the pinned source revision.
+Unsigned metadata (when `InRelease` does not verify against the committed
+keyring), checksum-invalid indexes or manifest-to-index archive hashes,
+official-prefix repository references, unexpected suite/component/architecture/
+prefix/key values, and missing provenance fields or device evidence fail the
+job. The gate writes a report artifact with the APK and bootstrap SHA-256 plus
+the pinned source revision.
