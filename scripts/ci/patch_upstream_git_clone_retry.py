@@ -6,6 +6,8 @@ import hashlib
 import sys
 from pathlib import Path
 
+GIT_SOURCE_ANCHOR = 'TERMUX_PKG_SRCURL="https://mirrors.kernel.org/pub/software/scm/git/git-${TERMUX_PKG_VERSION}.tar.xz"'
+GIT_SOURCE_REPLACEMENT = 'TERMUX_PKG_SRCURL="https://www.kernel.org/pub/software/scm/git/git-${TERMUX_PKG_VERSION}.tar.xz"'
 ANCHOR = "termux_git_clone_src() {\n"
 CLONE_ANCHOR = '''\t\trm -rf "$TMP_CHECKOUT"
 \t\tgit clone \\
@@ -69,6 +71,20 @@ def patch_text(source: str) -> str:
             raise SystemExit(f"Patched Git retry validation failed for: {marker}")
     return patched
 
+def patch_git_source_text(source: str) -> str:
+    if source.count(GIT_SOURCE_ANCHOR) != 1:
+        if GIT_SOURCE_REPLACEMENT in source:
+            raise SystemExit("The canonical Git source mirror patch is already present; refusing to patch twice.")
+        raise SystemExit("Expected exactly one pinned upstream Git source URL; upstream source drift was detected.")
+    patched = source.replace(GIT_SOURCE_ANCHOR, GIT_SOURCE_REPLACEMENT, 1)
+    for marker in (
+        GIT_SOURCE_REPLACEMENT,
+        'TERMUX_PKG_SHA256=f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f',
+    ):
+        if patched.count(marker) != 1:
+            raise SystemExit(f"Patched Git source validation failed for: {marker}")
+    return patched
+
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit("Usage: patch_upstream_git_clone_retry.py <termux_git_clone_src.sh>")
@@ -76,8 +92,16 @@ def main() -> None:
     source = path.read_text(encoding="utf-8")
     patched = patch_text(source)
     path.write_text(patched, encoding="utf-8")
+    git_source = Path("packages/git/build.sh")
+    if not git_source.is_file():
+        raise SystemExit(f"Pinned upstream Git build script is missing: {git_source}")
+    git_source_text = git_source.read_text(encoding="utf-8")
+    patched_git_source = patch_git_source_text(git_source_text)
+    git_source.write_text(patched_git_source, encoding="utf-8")
     print(f"Patched bounded transient Git source-fetch retries: {path}")
     print(f"SHA256: {hashlib.sha256(patched.encode('utf-8')).hexdigest()}")
+    print(f"Patched pinned Git source mirror: {git_source}")
+    print(f"SHA256: {hashlib.sha256(patched_git_source.encode('utf-8')).hexdigest()}")
 
 if __name__ == "__main__":
     main()

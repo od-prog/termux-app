@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from patch_upstream_git_clone_retry import patch_text
+from patch_upstream_git_clone_retry import patch_git_source_text, patch_text
 
 
 def upstream_source():
@@ -19,6 +19,13 @@ def upstream_source():
 \t\t\t"$termux_pkg_srcurl" \\
 \t\t\t"$TMP_CHECKOUT"
 }
+'''
+
+
+def git_package_source():
+    return '''TERMUX_PKG_VERSION="2.56.1"
+TERMUX_PKG_SRCURL="https://mirrors.kernel.org/pub/software/scm/git/git-${TERMUX_PKG_VERSION}.tar.xz"
+TERMUX_PKG_SHA256=f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f
 '''
 
 
@@ -47,6 +54,21 @@ class GitCloneRetryPatchTests(unittest.TestCase):
         patched = patch_text(upstream_source())
         with self.assertRaises(SystemExit):
             patch_text(patched)
+
+    def test_pins_git_source_to_canonical_kernel_mirror(self):
+        patched = patch_git_source_text(git_package_source())
+        self.assertIn('TERMUX_PKG_SRCURL="https://www.kernel.org/pub/software/scm/git/git-${TERMUX_PKG_VERSION}.tar.xz"', patched)
+        self.assertNotIn("mirrors.kernel.org", patched)
+        self.assertIn("TERMUX_PKG_SHA256=f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f", patched)
+
+    def test_git_source_patch_refuses_drift(self):
+        with self.assertRaises(SystemExit):
+            patch_git_source_text('TERMUX_PKG_SRCURL="https://example.invalid/git.tar.xz"\n')
+
+    def test_git_source_patch_refuses_double_patch(self):
+        patched = patch_git_source_text(git_package_source())
+        with self.assertRaises(SystemExit):
+            patch_git_source_text(patched)
 
 
 if __name__ == "__main__":
