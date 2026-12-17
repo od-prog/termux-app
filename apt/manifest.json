@@ -7,11 +7,11 @@
   "prefix": "/data/data/com.termux.dev/files/usr",
   "source_ref": "4ab6d15787bd8e7bf697f78e73c008bad0037c55",
   "builder_digest": "sha256:670ab362bcc1d35872370544e2df3d413fb227c9ac15bbb28caa88eb65938dd8",
-  "workflow_hash": "abcaae86a989e167e80259121b201eda059ecc4ac6726e5f3d2e1a159bf0aa90",
-  "commit": "0661606dbdb5b45a722bad2f4a414a17f769c23d",
-  "run_id": "49289236309",
+  "workflow_hash": "5393bc35f37271e5c3ba843109fcab26269caa91c6dbbb81f0693a0dee33e034",
+  "commit": "7329cb9068385c29dac03010f9240fef3129204d",
+  "run_id": "49904620841",
   "run_attempt": "1",
-  "generated_at": "Mon, 14 Dec 2026 12:45:08 GMT",
+  "generated_at": "Wed, 16 Dec 2026 21:05:11 GMT",
   "package_count": 214,
   "archives": [
     {
@@ -137,8 +137,8 @@
       "version": "1:2026.12.03",
       "architecture": "all",
       "pool_path": "pool/main/ca-certificates-java/ca-certificates-java_1_2026.12.03_all.deb",
-      "size": 89280,
-      "sha256": "691dee0259f27368fc21b7176bb82ba81f2ddd75174c91570605aef8a76eae22"
+      "size": 89312,
+      "sha256": "8fa0c418e6906a79a7dc85760a3ef7f2b6eb638180d26b12021b152e788ca21f"
     },
     {
       "archive": "ca-certificates_1%3A2026.12.03_all.deb",
@@ -912,7 +912,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/libllvm-static/libllvm-static_21.1.8-3_aarch64.deb",
       "size": 89445620,
-      "sha256": "1dbb3562af877c90ae2b8cddaad3301aaaea1aa3e73e0376ae766f9888c2fcd7"
+      "sha256": "08605d6823a1a8a70ca0a378e73dbdc965f435aa5163bd954c8b1fe56621eeac"
     },
     {
       "archive": "libllvm_21.1.8-3_aarch64.deb",
@@ -1415,8 +1415,8 @@
       "version": "6.6.20260307+really6.5.20250830",
       "architecture": "aarch64",
       "pool_path": "pool/main/ncurses-static/ncurses-static_6.6.20260307+really6.5.20250830_aarch64.deb",
-      "size": 154036,
-      "sha256": "999be1be6bf6dbfecf476393f5fd597db11814cf4f67c6de8347822e62894736"
+      "size": 154152,
+      "sha256": "c226a1e6f2159d1c0db4e34c0478bdc9c47962ab09d33f6766651653f4660c70"
     },
     {
       "archive": "ncurses-ui-libs-static_6.6.20260307+really6.5.20250830_aarch64.deb",
@@ -1424,8 +1424,8 @@
       "version": "6.6.20260307+really6.5.20250830",
       "architecture": "aarch64",
       "pool_path": "pool/main/ncurses-ui-libs-static/ncurses-ui-libs-static_6.6.20260307+really6.5.20250830_aarch64.deb",
-      "size": 39488,
-      "sha256": "a29fb93b5563ddb6dd840cdb7c54c1e9b0d3211e1dee7db9bf69e9a227ab1de5"
+      "size": 39536,
+      "sha256": "d1e887306c49fe4fd9d4fac1fadd92b853c24b07d7f1ad2fb7fee76c6aa139eb"
     },
     {
       "archive": "ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb",
@@ -1452,7 +1452,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb",
       "size": 557840,
-      "sha256": "84634602358140f4a7fd8ae763ff98f31aa1512810373dac7071013d0c850862"
+      "sha256": "ba0e0ef84d92543ab47bf19f97f74b203772fd522324d9c22c28672e94bc2d87"
     },
     {
       "archive": "ndk-sysroot_30_aarch64.deb",
@@ -1740,7 +1740,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/tcl/tcl_9.1.0_aarch64.deb",
       "size": 2577960,
-      "sha256": "a4061849ec62192ee00df1761236b961ad67400fad6822615b1e268356067c31"
+      "sha256": "c7160c4d670935d90ae825d8d0e41b500a9c4ece7c3178022b07bd800475f466"
     },
     {
       "archive": "termux-am-socket_1.5.0-1_aarch64.deb",
@@ -1802,8 +1802,8 @@
       "version": "1.46.0+really1.45.0-1",
       "architecture": "aarch64",
       "pool_path": "pool/main/termux-tools/termux-tools_1.46.0+really1.45.0-1_aarch64.deb",
-      "size": 33640,
-      "sha256": "00849c1830641e65a57cfe7cd28683d488b286c48b1e14a38a9b48841fbf3995"
+      "size": 33648,
+      "sha256": "50daa0a09c432cd3670139ffd473cd034d553441888c2f5c489c71cec71f48b4"
     },
     {
       "archive": "tk_9.1.0-1_aarch64.deb",

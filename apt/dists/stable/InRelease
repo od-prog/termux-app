@@ -8,24 +8,24 @@ Codename: stable
 Architectures: aarch64
 Components: main
 Description: Signed custom-prefix packages for the com.termux.dev application
-Date: Mon, 14 Dec 2026 12:45:08 GMT
+Date: Wed, 16 Dec 2026 21:05:11 GMT
 Acquire-By-Hash: yes
 SHA256:
- b6f75a7c36b79f59b8e5935a4d82e2b7bc09c856754c80e002973b58a2877819 86827 main/binary-aarch64/Packages
- b4398c8a9fc41af9d2673da0c850acfc49ab63d066930dfb3fad3c5de993cfbb 23003 main/binary-aarch64/Packages.gz
+ 918a539a81f97b61cacc384fbda061ba4e8bada06bb6b214ed3d50fe7499399a 86827 main/binary-aarch64/Packages
+ 248538c7d426a0dc5d8983db24fd83ebee464eb3fd578faa7c65829a4c394099 22998 main/binary-aarch64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmshq5gACgkQxr+RnYXL
-KHsfehAAkRo/19FI1WnDK7e09unCdZJYgU1an6qRHYtXUAA8C8jeqZ7VcAzM22pX
-aD4q3AxfueN7ycl28+CPaJBl2qNgSi7bJk2nT+CyhGqPp+kCbZYOL7+sXOME7zhW
-I22ExU+ixYtbSMBbXP+2gZ4+9bCpgyGxGO5MdBjp4kcYpH6vxjZUQYWvGf/ng4Nr
-YKxwo6WL5NnAshR60cht9GGjVcjcd5uWE9dlrm7kk7hJbuw1upnZtV0RZtW9LaVM
-UOskpe86pdaPx79RO/jtO01Jbz+/rO79oEC9BTS2zTcHqjxv6Rw6zARkp6gckx38
-MhbpMY+/7Uz+3mr/pISf5gb4HsiAlvvMk0j3huke6S2RTl377maxB/pQXx4D+xgF
-28fg0Nm06ZVNqWgXJ/jfgocTT54+80BjRmwGBYnpSoJVlvAKH2khjdGTmAahqwr6
-kZh6LAxUzozIJ5YqBiB3zdOJd6ISi9vuIdFM/OB2Xn9evfa5d3+IUiIJjS6UJW6y
-wpVY1HV5cwo9937lNVTpeZk9U+XKtqX7Cz4IuMk7ab5zu+Moem0IYCvHqdaZ48RM
-H9X+DHcfpLNrG+GcUICil40ED9um1THnJAAqBkkJChLTmwJhZ7x3lHDvD8LZpMGh
-FG1sydOoybNnHSZJjafeQk8ErSmJLtyLQHVumkA48i5hX1Or2e4=
-=9tyf
+iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmsjOsoACgkQxr+RnYXL
+KHvY3xAAyPU44GQs6IneDGNF6WkA2/Ax9mKH0ByQH9ufgfOt7RdfeUPaWCiVvIRw
+h8JdYo8MTIl6FGIot3uefBzFWL+6BtU13u2o88YKsjX69fQWBAIJL0F0JwQZz2ot
+wl0HOZSBdkzSXIfEVIo9xPowdcmgnXDLQ5qpe648jvbGt247R2Lii96Tk6mKt65y
+qMQghW+mir8nbwmkj8Q1UvUoYvZ6r1hIrfP4RdzetMshKwAzxrcT+MvrB6d5WQaz
+2aOaaF23m6X0pynEglDL8yYfJLx65bP2MZ09FaP+47c2H+Ix4kmCx9gVjm5bD2YH
+Vm1nzJ/CMapDLmgZ9X10EOSaDgsS2GYWIs4hPh9CjJaqkock50RH86u7AAK+Tn7G
+lyWQgGXzYjUpWlnILLgRpmhLEeY8PSug34z5IkIDkI8xqrqkEmOcGjEPzKjiImJh
+lBqsbYO52nmbb9nVeINEg6xJ2cmVGm20LckBdnbV28i9xTyFJPhCUcWLZqyG47tQ
+0bP8E+wTlsOdN6CGV0Br5SezqfrnO+SoP2Yy9c5nc+PLEI88T++ctPsv7U+NaoZx
+Y4P6FwUs9etIExu9t4W6f8ocDKcvko9dyQHFwYCAiF1Z5NQSHMQ6whvHSAI2Xjra
+1Qzn6eAHdk5Mun/ufO1t7N8SJYia7sYrJ82mxDYKlz8dbOj40qw=
+=Jfgh
 -----END PGP SIGNATURE-----

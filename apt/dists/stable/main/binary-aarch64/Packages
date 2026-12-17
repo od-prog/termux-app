@@ -188,8 +188,8 @@ Homepage: https://curl.se/docs/caextract.html
 Depends: ca-certificates (= 1:2026.12.03)
 Description: Common CA certificates (java keystore format)
 Filename: pool/main/ca-certificates-java/ca-certificates-java_1_2026.12.03_all.deb
-Size: 89280
-SHA256: 691dee0259f27368fc21b7176bb82ba81f2ddd75174c91570605aef8a76eae22
+Size: 89312
+SHA256: 8fa0c418e6906a79a7dc85760a3ef7f2b6eb638180d26b12021b152e788ca21f
 
 Package: clang
 Architecture: aarch64
@@ -1279,7 +1279,7 @@ SHA256: b95eb1d61d08a702bb971a83c2eed6c072907922a65db0101589b3ef267e3660
 
 Package: libllvm-static
 Architecture: aarch64
-Installed-Size: 914176
+Installed-Size: 914180
 Maintainer: @finagolfin
 Version: 21.1.8-3
 Homepage: https://clang.llvm.org/
@@ -1287,7 +1287,7 @@ Depends: libllvm (= 21.1.8-3)
 Description: Static libraries for libllvm
 Filename: pool/main/libllvm-static/libllvm-static_21.1.8-3_aarch64.deb
 Size: 89445620
-SHA256: 1dbb3562af877c90ae2b8cddaad3301aaaea1aa3e73e0376ae766f9888c2fcd7
+SHA256: 08605d6823a1a8a70ca0a378e73dbdc965f435aa5163bd954c8b1fe56621eeac
 
 Package: liblz4
 Architecture: aarch64
@@ -1978,7 +1978,7 @@ SHA256: 5ed5f82f7ed0da51ee42d40a990aaa92bb76898b458ee69d74fe5d90962c84e7
 
 Package: ncurses
 Architecture: aarch64
-Installed-Size: 1600
+Installed-Size: 1604
 Maintainer: @termux
 Version: 6.6.20260307+really6.5.20250830
 Homepage: https://invisible-island.net/ncurses/
@@ -1987,7 +1987,7 @@ Replaces: ncurses-dev, ncurses-utils (<< 6.1.20190511-4)
 Description: Library for text-based user interfaces in a terminal-independent manner
 Filename: pool/main/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb
 Size: 557840
-SHA256: 84634602358140f4a7fd8ae763ff98f31aa1512810373dac7071013d0c850862
+SHA256: ba0e0ef84d92543ab47bf19f97f74b203772fd522324d9c22c28672e94bc2d87
 
 Package: ncurses-static
 Architecture: aarch64
@@ -1998,8 +1998,8 @@ Homepage: https://invisible-island.net/ncurses/
 Depends: ncurses (= 6.6.20260307+really6.5.20250830)
 Description: Static libraries for ncurses
 Filename: pool/main/ncurses-static/ncurses-static_6.6.20260307+really6.5.20250830_aarch64.deb
-Size: 154036
-SHA256: 999be1be6bf6dbfecf476393f5fd597db11814cf4f67c6de8347822e62894736
+Size: 154152
+SHA256: c226a1e6f2159d1c0db4e34c0478bdc9c47962ab09d33f6766651653f4660c70
 
 Package: ncurses-ui-libs
 Architecture: aarch64
@@ -2024,8 +2024,8 @@ Homepage: https://invisible-island.net/ncurses/
 Depends: ncurses-ui-libs, ncurses (= 6.6.20260307+really6.5.20250830)
 Description: Static libraries for terminal user interfaces based on ncurses
 Filename: pool/main/ncurses-ui-libs-static/ncurses-ui-libs-static_6.6.20260307+really6.5.20250830_aarch64.deb
-Size: 39488
-SHA256: a29fb93b5563ddb6dd840cdb7c54c1e9b0d3211e1dee7db9bf69e9a227ab1de5
+Size: 39536
+SHA256: d1e887306c49fe4fd9d4fac1fadd92b853c24b07d7f1ad2fb7fee76c6aa139eb
 
 Package: ncurses-utils
 Architecture: aarch64
@@ -2441,7 +2441,7 @@ SHA256: d73c85cd59afd1724d715be671c50fb07394bc45f9c82cb112b83e821b06f26b
 
 Package: tcl
 Architecture: aarch64
-Installed-Size: 8520
+Installed-Size: 8524
 Maintainer: @termux
 Version: 9.1.0
 Homepage: https://www.tcl-lang.org/
@@ -2451,7 +2451,7 @@ Replaces: tcl-dev, tcl-static
 Description: Powerful but easy to learn dynamic programming language
 Filename: pool/main/tcl/tcl_9.1.0_aarch64.deb
 Size: 2577960
-SHA256: a4061849ec62192ee00df1761236b961ad67400fad6822615b1e268356067c31
+SHA256: c7160c4d670935d90ae825d8d0e41b500a9c4ece7c3178022b07bd800475f466
 
 Package: termux-am
 Architecture: all
@@ -2539,8 +2539,8 @@ Recommends: ed, dos2unix, inetutils, net-tools, patch, unzip
 Suggests: termux-api
 Description: Basic system tools for Termux
 Filename: pool/main/termux-tools/termux-tools_1.46.0+really1.45.0-1_aarch64.deb
-Size: 33640
-SHA256: 00849c1830641e65a57cfe7cd28683d488b286c48b1e14a38a9b48841fbf3995
+Size: 33648
+SHA256: 50daa0a09c432cd3670139ffd473cd034d553441888c2f5c489c71cec71f48b4
 
 Package: tk
 Architecture: aarch64
