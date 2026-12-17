@@ -1,1 +1,3 @@
 This commit triggers the pinned custom-prefix bootstrap build to validate the optional dpkg subpackage filter merged in PR #31.
+
+Workflow gate updated in PR #33; trigger the pinned bootstrap build now.
