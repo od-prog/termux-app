@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from patch_upstream_bootstrap import (
     ANCHOR,
     ARCHIVE_MOVE_ANCHOR,
+    BOOTSTRAP_SUBPACKAGE_FILTER_ANCHOR,
     ARCHIVE_MOVE_PATCH,
     EXPECTED_BUILT_PACKAGES_DIRECTORY,
     PATCH,
@@ -22,7 +23,7 @@ from patch_upstream_bootstrap import (
 
 
 def _base_source() -> str:
-    return "# preamble\n" + ARCHIVE_MOVE_ANCHOR + "\n" + ANCHOR + "# trailing\n"
+    return "# preamble\n" + BOOTSTRAP_SUBPACKAGE_FILTER_ANCHOR + ARCHIVE_MOVE_ANCHOR + "\n" + ANCHOR + "# trailing\n"
 
 
 def _termux_tools_source() -> str:
@@ -47,6 +48,13 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
         self.assertIn('mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"', result)
         self.assertNotIn('mv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"', result)
         self.assertEqual(result.count("Failed to move bootstrap archive"), 1)
+
+    def test_skips_unrequested_dpkg_optional_subpackages(self):
+        result = patch_text(_base_source())
+        self.assertIn('current_package_name" == "dpkg-perl"', result)
+        self.assertIn('current_package_name" == "dpkg-scanpackages"', result)
+        self.assertIn("Skipping unrequested bootstrap subpackage", result)
+        self.assertEqual(result.count("Skipping unrequested bootstrap subpackage"), 1)
 
     def test_refuses_duplicate_archive_move(self):
         with self.assertRaises(SystemExit):
