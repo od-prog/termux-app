@@ -45,7 +45,7 @@ BOOTSTRAP_SUBPACKAGE_FILTER_ANCHOR = "\t\techo \"current_package_arch: '$current
 BOOTSTRAP_SUBPACKAGE_FILTER_PATCH = '''\t\t# The bootstrap package list does not request these optional dpkg
 \t\t# tools. Their .deb files are emitted alongside dpkg and must not be
 \t\t# registered as installed without their clang/make runtime dependencies.
-\t\tif [[ \"$current_package_name\" == \"dpkg-perl\" || \"$current_package_name\" == \"dpkg-scanpackages\" ]]; then
+\t\tif [[ "$current_package_name" == \"dpkg-perl\" || "$current_package_name" == \"dpkg-scanpackages\" ]]; then
 \t\t\techo \"[*] Skipping unrequested bootstrap subpackage '$current_package_name'...\"
 \t\t\tcontinue
 \t\tfi
