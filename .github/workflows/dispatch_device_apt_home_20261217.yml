@@ -1,0 +1,20 @@
+name: Clean-device custom-prefix APT test
+
+on:
+  push:
+    branches:
+      - ci/dispatch-device-apt-home-20261217
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  device-test:
+    name: Fresh install, install five packages, and upgrade on ARM64
+    uses: od-prog/termux-app/.github/workflows/custom_prefix_apt_device_test.yml@master
+    with:
+      apk_run_id: "49904613766"
+      apk_artifact_id: "17052414545"
+      expected_commit: "7329cb9068385c29dac03010f9240fef3129204d"
+      scripts_ref: "master"
