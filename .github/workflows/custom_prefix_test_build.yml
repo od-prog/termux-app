@@ -3,7 +3,7 @@ name: Custom Prefix Side-by-Side Test Build
 on:
   push:
     branches:
-      - proof/custom-prefix-deb
+      - 'proof/custom-prefix-deb-*'
   pull_request:
     branches:
       - master
