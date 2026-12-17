@@ -41,6 +41,16 @@ PATCH_TEMPLATE = '''\t\tif [[ $FORCE_BUILD_PACKAGES == "1" ]]; then
 
 PATCH = PATCH_TEMPLATE.replace("@EXPECTED_BUILT_PACKAGES_DIRECTORY@", EXPECTED_BUILT_PACKAGES_DIRECTORY)
 
+BOOTSTRAP_SUBPACKAGE_FILTER_ANCHOR = "\t\techo \"current_package_arch: '$current_package_arch'\"\n"
+BOOTSTRAP_SUBPACKAGE_FILTER_PATCH = '''\t\t# The bootstrap package list does not request these optional dpkg
+\t\t# tools. Their .deb files are emitted alongside dpkg and must not be
+\t\t# registered as installed without their clang/make runtime dependencies.
+\t\tif [[ \"$current_package_name\" == \"dpkg-perl\" || \"$current_package_name\" == \"dpkg-scanpackages\" ]]; then
+\t\t\techo \"[*] Skipping unrequested bootstrap subpackage '$current_package_name'...\"
+\t\t\tcontinue
+\t\tfi
+
+'''
 ARCHIVE_MOVE_ANCHOR = '\tmv -f "${BOOTSTRAP_TMPDIR}/bootstrap-${1}.zip" "$TERMUX_PACKAGES_DIRECTORY/"\n'
 ARCHIVE_MOVE_PATCH = (
     '\t# run-docker.sh loads a restricted AppArmor profile that only allows writes\n'
@@ -96,7 +106,12 @@ def patch_text(source: str) -> str:
         raise SystemExit("The target variable already has an assignment; refusing to patch.")
     if 'bootstrap-${1}.zip" "$TERMUX_BUILT_DEBS_DIRECTORY/"' in source:
         raise SystemExit("The bootstrap archive move already targets the output directory; refusing to patch.")
+    if source.count(BOOTSTRAP_SUBPACKAGE_FILTER_ANCHOR) != 1:
+        raise SystemExit("Expected exactly one package-name diagnostic before bootstrap extraction; upstream source drift detected.")
+    if "Skipping unrequested bootstrap subpackage" in source:
+        raise SystemExit("The optional dpkg bootstrap subpackage filter is already present; refusing to patch.")
     patched = source.replace(ANCHOR, PATCH, 1).replace(ARCHIVE_MOVE_ANCHOR, ARCHIVE_MOVE_PATCH, 1)
+    patched = patched.replace(BOOTSTRAP_SUBPACKAGE_FILTER_ANCHOR, BOOTSTRAP_SUBPACKAGE_FILTER_ANCHOR + BOOTSTRAP_SUBPACKAGE_FILTER_PATCH, 1)
     if patched.count('TERMUX_BUILT_PACKAGES_DIRECTORY_FOR_ARCH="${TERMUX_BUILT_PACKAGES_DIRECTORY:-}"') != 1:
         raise SystemExit("Patched per-build directory assignment validation failed.")
     if patched.count(f'!= "{EXPECTED_BUILT_PACKAGES_DIRECTORY}"') != 1:
@@ -105,6 +120,8 @@ def patch_text(source: str) -> str:
         raise SystemExit("Patched symlink guard validation failed.")
     if patched.count('TERMUX_BUILT_DEBS_DIRECTORY/bootstrap-${1}.zip') != 1:
         raise SystemExit("Patched bootstrap archive destination validation failed.")
+    if patched.count('Skipping unrequested bootstrap subpackage') != 1:
+        raise SystemExit("Patched optional dpkg subpackage filter validation failed.")
     return patched
 
 
