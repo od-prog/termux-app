@@ -122,14 +122,62 @@ jobs:
           print("Exact artifact metadata access and source-run association passed")
           PY
 
-      - name: Download exact custom-prefix APK artifact
-        uses: actions/download-artifact@v5
-        with:
-          artifact-ids: ${{ inputs.apk_artifact_id }}
-          run-id: ${{ inputs.apk_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          merge-multiple: true
-          path: apk-artifact
+      - name: Download and verify exact custom-prefix APK artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_RUN_ID: ${{ inputs.apk_run_id }}
+          APK_ARTIFACT_ID: ${{ inputs.apk_artifact_id }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          rm -rf apk-artifact
+          mkdir -p apk-artifact
+          meta="$RUNNER_TEMP/apk-artifact-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$APK_ARTIFACT_ID" > "$meta"
+          archive_url="$(python3 - "$meta" "$APK_ARTIFACT_ID" "$APK_RUN_ID" "$EXPECTED_COMMIT" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          artifact_id, run_id, expected_commit = sys.argv[2:5]
+          if str(data.get("id")) != artifact_id:
+              raise SystemExit("Artifact metadata ID mismatch")
+          if str(data.get("workflow_run", {}).get("id")) != run_id:
+              raise SystemExit("Artifact does not belong to the supplied APK run")
+          if data.get("workflow_run", {}).get("head_sha") != expected_commit:
+              raise SystemExit("Artifact source commit does not match expected commit")
+          expected_name = f"termux-custom-prefix-arm64-{expected_commit}"
+          if data.get("name") != expected_name:
+              raise SystemExit(f"Unexpected artifact name: {data.get('name')}")
+          if data.get("expired"):
+              raise SystemExit("Source APK artifact is expired")
+          digest = data.get("digest") or ""
+          if not digest.startswith("sha256:"):
+              raise SystemExit("Artifact metadata has no SHA-256 digest")
+          url = data.get("archive_download_url") or ""
+          if not url:
+              raise SystemExit("Artifact metadata has no archive download URL")
+          print(url)
+          PY
+          )"
+          zip="$(cygpath -u "$RUNNER_TEMP")/custom-prefix-apk-artifact.zip"
+          rm -f "$zip"
+          curl -fL --retry 5 --retry-delay 10 --retry-all-errors \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$archive_url" -o "$zip"
+          expected_zip_sha="$(python3 - "$meta" <<'PY'
+          import json, sys
+          print(json.load(open(sys.argv[1], encoding="utf-8"))["digest"].split(":", 1)[1])
+          PY
+          )"
+          actual_zip_sha="$(sha256sum "$zip" | cut -d' ' -f1)"
+          if [[ "$actual_zip_sha" != "$expected_zip_sha" ]]; then
+            echo "Artifact ZIP checksum mismatch: $actual_zip_sha != $expected_zip_sha" >&2
+            exit 1
+          fi
+          unzip -q "$zip" -d apk-artifact
+          echo "Artifact ZIP SHA-256: $actual_zip_sha"
+          find apk-artifact -type f -printf '%P %s\n' | sort
 
       - name: Verify APK checksum file
         run: |
