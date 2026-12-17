@@ -24,7 +24,7 @@ mkdir -p "$report_dir"
 rm -f "$report_dir"/*.log "$report_dir/device-report.json"
 
 run_host() {
-  "$adb_bin" "${serial_args[@]}" "$@"
+  MSYS_NO_PATHCONV=1 "$adb_bin" "${serial_args[@]}" "$@"
 }
 
 record_device() {

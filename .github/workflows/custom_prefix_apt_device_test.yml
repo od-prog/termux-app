@@ -20,6 +20,10 @@ concurrency:
   group: custom-prefix-device-apt
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}'
+
 jobs:
   device-test:
     name: Fresh install, install five packages, and upgrade on ARM64
