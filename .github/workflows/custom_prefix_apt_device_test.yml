@@ -11,6 +11,26 @@ on:
         description: App commit recorded by that run
         required: true
         type: string
+      scripts_ref:
+        description: Git ref containing the device test scripts (defaults to the dispatched ref)
+        required: false
+        default: ""
+        type: string
+  workflow_call:
+    inputs:
+      apk_run_id:
+        description: Run id that produced the custom-prefix ARM64 APK
+        required: true
+        type: string
+      expected_commit:
+        description: App commit recorded by that run
+        required: true
+        type: string
+      scripts_ref:
+        description: Git ref containing the device test scripts (defaults to the caller ref)
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -32,6 +52,8 @@ jobs:
     steps:
       - name: Checkout Termux app fork
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scripts_ref || github.ref }}
 
       - name: Verify APK source run
         env:
