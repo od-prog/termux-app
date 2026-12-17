@@ -7,14 +7,18 @@ on:
         description: Run id that produced the custom-prefix ARM64 APK
         required: true
         type: string
+      apk_artifact_id:
+        description: Exact GitHub artifact ID containing the custom-prefix APK
+        required: true
+        type: string
       expected_commit:
         description: App commit recorded by that run
         required: true
         type: string
       scripts_ref:
-        description: Git ref containing the device test scripts (defaults to the dispatched ref)
+        description: Git ref containing the device test scripts
         required: false
-        default: ""
+        default: fix/windows-android-runner-compatibility
         type: string
   workflow_call:
     inputs:
@@ -22,12 +26,16 @@ on:
         description: Run id that produced the custom-prefix ARM64 APK
         required: true
         type: string
+      apk_artifact_id:
+        description: Exact GitHub artifact ID containing the custom-prefix APK
+        required: true
+        type: string
       expected_commit:
         description: App commit recorded by that run
         required: true
         type: string
       scripts_ref:
-        description: Git ref containing the device test scripts (defaults to the caller ref)
+        description: Git ref containing the device test scripts
         required: false
         default: ""
         type: string
@@ -78,12 +86,48 @@ jobs:
           print(f"APK run {os.environ['RUN_ID']} built {run['headSha']}")
           PY
 
-      - name: Download custom-prefix APK
+      - name: Diagnose runner and exact artifact token access
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_RUN_ID: ${{ inputs.apk_run_id }}
+          APK_ARTIFACT_ID: ${{ inputs.apk_artifact_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p device-apt-report
+          {
+            echo "utc_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "runner_name=${RUNNER_NAME:-unknown}"
+            echo "runner_os=${RUNNER_OS:-unknown}"
+            echo "runner_arch=${RUNNER_ARCH:-unknown}"
+            echo "github_repository=$GITHUB_REPOSITORY"
+            echo "source_run_id=$APK_RUN_ID"
+            echo "artifact_id=$APK_ARTIFACT_ID"
+            echo "bash_version=$(bash --version | head -n 1)"
+            echo "gh_version=$(gh --version | head -n 1)"
+            echo "python_version=$(python3 --version 2>&1)"
+          } | tee device-apt-report/runner-preflight.txt
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$APK_ARTIFACT_ID" \
+            --jq '{id, name, size_in_bytes, expired, digest, source_run_id: .workflow_run.id, source_sha: .workflow_run.head_sha}' \
+            | tee device-apt-report/artifact-metadata.json
+          python3 - "$APK_ARTIFACT_ID" "$APK_RUN_ID" <<'PY'
+          import json, subprocess, sys
+          raw = subprocess.check_output(["gh", "api", f"repos/{__import__('os').environ['GITHUB_REPOSITORY']}/actions/artifacts/{sys.argv[1]}"], text=True)
+          data = json.loads(raw)
+          if str(data.get("id")) != sys.argv[1]:
+              raise SystemExit("Artifact metadata ID mismatch")
+          if str(data.get("workflow_run", {}).get("id")) != sys.argv[2]:
+              raise SystemExit("Artifact does not belong to the supplied APK run")
+          if data.get("expired"):
+              raise SystemExit("Source APK artifact is expired")
+          print("Exact artifact metadata access and source-run association passed")
+          PY
+
+      - name: Download exact custom-prefix APK artifact
         uses: actions/download-artifact@v5
         with:
+          artifact-ids: ${{ inputs.apk_artifact_id }}
           run-id: ${{ inputs.apk_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          pattern: termux-custom-prefix-arm64-*
           merge-multiple: true
           path: apk-artifact
 
@@ -107,6 +151,7 @@ jobs:
             echo "APK checksum mismatch: $actual != $expected" >&2
             exit 1
           fi
+          echo "APK SHA-256: $actual"
           ls -l apk-artifact
 
       - name: Run clean-device APT proof
@@ -120,11 +165,11 @@ jobs:
           test -n "$apk"
           bash scripts/ci/run_custom_prefix_apt_device_test.sh "$apk" device-apt-report
 
-      - name: Upload device proof logs and report
+      - name: Upload device proof logs and diagnostics
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: custom-prefix-apt-device-${{ inputs.apk_run_id }}
+          name: custom-prefix-apt-device-${{ inputs.apk_run_id }}-${{ github.run_id }}
           path: device-apt-report
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
