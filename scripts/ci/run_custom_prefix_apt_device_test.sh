@@ -68,7 +68,7 @@ cat > "$report_dir/on-device-test.sh" <<'DEVICE_SCRIPT'
 #!/system/bin/sh
 set -eu
 export PREFIX="@PREFIX@"
-export HOME="$PREFIX/home"
+export HOME="${PREFIX%/usr}/home"
 export TMPDIR="$PREFIX/tmp"
 export PATH="$PREFIX/bin"
 export LD_LIBRARY_PATH="$PREFIX/lib"
