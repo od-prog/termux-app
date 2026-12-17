@@ -1,0 +1,175 @@
+name: Clean-device custom-prefix APT test
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Run id that produced the custom-prefix ARM64 APK
+        required: true
+        type: string
+      apk_artifact_id:
+        description: Exact GitHub artifact ID containing the custom-prefix APK
+        required: true
+        type: string
+      expected_commit:
+        description: App commit recorded by that run
+        required: true
+        type: string
+      scripts_ref:
+        description: Git ref containing the device test scripts
+        required: false
+        default: fix/windows-android-runner-compatibility
+        type: string
+  workflow_call:
+    inputs:
+      apk_run_id:
+        description: Run id that produced the custom-prefix ARM64 APK
+        required: true
+        type: string
+      apk_artifact_id:
+        description: Exact GitHub artifact ID containing the custom-prefix APK
+        required: true
+        type: string
+      expected_commit:
+        description: App commit recorded by that run
+        required: true
+        type: string
+      scripts_ref:
+        description: Git ref containing the device test scripts
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: custom-prefix-device-apt
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}'
+
+jobs:
+  device-test:
+    name: Fresh install, install five packages, and upgrade on ARM64
+    runs-on: [self-hosted, android, arm64]
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scripts_ref || github.ref }}
+
+      - name: Verify APK source run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.apk_run_id }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --json status,conclusion,headSha,workflowName,event > "$RUNNER_TEMP/apk-run.json"
+          python3 - "$RUNNER_TEMP/apk-run.json" <<'PY'
+          import json, os, sys
+          run = json.load(open(sys.argv[1], encoding="utf-8"))
+          if run["status"] != "completed" or run["conclusion"] != "success":
+              raise SystemExit(f"APK run is not successful: {run['status']}/{run['conclusion']}")
+          if run["headSha"] != os.environ["EXPECTED_COMMIT"]:
+              raise SystemExit(f"APK run built {run['headSha']}, expected {os.environ['EXPECTED_COMMIT']}")
+          if run["workflowName"] != "Custom Prefix Side-by-Side Test Build":
+              raise SystemExit(f"Unexpected APK workflow: {run['workflowName']}")
+          if run["event"] not in {"workflow_dispatch", "push"}:
+              raise SystemExit(f"Unexpected APK run event: {run['event']}")
+          print(f"APK run {os.environ['RUN_ID']} built {run['headSha']}")
+          PY
+
+      - name: Diagnose runner and exact artifact token access
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_RUN_ID: ${{ inputs.apk_run_id }}
+          APK_ARTIFACT_ID: ${{ inputs.apk_artifact_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p device-apt-report
+          {
+            echo "utc_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "runner_name=${RUNNER_NAME:-unknown}"
+            echo "runner_os=${RUNNER_OS:-unknown}"
+            echo "runner_arch=${RUNNER_ARCH:-unknown}"
+            echo "github_repository=$GITHUB_REPOSITORY"
+            echo "source_run_id=$APK_RUN_ID"
+            echo "artifact_id=$APK_ARTIFACT_ID"
+            echo "bash_version=$(bash --version | head -n 1)"
+            echo "gh_version=$(gh --version | head -n 1)"
+            echo "python_version=$(python3 --version 2>&1)"
+          } | tee device-apt-report/runner-preflight.txt
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$APK_ARTIFACT_ID" \
+            --jq '{id, name, size_in_bytes, expired, digest, source_run_id: .workflow_run.id, source_sha: .workflow_run.head_sha}' \
+            | tee device-apt-report/artifact-metadata.json
+          python3 - "$APK_ARTIFACT_ID" "$APK_RUN_ID" <<'PY'
+          import json, subprocess, sys
+          raw = subprocess.check_output(["gh", "api", f"repos/{__import__('os').environ['GITHUB_REPOSITORY']}/actions/artifacts/{sys.argv[1]}"], text=True)
+          data = json.loads(raw)
+          if str(data.get("id")) != sys.argv[1]:
+              raise SystemExit("Artifact metadata ID mismatch")
+          if str(data.get("workflow_run", {}).get("id")) != sys.argv[2]:
+              raise SystemExit("Artifact does not belong to the supplied APK run")
+          if data.get("expired"):
+              raise SystemExit("Source APK artifact is expired")
+          print("Exact artifact metadata access and source-run association passed")
+          PY
+
+      - name: Download exact custom-prefix APK artifact
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ inputs.apk_artifact_id }}
+          run-id: ${{ inputs.apk_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-multiple: true
+          path: apk-artifact
+
+      - name: Verify APK checksum file
+        run: |
+          set -euo pipefail
+          mapfile -t aps < <(find apk-artifact -type f -name '*.apk' -print)
+          if [[ ${#aps[@]} -ne 1 ]]; then
+            echo "Expected exactly one APK in the artifact, found ${#aps[@]}" >&2
+            exit 1
+          fi
+          apk="${aps[0]}"
+          mapfile -t sums < <(find apk-artifact -type f -name 'custom-prefix-arm64.sha256' -print)
+          if [[ ${#sums[@]} -ne 1 ]]; then
+            echo "Expected exactly one APK checksum file in the artifact, found ${#sums[@]}" >&2
+            exit 1
+          fi
+          expected="$(cut -d' ' -f1 "${sums[0]}")"
+          actual="$(sha256sum "$apk" | cut -d' ' -f1)"
+          if [[ -z "$expected" || "$expected" != "$actual" ]]; then
+            echo "APK checksum mismatch: $actual != $expected" >&2
+            exit 1
+          fi
+          echo "APK SHA-256: $actual"
+          ls -l apk-artifact
+
+      - name: Run clean-device APT proof
+        env:
+          APP_PACKAGE: com.termux.dev
+          TERMUX_PREFIX: /data/data/com.termux.dev/files/usr
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          apk="$(find apk-artifact -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          bash scripts/ci/run_custom_prefix_apt_device_test.sh "$apk" device-apt-report
+
+      - name: Upload device proof logs and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: custom-prefix-apt-device-${{ inputs.apk_run_id }}-${{ github.run_id }}
+          path: device-apt-report
+          if-no-files-found: warn
+          retention-days: 30
