@@ -1,0 +1,31 @@
+name: Clean-device custom-prefix APT test
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Run id that produced the custom-prefix ARM64 APK
+        required: true
+        type: string
+      expected_commit:
+        description: App commit recorded by that run
+        required: true
+        type: string
+      scripts_ref:
+        description: Git ref containing the device test scripts
+        required: true
+        default: fix/windows-android-runner-compatibility
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  device-test:
+    name: Dispatch clean-device custom-prefix APT test
+    uses: od-prog/termux-app/.github/workflows/custom_prefix_apt_device_test.yml@fix/windows-android-runner-compatibility
+    with:
+      apk_run_id: ${{ inputs.apk_run_id }}
+      expected_commit: ${{ inputs.expected_commit }}
+      scripts_ref: ${{ inputs.scripts_ref }}
