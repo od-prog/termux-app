@@ -8,6 +8,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import apt_repository
 from apt_repository import (
+    add_runtime_dependencies,
     build_release,
     parse_packages_index,
     parse_release,
@@ -65,6 +66,46 @@ class PackageIndexTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(SystemExit, "Unsafe archive filename"):
             pool_filename("../escape.deb")
+
+
+class RuntimeDependencyMetadataTests(unittest.TestCase):
+    def test_appends_to_existing_depends(self):
+        control = (
+            "Package: cmake\nVersion: 4.5.1\nArchitecture: aarch64\n"
+            "Depends: libarchive, zlib\nDescription: test\n"
+        )
+        result = add_runtime_dependencies(control, ["libandroid-execinfo"])
+        self.assertIn(
+            "Depends: libarchive, zlib, libandroid-execinfo\n", result
+        )
+        self.assertEqual(result.count("Depends:"), 1)
+        self.assertTrue(result.endswith("Description: test\n"))
+
+    def test_joins_multiline_depends(self):
+        control = (
+            "Package: cmake\nVersion: 4.5.1\nArchitecture: aarch64\n"
+            "Depends: libarchive,\n zlib\nDescription: test\n"
+        )
+        result = add_runtime_dependencies(control, ["libandroid-execinfo"])
+        self.assertIn(
+            "Depends: libarchive, zlib, libandroid-execinfo\n", result
+        )
+
+    def test_inserts_depends_before_description(self):
+        control = (
+            "Package: cmake\nVersion: 4.5.1\nArchitecture: aarch64\n"
+            "Description: test\n long description\n"
+        )
+        result = add_runtime_dependencies(control, ["libandroid-execinfo"])
+        self.assertLess(
+            result.index("Depends: libandroid-execinfo"),
+            result.index("Description: test"),
+        )
+
+    def test_appends_depends_when_description_is_absent(self):
+        control = "Package: cmake\nVersion: 4.5.1\nArchitecture: aarch64\n"
+        result = add_runtime_dependencies(control, ["libandroid-execinfo"])
+        self.assertTrue(result.endswith("Depends: libandroid-execinfo\n"))
 
 
 class ReleaseTests(unittest.TestCase):

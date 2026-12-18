@@ -22,6 +22,8 @@ from datetime import datetime, timezone
 from email.utils import format_datetime
 from pathlib import Path
 
+from custom_prefix_runtime_dependencies import discover_runtime_dependencies
+
 CUSTOM_PREFIX = "/data/data/com.termux.dev/files/usr"
 DEFAULT_REPO_URL = "https://od-prog.github.io/termux-app/apt"
 DEFAULT_SUITE = "stable"
@@ -81,6 +83,34 @@ def pool_filename(archive_name: str) -> str:
 
 def pool_relative_path(package: str, filename: str, component: str = DEFAULT_COMPONENT) -> str:
     return f"pool/{component}/{package}/{filename}"
+
+
+def add_runtime_dependencies(control: str, dependencies: list[str]) -> str:
+    dependencies = [dependency.strip() for dependency in dependencies if dependency.strip()]
+    if not dependencies:
+        return control
+    lines = control.rstrip("\n").splitlines()
+    for index, line in enumerate(lines):
+        if not line.lower().startswith("depends:"):
+            continue
+        values = [line.split(":", 1)[1].strip()]
+        end = index + 1
+        while end < len(lines) and (lines[end].startswith(" ") or lines[end].startswith("\t")):
+            values.append(lines[end].strip())
+            end += 1
+        existing = " ".join(value for value in values if value).rstrip(",")
+        addition = ", ".join(dependencies)
+        combined = f"{existing}, {addition}" if existing else addition
+        lines[index:end] = [f"Depends: {combined}"]
+        return "\n".join(lines) + "\n"
+    addition = ", ".join(dependencies)
+    for index, line in enumerate(lines):
+        if line.lower().startswith("description:"):
+            lines.insert(index, f"Depends: {addition}")
+            break
+    else:
+        lines.append(f"Depends: {addition}")
+    return "\n".join(lines) + "\n"
 
 
 def render_packages_index(entries: list[dict]) -> str:
@@ -295,6 +325,15 @@ def generate_repository(
             }
         )
 
+    runtime_overrides = discover_runtime_dependencies(debs)
+    runtime_dependencies: dict[str, list[str]] = {}
+    for override in runtime_overrides:
+        runtime_dependencies.setdefault(override["package"], []).append(override["dependency"])
+    for entry in entries:
+        dependencies = runtime_dependencies.get(entry["package"].lower())
+        if dependencies:
+            entry["control"] = add_runtime_dependencies(entry["control"], dependencies)
+
     packages = render_packages_index(entries)
     packages_bytes = packages.encode("utf-8")
     packages_gz = gzip.compress(packages_bytes, mtime=0)
@@ -341,6 +380,8 @@ def generate_repository(
         "run_attempt": run_attempt,
         "generated_at": utc_date(),
         "package_count": len(archives),
+        "runtime_dependency_override_count": len(runtime_overrides),
+        "runtime_dependency_overrides": runtime_overrides,
         "archives": archives,
         "indexes": sorted(index_relatives),
     }
@@ -583,6 +624,7 @@ def main() -> None:
             "result": "PASS",
             "repository_url": manifest["repository_url"],
             "package_count": manifest["package_count"],
+            "runtime_dependency_override_count": manifest["runtime_dependency_override_count"],
             "suite": manifest["suite"],
             "component": manifest["component"],
             "architecture": manifest["architecture"],

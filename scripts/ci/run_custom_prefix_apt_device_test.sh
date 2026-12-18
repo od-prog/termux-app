@@ -76,6 +76,17 @@ export TERMUX_PACKAGE_MANAGER=apt
 export TERMUX_PACKAGE_ARCH=aarch64
 cd "$HOME"
 
+is_prefix_ancestor() {
+  candidate="$1"
+  [ "$candidate" = "/." ] && candidate="/"
+  ancestor="$PREFIX"
+  while [ "$ancestor" != "/" ]; do
+    ancestor=$(dirname "$ancestor")
+    [ "$candidate" = "$ancestor" ] && return 0
+  done
+  return 1
+}
+
 echo "=== apt-get update ==="
 apt-get update
 echo "=== apt-get check ==="
@@ -97,7 +108,12 @@ for package in coreutils clang git python make cmake; do
     [ -n "$path" ] || continue
     case "$path" in
       "$PREFIX"|"$PREFIX"/*) ;;
-      *) echo "Installed path outside custom prefix: $path (package $package)" >&2; exit 1 ;;
+      *)
+        if ! is_prefix_ancestor "$path"; then
+          echo "Installed path outside custom prefix: $path (package $package)" >&2
+          exit 1
+        fi
+        ;;
     esac
   done
 done
