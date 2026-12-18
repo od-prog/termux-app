@@ -24,7 +24,7 @@ mkdir -p "$report_dir"
 rm -f "$report_dir"/*.log "$report_dir/device-report.json"
 
 run_host() {
-  "$adb_bin" "${serial_args[@]}" "$@"
+  MSYS_NO_PATHCONV=1 "$adb_bin" "${serial_args[@]}" "$@"
 }
 
 record_device() {
@@ -68,7 +68,7 @@ cat > "$report_dir/on-device-test.sh" <<'DEVICE_SCRIPT'
 #!/system/bin/sh
 set -eu
 export PREFIX="@PREFIX@"
-export HOME="$PREFIX/home"
+export HOME="${PREFIX%/usr}/home"
 export TMPDIR="$PREFIX/tmp"
 export PATH="$PREFIX/bin"
 export LD_LIBRARY_PATH="$PREFIX/lib"

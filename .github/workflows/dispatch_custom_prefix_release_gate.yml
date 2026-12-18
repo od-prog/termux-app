@@ -1,0 +1,61 @@
+name: Dispatch custom-prefix release gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Run id that produced the custom-prefix ARM64 APK and bootstrap
+        required: true
+        type: string
+      publish_run_id:
+        description: Run id of "Publish custom-prefix APT repository"
+        required: true
+        type: string
+      device_run_id:
+        description: Optional run id of the clean-device APT proof
+        required: false
+        default: ""
+        type: string
+      expected_commit:
+        description: App commit the APK was built from
+        required: true
+        type: string
+      source_ref:
+        description: Pinned termux-packages revision
+        required: true
+        default: 4ab6d15787bd8e7bf697f78e73c008bad0037c55
+        type: string
+      repository_url:
+        description: Public APT repository base URL
+        required: true
+        default: https://od-prog.github.io/termux-app/apt
+        type: string
+      workstation_ready:
+        description: Require a passing clean-device proof (release cannot skip it)
+        required: true
+        default: true
+        type: boolean
+      scripts_ref:
+        description: Git ref containing the release-gate scripts
+        required: true
+        default: feat/custom-prefix-apt-repository
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  release-gate:
+    name: Dispatch custom-prefix release gate
+    uses: od-prog/termux-app/.github/workflows/custom_prefix_release_gate.yml@feat/custom-prefix-apt-repository
+    with:
+      apk_run_id: ${{ inputs.apk_run_id }}
+      publish_run_id: ${{ inputs.publish_run_id }}
+      device_run_id: ${{ inputs.device_run_id }}
+      expected_commit: ${{ inputs.expected_commit }}
+      source_ref: ${{ inputs.source_ref }}
+      repository_url: ${{ inputs.repository_url }}
+      workstation_ready: ${{ inputs.workstation_ready }}
+      scripts_ref: ${{ inputs.scripts_ref }}
+    secrets: inherit

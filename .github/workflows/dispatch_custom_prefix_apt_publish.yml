@@ -1,0 +1,50 @@
+name: Dispatch custom-prefix APT repository publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful "Build custom-prefix package archives" run id
+        required: true
+        type: string
+      expected_commit:
+        description: App commit recorded by that build run
+        required: true
+        type: string
+      source_ref:
+        description: Pinned termux-packages revision built by that run
+        required: true
+        default: 4ab6d15787bd8e7bf697f78e73c008bad0037c55
+        type: string
+      repository_url:
+        description: Public base URL of the APT repository
+        required: true
+        default: https://od-prog.github.io/termux-app/apt
+        type: string
+      publish:
+        description: Publish to the gh-pages branch and run the clean-client proof
+        required: true
+        default: true
+        type: boolean
+      scripts_ref:
+        description: Git ref containing the publish workflow scripts
+        required: true
+        default: feat/custom-prefix-apt-repository
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    name: Publish signed custom-prefix APT repository
+    uses: od-prog/termux-app/.github/workflows/publish_custom_prefix_apt_repository.yml@feat/custom-prefix-apt-repository
+    with:
+      build_run_id: ${{ inputs.build_run_id }}
+      expected_commit: ${{ inputs.expected_commit }}
+      source_ref: ${{ inputs.source_ref }}
+      repository_url: ${{ inputs.repository_url }}
+      publish: ${{ inputs.publish }}
+      scripts_ref: ${{ inputs.scripts_ref }}
+    secrets: inherit
