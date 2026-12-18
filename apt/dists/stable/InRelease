@@ -8,24 +8,24 @@ Codename: stable
 Architectures: aarch64
 Components: main
 Description: Signed custom-prefix packages for the com.termux.dev application
-Date: Wed, 16 Dec 2026 21:05:11 GMT
+Date: Fri, 18 Dec 2026 05:48:39 GMT
 Acquire-By-Hash: yes
 SHA256:
- 918a539a81f97b61cacc384fbda061ba4e8bada06bb6b214ed3d50fe7499399a 86827 main/binary-aarch64/Packages
- 248538c7d426a0dc5d8983db24fd83ebee464eb3fd578faa7c65829a4c394099 22998 main/binary-aarch64/Packages.gz
+ 36b1531250a277ed528d264d8c31198c85d6de46624f44a66b83fa0eb0e509c8 86827 main/binary-aarch64/Packages
+ 0a890693eea91186631d3b0b52ba2560410df2643e049de826fe6b12c23c0a1b 23002 main/binary-aarch64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmsjOsoACgkQxr+RnYXL
-KHvY3xAAyPU44GQs6IneDGNF6WkA2/Ax9mKH0ByQH9ufgfOt7RdfeUPaWCiVvIRw
-h8JdYo8MTIl6FGIot3uefBzFWL+6BtU13u2o88YKsjX69fQWBAIJL0F0JwQZz2ot
-wl0HOZSBdkzSXIfEVIo9xPowdcmgnXDLQ5qpe648jvbGt247R2Lii96Tk6mKt65y
-qMQghW+mir8nbwmkj8Q1UvUoYvZ6r1hIrfP4RdzetMshKwAzxrcT+MvrB6d5WQaz
-2aOaaF23m6X0pynEglDL8yYfJLx65bP2MZ09FaP+47c2H+Ix4kmCx9gVjm5bD2YH
-Vm1nzJ/CMapDLmgZ9X10EOSaDgsS2GYWIs4hPh9CjJaqkock50RH86u7AAK+Tn7G
-lyWQgGXzYjUpWlnILLgRpmhLEeY8PSug34z5IkIDkI8xqrqkEmOcGjEPzKjiImJh
-lBqsbYO52nmbb9nVeINEg6xJ2cmVGm20LckBdnbV28i9xTyFJPhCUcWLZqyG47tQ
-0bP8E+wTlsOdN6CGV0Br5SezqfrnO+SoP2Yy9c5nc+PLEI88T++ctPsv7U+NaoZx
-Y4P6FwUs9etIExu9t4W6f8ocDKcvko9dyQHFwYCAiF1Z5NQSHMQ6whvHSAI2Xjra
-1Qzn6eAHdk5Mun/ufO1t7N8SJYia7sYrJ82mxDYKlz8dbOj40qw=
-=Jfgh
+iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmslk40ACgkQxr+RnYXL
+KHuaWhAAz+leLk8SOctoiXO0f2ZPEn8Q5mfCKJDuzwyLMPq+8hjZafp+3uyx9cq2
+3ZjyAgzxK7RSXmsEN3K/U4xplVoy/kJovOouGdtSOYXVpYlbMUv+rV5NKCWs010V
+abMTya5ZdLeTV2t4iTr0dX5w+DAQrLybhGuy8V4yZ0DsHZSWnRQ5B95LMJV2oaWl
+REwjUroECBsGanHUDrdwihfFdl1QK2HuEEO+JDrCFJjU8QEKZIH4TJgYcYzZb0cc
+SCrMazYl9neyaPng2O3e6DdwYKg1zRHPCsSDDcoOTHBuBCUNqarRhAQZ+CrAPogL
+upXV2GKtYUscMCCEDvkaybLntqNOo/Mjn8RMHxs5htl+YvkuPZaItI5hX/l6Ea2P
+QXBkaEiXifxUE6jpErAPQHD3fadKBUAalVFRDyxUu16Lii5dv9BZMI2CnXdu8qpv
+Xsgqgt9LIkDgAC5yllHco/o8BhZVZWZ8SYKu7dSrYlJYb0/qpJ+B3X5zWKoa4heU
+4STFzecSoovOv8a75IykEt4D6/cfiLEs7/Pf+pVrLfqXFFlNkDl9hTVYw1F1Uaqi
+qsksudUILG4E72SmtooTW5ezdkvgfiePf1qvIfXyCx965c704PEn8TGmU1dnZME1
+eJjLKlNBRKWxC8c/vu42IrX4OVlu/GXkhIdw+fclxp/bl34bWjs=
+=Irh/
 -----END PGP SIGNATURE-----

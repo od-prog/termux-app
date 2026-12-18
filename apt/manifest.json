@@ -7,11 +7,11 @@
   "prefix": "/data/data/com.termux.dev/files/usr",
   "source_ref": "4ab6d15787bd8e7bf697f78e73c008bad0037c55",
   "builder_digest": "sha256:670ab362bcc1d35872370544e2df3d413fb227c9ac15bbb28caa88eb65938dd8",
-  "workflow_hash": "5393bc35f37271e5c3ba843109fcab26269caa91c6dbbb81f0693a0dee33e034",
-  "commit": "7329cb9068385c29dac03010f9240fef3129204d",
-  "run_id": "49904620841",
+  "workflow_hash": "e6d5b0aa07fc025063d396af5f53c8a49e0b76ac173045bb11c99f37d1906c33",
+  "commit": "7ce18c82dfd1ace905988b54f7efa8702021ef16",
+  "run_id": "50235047600",
   "run_attempt": "1",
-  "generated_at": "Wed, 16 Dec 2026 21:05:11 GMT",
+  "generated_at": "Fri, 18 Dec 2026 05:48:39 GMT",
   "package_count": 214,
   "archives": [
     {
@@ -137,8 +137,8 @@
       "version": "1:2026.12.03",
       "architecture": "all",
       "pool_path": "pool/main/ca-certificates-java/ca-certificates-java_1_2026.12.03_all.deb",
-      "size": 89312,
-      "sha256": "8fa0c418e6906a79a7dc85760a3ef7f2b6eb638180d26b12021b152e788ca21f"
+      "size": 89296,
+      "sha256": "4888f66dff72d161b77dc81dcb531eb21b897ea78362724ef0d1c6e5e6a027bc"
     },
     {
       "archive": "ca-certificates_1%3A2026.12.03_all.deb",
@@ -912,7 +912,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/libllvm-static/libllvm-static_21.1.8-3_aarch64.deb",
       "size": 89445620,
-      "sha256": "08605d6823a1a8a70ca0a378e73dbdc965f435aa5163bd954c8b1fe56621eeac"
+      "sha256": "1dbb3562af877c90ae2b8cddaad3301aaaea1aa3e73e0376ae766f9888c2fcd7"
     },
     {
       "archive": "libllvm_21.1.8-3_aarch64.deb",
@@ -921,7 +921,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/libllvm/libllvm_21.1.8-3_aarch64.deb",
       "size": 30881288,
-      "sha256": "b95eb1d61d08a702bb971a83c2eed6c072907922a65db0101589b3ef267e3660"
+      "sha256": "6113e17db27e4cd1d936e73233c6366a0739576221037d6b1ac47e83125f68ea"
     },
     {
       "archive": "liblz4_1.11.1_aarch64.deb",
@@ -1155,7 +1155,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/libssh2/libssh2_1.11.1-2_aarch64.deb",
       "size": 219296,
-      "sha256": "01306b3075aa0dd96dacb65a1d38cbc87fcd1e9871d1890f632c51b055d6283e"
+      "sha256": "a79b38aa021bb25986548d70b08a7c3732722a6b9d6a3b78cf980d19248bb882"
     },
     {
       "archive": "libuuid_2.42.4_aarch64.deb",
@@ -1200,7 +1200,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/libx11/libx11_1.8.14_aarch64.deb",
       "size": 1909832,
-      "sha256": "aeeb0ea9eb693489b252fbe5fb22c986957b208ec26b7107ac0cca84c63cc610"
+      "sha256": "a96d50b07a5fce5e54cccfaa80a6979dafac1c5347643b1e558a0a875918d6a6"
     },
     {
       "archive": "libxau_1.0.12-2_aarch64.deb",
@@ -1415,8 +1415,8 @@
       "version": "6.6.20260307+really6.5.20250830",
       "architecture": "aarch64",
       "pool_path": "pool/main/ncurses-static/ncurses-static_6.6.20260307+really6.5.20250830_aarch64.deb",
-      "size": 154152,
-      "sha256": "c226a1e6f2159d1c0db4e34c0478bdc9c47962ab09d33f6766651653f4660c70"
+      "size": 154064,
+      "sha256": "32b457c882ffd32ddfef7255fa02152c7834ba13165645c2b2c2b464c51847f9"
     },
     {
       "archive": "ncurses-ui-libs-static_6.6.20260307+really6.5.20250830_aarch64.deb",
@@ -1425,7 +1425,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/ncurses-ui-libs-static/ncurses-ui-libs-static_6.6.20260307+really6.5.20250830_aarch64.deb",
       "size": 39536,
-      "sha256": "d1e887306c49fe4fd9d4fac1fadd92b853c24b07d7f1ad2fb7fee76c6aa139eb"
+      "sha256": "093af4213ead48a92f1d235a51855235715fd21cd9a6992374a4d141ac9ae778"
     },
     {
       "archive": "ncurses-ui-libs_6.6.20260307+really6.5.20250830_aarch64.deb",
@@ -1740,7 +1740,7 @@
       "architecture": "aarch64",
       "pool_path": "pool/main/tcl/tcl_9.1.0_aarch64.deb",
       "size": 2577960,
-      "sha256": "c7160c4d670935d90ae825d8d0e41b500a9c4ece7c3178022b07bd800475f466"
+      "sha256": "8c90f0eefae264c6d77ec5dc7bf0584101505b84f6d7d721d71da358e6b420f5"
     },
     {
       "archive": "termux-am-socket_1.5.0-1_aarch64.deb",
