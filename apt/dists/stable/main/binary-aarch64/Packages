@@ -114,8 +114,8 @@ Homepage: https://www.gnu.org/software/binutils/
 Depends: binutils, zlib, zstd
 Description: GNU Binutils for cross build on the host (NOT for Termux)
 Filename: pool/main/binutils-cross/binutils-cross_2.47_aarch64.deb
-Size: 2339104
-SHA256: e15e5170bc1e94018aec5742f85008157fc9cc4c737c1b96c6caf11fd40c4cd3
+Size: 2339116
+SHA256: d89913101cd68e7dd3368d5dda8cddccca1085155febd4c9879972a45f0b297a
 
 Package: blk-utils
 Architecture: aarch64
@@ -128,8 +128,8 @@ Breaks: util-linux (<< 2.38.1-1)
 Replaces: util-linux (<< 2.38.1-1)
 Description: Utilities for handling block device attributes
 Filename: pool/main/blk-utils/blk-utils_2.42.4_aarch64.deb
-Size: 184884
-SHA256: f0fa327502cea79c2e6dc8372e398f8adaf5d67c6f0244f668f87f341d394979
+Size: 184880
+SHA256: 893cbe5ecf7f36b585fbe073b42807d313b8a964d7f40372cff0b0611559ef8f
 
 Package: brotli
 Architecture: aarch64
@@ -216,8 +216,8 @@ Depends: libarchive, libc++, libcurl, libexpat, jsoncpp, libuv, rhash, zlib, lib
 Recommends: clang, make
 Description: Family of tools designed to build, test and package software
 Filename: pool/main/cmake/cmake_4.5.1_aarch64.deb
-Size: 11208328
-SHA256: 18ec6707461eec1ae282c77fdd8d8723a47dccee00abdcdc6c73f6ce644bedee
+Size: 11208332
+SHA256: e2d2ef307667ee927c2eed704aa0d4e5f0598ca1b3a3c533b107f3c0250d6e31
 
 Package: cmake-curses-gui
 Architecture: aarch64
@@ -228,8 +228,8 @@ Homepage: https://cmake.org/
 Depends: ncurses-ui-libs, cmake (= 4.5.1), libandroid-execinfo
 Description: Curses based user interface for CMake (ccmake)
 Filename: pool/main/cmake-curses-gui/cmake-curses-gui_4.5.1_aarch64.deb
-Size: 2621200
-SHA256: 3f62ab64ece264277cf8466cd5e07dbcb58484e2e7c06ac872b658fdc32143ea
+Size: 2621212
+SHA256: 21272fd3ca7b3ffa8045acf701b4ae8048183b8dbefce037a5b1323014f82e37
 
 Package: coreutils
 Architecture: aarch64
@@ -356,8 +356,8 @@ Depends: libandroid-support, libandroid-selinux
 Essential: yes
 Description: Utilities to find files meeting specified criteria and perform various actions on the files which are found
 Filename: pool/main/findutils/findutils_4.11.0_aarch64.deb
-Size: 261512
-SHA256: fbfb453ff45f50e1aeba6fdd129d8a6b522ed80f30dd4009aa0a6413148fd3cc
+Size: 261516
+SHA256: a5aa5db109117af6bd4ecfa008492c7bbbe142e552384797d47824fea054b90d
 
 Package: fontconfig
 Architecture: aarch64
@@ -1069,8 +1069,8 @@ Conflicts: apt (<< 1.4.8-8)
 Replaces: libcurl-dev
 Description: Easy-to-use client-side URL transfer library
 Filename: pool/main/libcurl/libcurl_8.24.0_aarch64.deb
-Size: 1058108
-SHA256: e76c5698a7af14769f5e9bf4dfd1ba9f84650b8818b96af84d10bba1df11221b
+Size: 1058104
+SHA256: 2007c3a05a2f1376d75316de1b1a141f07b40329be0e8992c4693d6bb4f693e3
 
 Package: libcurl-static
 Architecture: aarch64
@@ -1365,8 +1365,8 @@ Depends: zlib, libbz2, liblzma, zstd
 Replaces: file (<< 5.48-2)
 Description: File type identification library
 Filename: pool/main/libmagic/libmagic_5.48-3_aarch64.deb
-Size: 397236
-SHA256: 5ecd00d081992ba08961153b2cc822559cd050f7c0c88a479c9211389642d333
+Size: 397248
+SHA256: 798c82eff4a26bd4e927f11f6e726100d36e64461cd5a9b53b8b7e1687629f19
 
 Package: libmagic-static
 Architecture: aarch64
@@ -2337,8 +2337,8 @@ Essential: yes
 Depends: libandroid-selinux
 Description: GNU stream editor for filtering/transforming text
 Filename: pool/main/sed/sed_4.10_aarch64.deb
-Size: 123816
-SHA256: 336d559ab21e5835b84ec27dfde352ff4df998b6846c05d28e66d03ec9c9126d
+Size: 123828
+SHA256: 8cfa9405a55464fdb8fe1d775b5b7be8ee7e97e22b8fb4f0ecb2acfbc639937e
 
 Package: serf
 Architecture: aarch64
@@ -2389,8 +2389,8 @@ Depends: apr, apr-util, serf, libexpat, libsqlite, liblz4, utf8proc, zlib, libma
 Replaces: subversion-dev
 Description: Centralized version control system characterized by its simplicity
 Filename: pool/main/subversion/subversion_1.15.0-1_aarch64.deb
-Size: 1400524
-SHA256: e75833965a210319fd56895adc8ea98c3493c0ab5a6f238e9bc9d36be796a94a
+Size: 1400528
+SHA256: cfcbce6101799885dab830a2f29b88183a325f7e9878260d6e9923ae83c2cf5f
 
 Package: subversion-perl
 Architecture: aarch64
@@ -2401,8 +2401,8 @@ Homepage: https://subversion.apache.org
 Depends: perl, subversion (= 1.15.0-1), libbz2, liblzma, zstd
 Description: Perl interface to Subversion
 Filename: pool/main/subversion-perl/subversion-perl_1.15.0-1_aarch64.deb
-Size: 791348
-SHA256: d7afdf9af5cf83c261e815425792964616b1fea1466fb4f704dd87043cc44a16
+Size: 791360
+SHA256: 8c45c3144cd3a5bcdae92929e0121dd15f6e11d608f113c4a70e4a1dec93e0d4
 
 Package: subversion-perl-static
 Architecture: aarch64
@@ -2605,7 +2605,7 @@ Replaces: util-linux-dev
 Description: Miscellaneous system utilities
 Filename: pool/main/util-linux/util-linux_2.42.4_aarch64.deb
 Size: 798436
-SHA256: 5b2c887ce5a055d43a9a62c1bc0d1eb33f1684482a5318d3d3c3502c6273e6ac
+SHA256: 61bde5b728a0546db50ab3ce9131ce31ff34010ef5531f0600c84cd6d4422546
 
 Package: util-linux-static
 Architecture: aarch64

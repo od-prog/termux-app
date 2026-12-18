@@ -11,21 +11,21 @@ Description: Signed custom-prefix packages for the com.termux.dev application
 Date: Fri, 18 Dec 2026 05:48:39 GMT
 Acquire-By-Hash: yes
 SHA256:
- 737da7c834bf1022c15befbad25ca3d2e9f1e26ac0dfd0b9955fa673acb57b95 87049 main/binary-aarch64/Packages
- 53abef42916743d07b1ab16c9ac2d6eae70c5664b0b40a3a2d3d53e466eb6b39 23060 main/binary-aarch64/Packages.gz
+ e75d248dff7783354be197c00cf4b9652f70a4d8c12de38fbc676ac5093c4aee 87049 main/binary-aarch64/Packages
+ c2cd130e4cbe5b05a30f9229f161867cb46996fdd51ac228d7948d7fdee2480e 23051 main/binary-aarch64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmsloAQACgkQxr+RnYXL
-KHuCRw/+J2o3/WzFdQ4h2nUQoAZI3s+QEniaOFFzLlcuffVfptKyPCjo9MBtf1hL
-Z9sJ8e/sKd2b991UbvXvwReCEp0k+Y9d5K4w+y9rzqfXS0EK5BMx7GqooWD1evTd
-ZHDUKIC8cUGan24Jd8RcLsSfilplVlclRiZBQNme9VfurkAobHARaU9YSXfpOW/5
-cHWqFn9/ueyxdLLnAcyNxOQMLxpXvZ1FtT0i+zctkyq1jPlb1aCu+76h7A8x4nFL
-3T9/uf+7Xii/dY76A0H00BuFZaSAlzyzs0mPuf0ts6VcWzR7awmIk5rFqZdt9xis
-3U8aB3gwtsW+2mY/cGRIVVapcLNvW880bKLa6MkOVEYQHJh/uOWyzd+jAr0yk/mx
-Bbc8lBWG2ulfI5hkiY3sYWi+otWpO/6+yYFpYqUfWUWMGWmMY0+i595A6OwbhvVj
-1WlaevJmQDfZHR3oXfLI8+R9KQiASyVccDAq09wA0gO1wNul+eS43Q95geL2MI7o
-KikQeqVr95Kh1ITePYSYLZ5b6NllPQGXW2ujC6elo7WAu0J76c5KTsTvtjs+LO67
-DfltV2brAmh9iuvyX1WkRuTc/gPNNkSWQpqFiEeNdbmHUZuwZohpvQ8AoQEOIhLg
-hlH3xaVjvzW8jQCXH2SO0RHJmgpRF6LXPIbhymmAGfbVZxgBsyg=
-=PFiI
+iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmslp8sACgkQxr+RnYXL
+KHvShA/+LvG1so/DuZolIeOcPgmtMeK7+zeS6R1ksNUYOPA6zS9nnsO+PY2HzZ5Q
+KxRd47UEeIoCP7F2ByY9HCPy3TYeNuQCBaHsuYWY1kcgyLdA+BFSK6W4Og1oQPpb
+y4X5UZrUYY/JP/ICMpgvDicHolZbiRrJed58uB5Jx0FBOpYz1jEVX/AZYWa7Bg7e
+b7kNAC5PiYsDsR/pUoUwZ9k1eCy1o/GKOwxcIdM20J6p6Sa8xepMWZl25a/vJHGa
+BdIUMG/EONmcFsyrwU5iXnqcxoBHyjbGUcDxB4TiuaMOeVykEt2W0WOMHykBrPd+
+ISJq8mbPcJBz4YZgHv0LBcpTsRHAbo6gp5bfAWmz7h7UCErbg07jWMMnM4Mymk7I
+lnWg3BLmXg0rjA5WkuEkBfO88gGVdZgx3fAp6sYQlN5twlHKWFuNx6otpH3TzCbn
+Y/OfG+C+p58FQxzbUmVDLuKH3+tvyL8/+Ln71NImhJvsA+XFxlE+dBFYKZnXLoe8
+puvQadKG+Cml4vKFFvtOVL0PNmHhJyv2yH/YMpxzoxFfPU7haBh+MDLdJBn/c4AQ
+Ub55IFtbSibTrD0RGVCT4WASAyBS8Sg7klj7PmwMNHacUZ/rSkV5OLotbj3RCUJG
+SbNWjDh2sBIqYrP1MzTl18SuEik1eR8IctyWNfmx1J03WNCY24Q=
+=zy8h
 -----END PGP SIGNATURE-----
