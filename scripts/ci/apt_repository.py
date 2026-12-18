@@ -267,6 +267,8 @@ def generate_repository(
     run_id: str,
     run_attempt: str,
     public_key: Path | None = None,
+    metadata_repair_report: Path | None = None,
+    require_declared_runtime_dependencies: bool = False,
 ) -> dict:
     debs = sorted(debs_dir.glob("*.deb"))
     if not debs:
@@ -326,6 +328,13 @@ def generate_repository(
         )
 
     runtime_overrides = discover_runtime_dependencies(debs)
+    if require_declared_runtime_dependencies and runtime_overrides:
+        details = ", ".join(
+            f"{item['package']}->{item['dependency']}" for item in runtime_overrides
+        )
+        raise SystemExit(
+            "Undeclared runtime dependencies remain in package metadata: " + details
+        )
     runtime_dependencies: dict[str, list[str]] = {}
     for override in runtime_overrides:
         runtime_dependencies.setdefault(override["package"], []).append(override["dependency"])
@@ -365,6 +374,19 @@ def generate_repository(
             raise SystemExit(f"Public keyring does not exist: {public_key}")
         shutil.copy2(public_key, out_dir / "custom-prefix-archive-keyring.gpg")
 
+    metadata_repairs = None
+    if metadata_repair_report is not None:
+        if not metadata_repair_report.is_file():
+            raise SystemExit(f"Metadata repair report does not exist: {metadata_repair_report}")
+        metadata_repairs = json.loads(metadata_repair_report.read_text(encoding="utf-8"))
+        if metadata_repairs.get("result") != "PASS":
+            raise SystemExit("Metadata repair report did not pass")
+        repaired_archives = metadata_repairs.get("repaired_archives")
+        if not isinstance(repaired_archives, list) or metadata_repairs.get(
+            "repaired_package_count"
+        ) != len(repaired_archives):
+            raise SystemExit("Metadata repair report package count is inconsistent")
+
     manifest = {
         "schema": 1,
         "repository_url": repo_url.rstrip("/"),
@@ -382,6 +404,7 @@ def generate_repository(
         "package_count": len(archives),
         "runtime_dependency_override_count": len(runtime_overrides),
         "runtime_dependency_overrides": runtime_overrides,
+        "runtime_dependency_repairs": metadata_repairs,
         "archives": archives,
         "indexes": sorted(index_relatives),
     }
@@ -594,6 +617,8 @@ def main() -> None:
     generate.add_argument("--run-id", required=True)
     generate.add_argument("--run-attempt", required=True)
     generate.add_argument("--public-key", type=Path)
+    generate.add_argument("--metadata-repair-report", type=Path)
+    generate.add_argument("--require-declared-runtime-dependencies", action="store_true")
 
     verify = subparsers.add_parser("verify")
     verify.add_argument("--repo", type=Path, required=True)
@@ -619,6 +644,8 @@ def main() -> None:
             run_id=args.run_id,
             run_attempt=args.run_attempt,
             public_key=args.public_key,
+            metadata_repair_report=args.metadata_repair_report,
+            require_declared_runtime_dependencies=args.require_declared_runtime_dependencies,
         )
         print(json.dumps({
             "result": "PASS",

@@ -205,6 +205,12 @@ jobs:
             --expected-commit "$EXPECTED_COMMIT" \
             --report evidence/input-validation.json
 
+      - name: Declare missing ELF runtime dependencies in package metadata
+        run: |
+          python3 scripts/ci/repair_custom_prefix_runtime_metadata.py \
+            --debs artifact \
+            --report evidence/runtime-dependency-repairs.json
+
       - name: Re-audit every archive independently
         run: |
           set -euo pipefail
@@ -251,7 +257,9 @@ jobs:
             --commit "$EXPECTED_COMMIT" \
             --run-id "$BUILD_RUN_ID" \
             --run-attempt "$RUN_ATTEMPT" \
-            --public-key scripts/ci/apt/custom-prefix-archive-keyring.gpg
+            --public-key scripts/ci/apt/custom-prefix-archive-keyring.gpg \
+            --metadata-repair-report evidence/runtime-dependency-repairs.json \
+            --require-declared-runtime-dependencies
 
       - name: Sign Release metadata with the CI key
         env:

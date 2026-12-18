@@ -93,6 +93,12 @@ echo "=== apt-get check ==="
 apt-get check
 echo "=== install requested packages ==="
 apt-get install -y clang git python make cmake
+echo "=== installed package status ==="
+for package in clang git python make cmake; do
+  dpkg-query -W -f='${Package} ${Version} ${Status}\n' "$package"
+done
+echo "=== cmake declared dependencies ==="
+dpkg-query -W -f='${Depends}\n' cmake
 echo "=== binary checks ==="
 git --version
 python --version
@@ -103,8 +109,7 @@ echo "=== upgrade attempt ==="
 apt-get install --only-upgrade -y "@UPGRADE@"
 echo "=== installed paths ==="
 for package in coreutils clang git python make cmake; do
-  paths=$(dpkg -L "$package")
-  printf '%s\n' "$paths" | while IFS= read -r path; do
+  dpkg -L "$package" | while IFS= read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
       "$PREFIX"|"$PREFIX"/*) ;;
@@ -171,9 +176,17 @@ device_info = dict(
 checks = {
     "apt_update": "=== apt-get update ===" in log and "Err:" not in log,
     "apt_check": "=== apt-get check ===" in log,
-    "installed_packages": all(
-        re.search(rf"Setting up {name} ", log)
-        for name in ("clang", "git", "python", "make", "cmake")
+    "installed_packages": (
+        "=== installed package status ===" in log
+        and all(
+            re.search(rf"(?m)^{name} \S+ install ok installed$", log)
+            for name in ("clang", "git", "python", "make", "cmake")
+        )
+    ),
+    "declared_runtime_dependencies": (
+        "=== cmake declared dependencies ===" in log
+        and "libandroid-execinfo" in log.split("=== cmake declared dependencies ===", 1)[1]
+        .split("=== binary checks ===", 1)[0]
     ),
     "binaries_executed": all(
         marker in log for marker in ("git version", "Python ", "GNU Make", "cmake version", "clang version")
@@ -182,6 +195,7 @@ checks = {
     "paths_in_custom_prefix": (
         "=== installed paths ===" in log
         and "Installed path outside custom prefix" not in log
+        and "Argument list too long" not in log
     ),
     "no_official_repository": (
         "=== repository configuration ===" in log
