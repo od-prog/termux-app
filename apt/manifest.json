@@ -13,6 +13,277 @@
   "run_attempt": "1",
   "generated_at": "Fri, 18 Dec 2026 05:48:39 GMT",
   "package_count": 214,
+  "runtime_dependency_override_count": 20,
+  "runtime_dependency_overrides": [
+    {
+      "package": "binutils-cross",
+      "dependency": "binutils",
+      "sonames": [
+        "libbfd-2.47.so",
+        "libctf-nobfd.so.0",
+        "libctf.so.0",
+        "libopcodes-2.47.so",
+        "libsframe.so.3"
+      ],
+      "referenced_by": [
+        "opt/binutils/cross/bin/aarch64-linux-android-addr2line",
+        "opt/binutils/cross/bin/aarch64-linux-android-ar",
+        "opt/binutils/cross/bin/aarch64-linux-android-as",
+        "opt/binutils/cross/bin/aarch64-linux-android-c++filt",
+        "opt/binutils/cross/bin/aarch64-linux-android-gprof",
+        "opt/binutils/cross/bin/aarch64-linux-android-ld.bfd",
+        "opt/binutils/cross/bin/aarch64-linux-android-nm",
+        "opt/binutils/cross/bin/aarch64-linux-android-objcopy",
+        "opt/binutils/cross/bin/aarch64-linux-android-objdump",
+        "opt/binutils/cross/bin/aarch64-linux-android-ranlib",
+        "opt/binutils/cross/bin/aarch64-linux-android-readelf",
+        "opt/binutils/cross/bin/aarch64-linux-android-size",
+        "opt/binutils/cross/bin/aarch64-linux-android-strings",
+        "opt/binutils/cross/bin/aarch64-linux-android-strip",
+        "opt/binutils/cross/lib/libctf.so.0.0.0",
+        "opt/binutils/cross/x86_64-pc-linux-gnu/aarch64-linux-android/lib/libbfd-2.47.so",
+        "opt/binutils/cross/x86_64-pc-linux-gnu/aarch64-linux-android/lib/libopcodes-2.47.so"
+      ]
+    },
+    {
+      "package": "binutils-cross",
+      "dependency": "zlib",
+      "sonames": [
+        "libz.so.1"
+      ],
+      "referenced_by": [
+        "opt/binutils/cross/bin/aarch64-linux-android-as",
+        "opt/binutils/cross/bin/aarch64-linux-android-readelf",
+        "opt/binutils/cross/lib/libctf-nobfd.so.0.0.0",
+        "opt/binutils/cross/lib/libctf.so.0.0.0",
+        "opt/binutils/cross/x86_64-pc-linux-gnu/aarch64-linux-android/lib/libbfd-2.47.so"
+      ]
+    },
+    {
+      "package": "binutils-cross",
+      "dependency": "zstd",
+      "sonames": [
+        "libzstd.so.1"
+      ],
+      "referenced_by": [
+        "opt/binutils/cross/bin/aarch64-linux-android-as",
+        "opt/binutils/cross/bin/aarch64-linux-android-readelf",
+        "opt/binutils/cross/x86_64-pc-linux-gnu/aarch64-linux-android/lib/libbfd-2.47.so"
+      ]
+    },
+    {
+      "package": "blk-utils",
+      "dependency": "ncurses",
+      "sonames": [
+        "libncursesw.so.6"
+      ],
+      "referenced_by": [
+        "bin/lsblk"
+      ]
+    },
+    {
+      "package": "cmake",
+      "dependency": "libandroid-execinfo",
+      "sonames": [
+        "libandroid-execinfo.so"
+      ],
+      "referenced_by": [
+        "bin/cmake",
+        "bin/cpack",
+        "bin/ctest"
+      ]
+    },
+    {
+      "package": "cmake-curses-gui",
+      "dependency": "libandroid-execinfo",
+      "sonames": [
+        "libandroid-execinfo.so"
+      ],
+      "referenced_by": [
+        "bin/ccmake"
+      ]
+    },
+    {
+      "package": "findutils",
+      "dependency": "libandroid-selinux",
+      "sonames": [
+        "libandroid-selinux.so"
+      ],
+      "referenced_by": [
+        "bin/find"
+      ]
+    },
+    {
+      "package": "libcurl",
+      "dependency": "zstd",
+      "sonames": [
+        "libzstd.so.1"
+      ],
+      "referenced_by": [
+        "lib/libcurl.so"
+      ]
+    },
+    {
+      "package": "libmagic",
+      "dependency": "libbz2",
+      "sonames": [
+        "libbz2.so.1.0"
+      ],
+      "referenced_by": [
+        "lib/libmagic.so"
+      ]
+    },
+    {
+      "package": "libmagic",
+      "dependency": "liblzma",
+      "sonames": [
+        "liblzma.so.5"
+      ],
+      "referenced_by": [
+        "lib/libmagic.so"
+      ]
+    },
+    {
+      "package": "libmagic",
+      "dependency": "zstd",
+      "sonames": [
+        "libzstd.so.1"
+      ],
+      "referenced_by": [
+        "lib/libmagic.so"
+      ]
+    },
+    {
+      "package": "sed",
+      "dependency": "libandroid-selinux",
+      "sonames": [
+        "libandroid-selinux.so"
+      ],
+      "referenced_by": [
+        "bin/sed"
+      ]
+    },
+    {
+      "package": "subversion",
+      "dependency": "libbz2",
+      "sonames": [
+        "libbz2.so.1.0"
+      ],
+      "referenced_by": [
+        "lib/libsvn_client-1.so",
+        "lib/libsvn_delta-1.so",
+        "lib/libsvn_diff-1.so",
+        "lib/libsvn_fs-1.so",
+        "lib/libsvn_fs_fs-1.so",
+        "lib/libsvn_fs_util-1.so",
+        "lib/libsvn_fs_x-1.so",
+        "lib/libsvn_ra-1.so",
+        "lib/libsvn_ra_local-1.so",
+        "lib/libsvn_ra_serf-1.so",
+        "lib/libsvn_ra_svn-1.so",
+        "lib/libsvn_repos-1.so",
+        "lib/libsvn_subr-1.so",
+        "lib/libsvn_wc-1.so"
+      ]
+    },
+    {
+      "package": "subversion",
+      "dependency": "liblzma",
+      "sonames": [
+        "liblzma.so.5"
+      ],
+      "referenced_by": [
+        "lib/libsvn_client-1.so",
+        "lib/libsvn_delta-1.so",
+        "lib/libsvn_diff-1.so",
+        "lib/libsvn_fs-1.so",
+        "lib/libsvn_fs_fs-1.so",
+        "lib/libsvn_fs_util-1.so",
+        "lib/libsvn_fs_x-1.so",
+        "lib/libsvn_ra-1.so",
+        "lib/libsvn_ra_local-1.so",
+        "lib/libsvn_ra_serf-1.so",
+        "lib/libsvn_ra_svn-1.so",
+        "lib/libsvn_repos-1.so",
+        "lib/libsvn_subr-1.so",
+        "lib/libsvn_wc-1.so"
+      ]
+    },
+    {
+      "package": "subversion",
+      "dependency": "zstd",
+      "sonames": [
+        "libzstd.so.1"
+      ],
+      "referenced_by": [
+        "lib/libsvn_client-1.so",
+        "lib/libsvn_delta-1.so",
+        "lib/libsvn_diff-1.so",
+        "lib/libsvn_fs-1.so",
+        "lib/libsvn_fs_fs-1.so",
+        "lib/libsvn_fs_util-1.so",
+        "lib/libsvn_fs_x-1.so",
+        "lib/libsvn_ra-1.so",
+        "lib/libsvn_ra_local-1.so",
+        "lib/libsvn_ra_serf-1.so",
+        "lib/libsvn_ra_svn-1.so",
+        "lib/libsvn_repos-1.so",
+        "lib/libsvn_subr-1.so",
+        "lib/libsvn_wc-1.so"
+      ]
+    },
+    {
+      "package": "subversion-perl",
+      "dependency": "libbz2",
+      "sonames": [
+        "libbz2.so.1.0"
+      ],
+      "referenced_by": [
+        "lib/libsvn_swig_perl-1.so"
+      ]
+    },
+    {
+      "package": "subversion-perl",
+      "dependency": "liblzma",
+      "sonames": [
+        "liblzma.so.5"
+      ],
+      "referenced_by": [
+        "lib/libsvn_swig_perl-1.so"
+      ]
+    },
+    {
+      "package": "subversion-perl",
+      "dependency": "zstd",
+      "sonames": [
+        "libzstd.so.1"
+      ],
+      "referenced_by": [
+        "lib/libsvn_swig_perl-1.so"
+      ]
+    },
+    {
+      "package": "util-linux",
+      "dependency": "libmount",
+      "sonames": [
+        "libmount.so"
+      ],
+      "referenced_by": [
+        "bin/lsns",
+        "lib/python3.14/site-packages/libmount/pylibmount.so"
+      ]
+    },
+    {
+      "package": "util-linux",
+      "dependency": "python",
+      "sonames": [
+        "libpython3.14.so"
+      ],
+      "referenced_by": [
+        "lib/python3.14/site-packages/libmount/pylibmount.so"
+      ]
+    }
+  ],
   "archives": [
     {
       "archive": "apr-static_1.7.6-2_aarch64.deb",

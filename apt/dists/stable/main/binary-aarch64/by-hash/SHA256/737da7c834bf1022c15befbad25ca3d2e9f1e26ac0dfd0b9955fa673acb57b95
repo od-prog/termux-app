@@ -111,6 +111,7 @@ Installed-Size: 17892
 Maintainer: @termux
 Version: 2.47
 Homepage: https://www.gnu.org/software/binutils/
+Depends: binutils, zlib, zstd
 Description: GNU Binutils for cross build on the host (NOT for Termux)
 Filename: pool/main/binutils-cross/binutils-cross_2.47_aarch64.deb
 Size: 2339104
@@ -122,7 +123,7 @@ Installed-Size: 932
 Maintainer: @termux
 Version: 2.42.4
 Homepage: https://en.wikipedia.org/wiki/Util-linux
-Depends: libblkid, libmount, libsmartcols, libuuid
+Depends: libblkid, libmount, libsmartcols, libuuid, ncurses
 Breaks: util-linux (<< 2.38.1-1)
 Replaces: util-linux (<< 2.38.1-1)
 Description: Utilities for handling block device attributes
@@ -211,7 +212,7 @@ Installed-Size: 58532
 Maintainer: @termux
 Version: 4.5.1
 Homepage: https://cmake.org/
-Depends: libarchive, libc++, libcurl, libexpat, jsoncpp, libuv, rhash, zlib
+Depends: libarchive, libc++, libcurl, libexpat, jsoncpp, libuv, rhash, zlib, libandroid-execinfo
 Recommends: clang, make
 Description: Family of tools designed to build, test and package software
 Filename: pool/main/cmake/cmake_4.5.1_aarch64.deb
@@ -224,7 +225,7 @@ Installed-Size: 10020
 Maintainer: @termux
 Version: 4.5.1
 Homepage: https://cmake.org/
-Depends: ncurses-ui-libs, cmake (= 4.5.1)
+Depends: ncurses-ui-libs, cmake (= 4.5.1), libandroid-execinfo
 Description: Curses based user interface for CMake (ccmake)
 Filename: pool/main/cmake-curses-gui/cmake-curses-gui_4.5.1_aarch64.deb
 Size: 2621200
@@ -351,7 +352,7 @@ Installed-Size: 968
 Maintainer: @termux
 Version: 4.11.0
 Homepage: https://www.gnu.org/software/findutils/
-Depends: libandroid-support
+Depends: libandroid-support, libandroid-selinux
 Essential: yes
 Description: Utilities to find files meeting specified criteria and perform various actions on the files which are found
 Filename: pool/main/findutils/findutils_4.11.0_aarch64.deb
@@ -1062,7 +1063,7 @@ Maintainer: @termux
 Version: 8.24.0
 Homepage: https://curl.se/
 Breaks: libcurl-dev
-Depends: libnghttp2, libnghttp3, libngtcp2, libssh2, openssl (>= 1:3.2.1-1), zlib
+Depends: libnghttp2, libnghttp3, libngtcp2, libssh2, openssl (>= 1:3.2.1-1), zlib, zstd
 Essential: yes
 Conflicts: apt (<< 1.4.8-8)
 Replaces: libcurl-dev
@@ -1360,7 +1361,7 @@ Maintainer: @termux
 Version: 5.48-3
 Homepage: https://darwinsys.com/file/
 Breaks: file (<< 5.48-2)
-Depends: zlib
+Depends: zlib, libbz2, liblzma, zstd
 Replaces: file (<< 5.48-2)
 Description: File type identification library
 Filename: pool/main/libmagic/libmagic_5.48-3_aarch64.deb
@@ -2333,6 +2334,7 @@ Maintainer: @termux
 Version: 4.10
 Homepage: https://www.gnu.org/software/sed/
 Essential: yes
+Depends: libandroid-selinux
 Description: GNU stream editor for filtering/transforming text
 Filename: pool/main/sed/sed_4.10_aarch64.deb
 Size: 123816
@@ -2383,7 +2385,7 @@ Maintainer: @termux
 Version: 1.15.0-1
 Homepage: https://subversion.apache.org
 Breaks: subversion-dev
-Depends: apr, apr-util, serf, libexpat, libsqlite, liblz4, utf8proc, zlib, libmagic
+Depends: apr, apr-util, serf, libexpat, libsqlite, liblz4, utf8proc, zlib, libmagic, libbz2, liblzma, zstd
 Replaces: subversion-dev
 Description: Centralized version control system characterized by its simplicity
 Filename: pool/main/subversion/subversion_1.15.0-1_aarch64.deb
@@ -2396,7 +2398,7 @@ Installed-Size: 3752
 Maintainer: @termux
 Version: 1.15.0-1
 Homepage: https://subversion.apache.org
-Depends: perl, subversion (= 1.15.0-1)
+Depends: perl, subversion (= 1.15.0-1), libbz2, liblzma, zstd
 Description: Perl interface to Subversion
 Filename: pool/main/subversion-perl/subversion-perl_1.15.0-1_aarch64.deb
 Size: 791348
@@ -2597,7 +2599,7 @@ Maintainer: @termux
 Version: 2.42.4
 Homepage: https://en.wikipedia.org/wiki/Util-linux
 Breaks: util-linux-dev
-Depends: libandroid-glob, libandroid-posix-semaphore, libcap-ng, libsmartcols, ncurses, zlib
+Depends: libandroid-glob, libandroid-posix-semaphore, libcap-ng, libsmartcols, ncurses, zlib, libmount, python
 Essential: yes
 Replaces: util-linux-dev
 Description: Miscellaneous system utilities

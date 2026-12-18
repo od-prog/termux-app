@@ -11,21 +11,21 @@ Description: Signed custom-prefix packages for the com.termux.dev application
 Date: Fri, 18 Dec 2026 05:48:39 GMT
 Acquire-By-Hash: yes
 SHA256:
- 36b1531250a277ed528d264d8c31198c85d6de46624f44a66b83fa0eb0e509c8 86827 main/binary-aarch64/Packages
- 0a890693eea91186631d3b0b52ba2560410df2643e049de826fe6b12c23c0a1b 23002 main/binary-aarch64/Packages.gz
+ 737da7c834bf1022c15befbad25ca3d2e9f1e26ac0dfd0b9955fa673acb57b95 87049 main/binary-aarch64/Packages
+ 53abef42916743d07b1ab16c9ac2d6eae70c5664b0b40a3a2d3d53e466eb6b39 23060 main/binary-aarch64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmslk40ACgkQxr+RnYXL
-KHuaWhAAz+leLk8SOctoiXO0f2ZPEn8Q5mfCKJDuzwyLMPq+8hjZafp+3uyx9cq2
-3ZjyAgzxK7RSXmsEN3K/U4xplVoy/kJovOouGdtSOYXVpYlbMUv+rV5NKCWs010V
-abMTya5ZdLeTV2t4iTr0dX5w+DAQrLybhGuy8V4yZ0DsHZSWnRQ5B95LMJV2oaWl
-REwjUroECBsGanHUDrdwihfFdl1QK2HuEEO+JDrCFJjU8QEKZIH4TJgYcYzZb0cc
-SCrMazYl9neyaPng2O3e6DdwYKg1zRHPCsSDDcoOTHBuBCUNqarRhAQZ+CrAPogL
-upXV2GKtYUscMCCEDvkaybLntqNOo/Mjn8RMHxs5htl+YvkuPZaItI5hX/l6Ea2P
-QXBkaEiXifxUE6jpErAPQHD3fadKBUAalVFRDyxUu16Lii5dv9BZMI2CnXdu8qpv
-Xsgqgt9LIkDgAC5yllHco/o8BhZVZWZ8SYKu7dSrYlJYb0/qpJ+B3X5zWKoa4heU
-4STFzecSoovOv8a75IykEt4D6/cfiLEs7/Pf+pVrLfqXFFlNkDl9hTVYw1F1Uaqi
-qsksudUILG4E72SmtooTW5ezdkvgfiePf1qvIfXyCx965c704PEn8TGmU1dnZME1
-eJjLKlNBRKWxC8c/vu42IrX4OVlu/GXkhIdw+fclxp/bl34bWjs=
-=Irh/
+iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmsloAQACgkQxr+RnYXL
+KHuCRw/+J2o3/WzFdQ4h2nUQoAZI3s+QEniaOFFzLlcuffVfptKyPCjo9MBtf1hL
+Z9sJ8e/sKd2b991UbvXvwReCEp0k+Y9d5K4w+y9rzqfXS0EK5BMx7GqooWD1evTd
+ZHDUKIC8cUGan24Jd8RcLsSfilplVlclRiZBQNme9VfurkAobHARaU9YSXfpOW/5
+cHWqFn9/ueyxdLLnAcyNxOQMLxpXvZ1FtT0i+zctkyq1jPlb1aCu+76h7A8x4nFL
+3T9/uf+7Xii/dY76A0H00BuFZaSAlzyzs0mPuf0ts6VcWzR7awmIk5rFqZdt9xis
+3U8aB3gwtsW+2mY/cGRIVVapcLNvW880bKLa6MkOVEYQHJh/uOWyzd+jAr0yk/mx
+Bbc8lBWG2ulfI5hkiY3sYWi+otWpO/6+yYFpYqUfWUWMGWmMY0+i595A6OwbhvVj
+1WlaevJmQDfZHR3oXfLI8+R9KQiASyVccDAq09wA0gO1wNul+eS43Q95geL2MI7o
+KikQeqVr95Kh1ITePYSYLZ5b6NllPQGXW2ujC6elo7WAu0J76c5KTsTvtjs+LO67
+DfltV2brAmh9iuvyX1WkRuTc/gPNNkSWQpqFiEeNdbmHUZuwZohpvQ8AoQEOIhLg
+hlH3xaVjvzW8jQCXH2SO0RHJmgpRF6LXPIbhymmAGfbVZxgBsyg=
+=PFiI
 -----END PGP SIGNATURE-----

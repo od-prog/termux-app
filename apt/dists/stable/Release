@@ -8,5 +8,5 @@ Description: Signed custom-prefix packages for the com.termux.dev application
 Date: Fri, 18 Dec 2026 05:48:39 GMT
 Acquire-By-Hash: yes
 SHA256:
- 36b1531250a277ed528d264d8c31198c85d6de46624f44a66b83fa0eb0e509c8 86827 main/binary-aarch64/Packages
- 0a890693eea91186631d3b0b52ba2560410df2643e049de826fe6b12c23c0a1b 23002 main/binary-aarch64/Packages.gz
+ 737da7c834bf1022c15befbad25ca3d2e9f1e26ac0dfd0b9955fa673acb57b95 87049 main/binary-aarch64/Packages
+ 53abef42916743d07b1ab16c9ac2d6eae70c5664b0b40a3a2d3d53e466eb6b39 23060 main/binary-aarch64/Packages.gz
