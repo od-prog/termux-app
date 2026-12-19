@@ -5,12 +5,26 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from validate_custom_prefix_deb import (
     CUSTOM_PREFIX,
+    MAINTAINER_SCRIPTS,
     link_target_stays_in_prefix,
+    split_control_list,
     valid_payload_path,
 )
 
 
 class CustomPrefixDebPathTests(unittest.TestCase):
+    def test_maintainer_script_constant_lists_only_script_names(self):
+        self.assertEqual(
+            MAINTAINER_SCRIPTS,
+            {"config", "postinst", "postrm", "preinst", "prerm"},
+        )
+
+    def test_splits_folded_control_list(self):
+        self.assertEqual(
+            split_control_list("libfoo (>= 1.0),\n libbar, "),
+            ["libfoo (>= 1.0)", "libbar"],
+        )
+
     def test_accepts_valid_parent_directories_required_by_tar(self):
         for path in (".", "./data", "./data/data",
                      "./data/data/com.termux.dev",
