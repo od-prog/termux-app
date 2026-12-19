@@ -26,7 +26,7 @@ def _symlink_entry(archive: zipfile.ZipFile, name: str, target: str) -> None:
     archive.writestr(info, target)
 
 
-def build_bootstrap(root: Path) -> tuple[Path, Path]:
+def build_bootstrap(root: Path, *, symlinks_txt: bool = False) -> tuple[Path, Path]:
     keyring = root / "keyring.gpg"
     keyring.write_bytes(b"public-key")
     path = root / "bootstrap.zip"
@@ -43,11 +43,18 @@ def build_bootstrap(root: Path) -> tuple[Path, Path]:
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("etc/apt/sources.list", sources)
         archive.writestr("share/termux-keyring/custom-prefix-archive.gpg", b"public-key")
-        _symlink_entry(
-            archive,
-            "etc/apt/trusted.gpg.d/custom-prefix-archive.gpg",
-            f"{PREFIX}/share/termux-keyring/custom-prefix-archive.gpg",
-        )
+        if symlinks_txt:
+            archive.writestr(
+                "SYMLINKS.txt",
+                f"{PREFIX}/share/termux-keyring/custom-prefix-archive.gpg"
+                "\u2190./etc/apt/trusted.gpg.d/custom-prefix-archive.gpg\n",
+            )
+        else:
+            _symlink_entry(
+                archive,
+                "etc/apt/trusted.gpg.d/custom-prefix-archive.gpg",
+                f"{PREFIX}/share/termux-keyring/custom-prefix-archive.gpg",
+            )
         archive.writestr(
             "etc/termux-bootstrap/second-stage/termux-bootstrap-second-stage.sh",
             second_stage,
@@ -63,6 +70,28 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(
                 gate.bootstrap_errors(bootstrap, keyring=keyring, repo_url=URL), []
             )
+
+    def test_accepts_key_symlink_recorded_in_symlinks_txt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bootstrap, keyring = build_bootstrap(root, symlinks_txt=True)
+            self.assertEqual(
+                gate.bootstrap_errors(bootstrap, keyring=keyring, repo_url=URL), []
+            )
+
+    def test_rejects_wrong_symlinks_txt_key_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bootstrap, keyring = build_bootstrap(root, symlinks_txt=True)
+            with zipfile.ZipFile(bootstrap, "a") as archive:
+                archive.writestr(
+                    "SYMLINKS.txt",
+                    f"{PREFIX}/share/termux-keyring/other.gpg"
+                    "\u2190./etc/apt/trusted.gpg.d/custom-prefix-archive.gpg\n",
+                )
+            errors = gate.bootstrap_errors(bootstrap, keyring=keyring, repo_url=URL)
+            joined = "\n".join(errors)
+            self.assertIn("symlink points to", joined)
 
     def test_rejects_official_repository_in_sources_list_d(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -169,6 +198,20 @@ class ApkTests(unittest.TestCase):
             with mock.patch.object(gate.subprocess, "run", return_value=completed):
                 self.assertEqual(gate.apk_errors(apk), [])
 
+    def test_parses_utf16le_manifest_package_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            apk = root / "app.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr(
+                    "AndroidManifest.xml", "com.termux.dev".encode("utf-16le")
+                )
+            completed = subprocess.CompletedProcess(
+                [], 0, stdout="package: name='com.termux.dev' versionCode='1'\n", stderr=""
+            )
+            with mock.patch.object(gate.subprocess, "run", return_value=completed):
+                self.assertEqual(gate.apk_errors(apk), [])
+
     def test_rejects_official_package_identity(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -184,7 +227,9 @@ class ApkTests(unittest.TestCase):
 
 
 class AptEvidenceTests(unittest.TestCase):
-    def _evidence(self, root: Path, **overrides) -> tuple[Path, Path, bytes, Path]:
+    def _evidence(
+        self, root: Path, *, epoch_package: str | None = None, **overrides
+    ) -> tuple[Path, Path, bytes, Path]:
         evidence = root / "evidence"
         apt_root = evidence / "staging" / "apt"
         dists = apt_root / "dists" / "stable"
@@ -196,7 +241,12 @@ class AptEvidenceTests(unittest.TestCase):
         stanzas = []
         for name in gate.REQUIRED_PACKAGES:
             filename = f"{name}_1.0_aarch64.deb"
-            pool_path = f"pool/main/{name}/{filename}"
+            if name == epoch_package:
+                filename = f"{name}_1%3A1.0_aarch64.deb"
+                pool_name = f"{name}_1_1.0_aarch64.deb"
+            else:
+                pool_name = filename
+            pool_path = f"pool/main/{name}/{pool_name}"
             digest = hashlib.sha256(name.encode()).hexdigest()
             size = 100 + len(name)
             archives.append({
@@ -257,6 +307,19 @@ class AptEvidenceTests(unittest.TestCase):
                     expected_commit=COMMIT, expected_source_ref=SOURCE_REF,
                 ), [])
             decrypt.assert_called_once_with(keyring, inrelease)
+
+    def test_accepts_epoch_normalized_pool_filename(self):
+        with tempfile.TemporaryDirectory() as temp:
+            evidence, keyring, release, _ = self._evidence(
+                Path(temp), epoch_package="cmake"
+            )
+            with mock.patch.object(
+                gate, "gpg_decrypt", return_value=(release, None)
+            ):
+                self.assertEqual(gate.apt_evidence_errors(
+                    evidence, keyring=keyring, repo_url=URL,
+                    expected_commit=COMMIT, expected_source_ref=SOURCE_REF,
+                ), [])
 
     def test_signature_failure_is_reported_without_raising(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -160,14 +160,16 @@ else
   echo "official_com_termux_present=false"
 fi
 
-python3 - "$report_dir" "$app_package" "$prefix" "$upgrade_package" "$expected_commit" <<'PY'
+DEVICE_PREFIX="$prefix" python3 - "$report_dir" "$app_package" "$upgrade_package" "$expected_commit" <<'PY'
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 report_dir = Path(sys.argv[1])
-expected_commit = sys.argv[5]
+expected_commit = sys.argv[4]
+prefix = os.environ["DEVICE_PREFIX"]
 log = (report_dir / "apt-test.log").read_text(errors="replace")
 device = (report_dir / "device.log").read_text(errors="replace")
 device_info = dict(
@@ -209,8 +211,8 @@ report = {
     "schema": 1,
     "result": "PASS" if all(checks.values()) else "FAIL",
     "app_package": sys.argv[2],
-    "prefix": sys.argv[3],
-    "upgrade_package": sys.argv[4],
+    "prefix": prefix,
+    "upgrade_package": sys.argv[3],
     "commit": device_info.get("commit"),
     "apk_sha256": device_info.get("apk_sha256"),
     "device": device_info,

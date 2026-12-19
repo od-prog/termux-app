@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apt_repository import (  # noqa: E402
     parse_packages_index,
     parse_release,
+    pool_filename,
     verify_checksums,
 )
 
@@ -124,9 +125,7 @@ def bootstrap_errors(
             errors.append(f"Bootstrap does not contain {key_member}")
         elif archive.read(key_member) != expected_key:
             errors.append("Bootstrap keyring does not match the committed public keyring")
-        if key_link not in names:
-            errors.append(f"Bootstrap does not install {key_link}")
-        else:
+        if key_link in names:
             info = archive.getinfo(key_link)
             link_target = archive.read(key_link).decode("utf-8", "replace").strip()
             is_symlink = stat.S_ISLNK((info.external_attr >> 16) & 0o170000)
@@ -140,6 +139,32 @@ def bootstrap_errors(
                 errors.append(
                     "Bootstrap trusted keyring file does not match the committed public keyring"
                 )
+        elif "SYMLINKS.txt" in names:
+            try:
+                symlinks = archive.read("SYMLINKS.txt").decode("utf-8")
+            except UnicodeDecodeError:
+                errors.append("Bootstrap SYMLINKS.txt is not valid UTF-8")
+            else:
+                link_target = None
+                for line in symlinks.splitlines():
+                    if "\u2190" not in line:
+                        continue
+                    target, link = line.split("\u2190", 1)
+                    normalized_link = link.strip()
+                    while normalized_link.startswith("./"):
+                        normalized_link = normalized_link[2:]
+                    if normalized_link == key_link:
+                        link_target = target.strip()
+                        break
+                if link_target is None:
+                    errors.append(f"Bootstrap does not install {key_link}")
+                elif link_target != key_target:
+                    errors.append(
+                        f"Bootstrap keyring symlink points to {link_target!r}, "
+                        f"expected {key_target!r}"
+                    )
+        else:
+            errors.append(f"Bootstrap does not install {key_link}")
 
         second_stage = [
             name for name in names if name.endswith("termux-bootstrap-second-stage.sh")
@@ -189,7 +214,11 @@ def apk_errors(apk: Path, *, expected_package: str = CUSTOM_PACKAGE) -> list[str
             errors.append("APK has no AndroidManifest.xml")
         else:
             manifest = archive.read("AndroidManifest.xml")
-            if expected_package.encode() not in manifest:
+            identities = (
+                expected_package.encode("utf-8"),
+                expected_package.encode("utf-16le"),
+            )
+            if not any(identity in manifest for identity in identities):
                 errors.append("APK manifest does not contain the custom package identity")
     return errors
 
@@ -339,10 +368,13 @@ def apt_evidence_errors(
             errors.append(f"APT manifest SHA256 disagrees with signed Packages for {pool_path}")
         if archive.get("size") != size:
             errors.append(f"APT manifest size disagrees with signed Packages for {pool_path}")
-        if archive.get("archive") != Path(pool_path).name and not pool_path.endswith(
-            "/" + str(archive.get("archive"))
-        ):
-            errors.append(f"APT manifest archive name disagrees with pool path {pool_path}")
+        try:
+            expected_pool_name = pool_filename(str(archive.get("archive", "")))
+        except SystemExit as error:
+            errors.append(f"APT manifest archive name is invalid for {pool_path}: {error}")
+        else:
+            if Path(pool_path).name != expected_pool_name:
+                errors.append(f"APT manifest archive name disagrees with pool path {pool_path}")
     return errors
 
 
