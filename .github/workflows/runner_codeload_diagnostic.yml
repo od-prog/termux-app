@@ -10,30 +10,48 @@ permissions:
 
 jobs:
   seed-action-archive-cache:
-    name: Verify DNS and seed pinned action archives
+    name: Check DNS and seed pinned action archives
     runs-on: [self-hosted, android, arm64]
     timeout-minutes: 12
     outputs:
       cache_ready: ${{ steps.seed.outputs.cache_ready }}
+      dns_ok: ${{ steps.dns.outputs.dns_ok }}
     steps:
       - name: Check repeated codeload DNS resolution
+        id: dns
         shell: 'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}'
         run: |
-          set -euo pipefail
+          set -u
+          failures=0
           for attempt in 1 2 3 4 5; do
-            echo "DNS check $attempt/5: codeload.github.com"
-            result="$(nslookup -timeout=3 -retry=1 codeload.github.com 2>&1)" || {
-              printf '%s\\n' "$result"
-              echo "DNS lookup failed. Check the runner's configured resolver and outbound DNS." >&2
-              exit 1
-            }
+            echo "System resolver check $attempt/5: codeload.github.com"
+            result="$(nslookup -timeout=3 -retry=1 codeload.github.com 2>&1)"
+            status=$?
             printf '%s\\n' "$result"
-            if ! printf '%s\\n' "$result" | grep -Eiq 'Name:[[:space:]]*codeload\\.github\\.com'; then
-              echo "DNS response did not contain an answer for codeload.github.com." >&2
-              exit 1
+            if [[ $status -ne 0 ]] || printf '%s\\n' "$result" | grep -Eiq 'timed out|no response|non-existent domain' || ! printf '%s\\n' "$result" | grep -Eiq 'Name:[[:space:]]*codeload[.]github[.]com'; then
+              failures=$((failures + 1))
+              echo "System DNS check $attempt failed or timed out."
             fi
           done
-          echo "All five codeload DNS lookups returned an answer."
+
+          for resolver in 1.1.1.1 8.8.8.8; do
+            echo "Diagnostic-only resolver probe: $resolver"
+            result="$(nslookup -timeout=3 -retry=1 codeload.github.com "$resolver" 2>&1)"
+            status=$?
+            printf '%s\\n' "$result"
+            if [[ $status -ne 0 ]] || printf '%s\\n' "$result" | grep -Eiq 'timed out|no response|non-existent domain' || ! printf '%s\\n' "$result" | grep -Eiq 'Name:[[:space:]]*codeload[.]github[.]com'; then
+              echo "Resolver $resolver did not return a clean answer."
+            fi
+          done
+
+          if [[ $failures -eq 0 ]]; then
+            echo "dns_ok=true" >> "$GITHUB_OUTPUT"
+            echo "Five consecutive system-resolver lookups succeeded without timeout."
+          else
+            echo "dns_ok=false" >> "$GITHUB_OUTPUT"
+            echo "$failures of five system-resolver lookups failed or timed out." >&2
+            echo "Continue to test the Git transport/cache bypass; do not run device acceptance yet."
+          fi
 
       - name: Fetch exact action commits through GitHub Git transport
         id: seed
@@ -100,10 +118,21 @@ jobs:
           echo "cache_ready=true" >> "$GITHUB_OUTPUT"
           cat "$scratch/action-archive-sha256.txt"
 
+      - name: Require stable system DNS before device acceptance
+        if: always()
+        shell: 'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}'
+        env:
+          DNS_OK: ${{ steps.dns.outputs.dns_ok }}
+        run: |
+          if [[ "$DNS_OK" != "true" ]]; then
+            echo "Action archives may be seeded, but system DNS did not pass five consecutive checks. Restore the configured resolver before device acceptance." >&2
+            exit 1
+          fi
+
   verify-runner-cache-hit:
     name: Verify runner uses seeded action archives
     needs: seed-action-archive-cache
-    if: needs.seed-action-archive-cache.outputs.cache_ready == 'true'
+    if: always() && needs.seed-action-archive-cache.outputs.cache_ready == 'true'
     runs-on: [self-hosted, android, arm64]
     timeout-minutes: 5
     steps:
