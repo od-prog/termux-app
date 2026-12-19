@@ -14,22 +14,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check DNS, TCP 443, and codeload response
-        shell: powershell
+        shell: 'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}'
         run: |
-          $ErrorActionPreference = "Continue"
-          Write-Output "utc_time=$(${DateTime}::UtcNow.ToString('o'))"
-          Write-Output "runner_name=$env:RUNNER_NAME"
-          Write-Output "runner_os=$env:RUNNER_OS"
-          Write-Output "codeload DNS:"
-          Resolve-DnsName codeload.github.com -ErrorAction Continue |
-            Select-Object Name, Type, IPAddress |
-            Format-Table -AutoSize
-          Write-Output "TCP 443:"
-          Test-NetConnection codeload.github.com -Port 443 -InformationLevel Detailed |
-            Select-Object ComputerName, RemoteAddress, RemotePort, TcpTestSucceeded, NameResolutionSucceeded |
-            Format-List
-          Write-Output "Exact Actions archive HEAD:"
-          curl.exe --head --location --show-error --max-time 60 `
+          set +e
+          echo "utc_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "runner_name=$RUNNER_NAME"
+          echo "runner_os=$RUNNER_OS"
+          echo "codeload DNS:"
+          nslookup codeload.github.com
+          echo "codeload HTTPS response:"
+          curl.exe --head --location --show-error --max-time 60 \
             https://codeload.github.com/actions/upload-artifact/zip/b7c566a772e6b6bfb58ed0dc250532a479d7789f
-          Write-Output "curl_exit=$LASTEXITCODE"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          curl_status=$?
+          echo "curl_exit=$curl_status"
+          if [ "$curl_status" -ne 0 ]; then
+            exit "$curl_status"
+          fi
