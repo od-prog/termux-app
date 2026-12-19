@@ -367,12 +367,6 @@ jobs:
             bash -c '
               set -euo pipefail
               mkdir -p /data
-              chown builder:builder /data
-            '
-          sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" \
-            ./scripts/run-docker.sh \
-            bash -c '
-              set -euo pipefail
               python3 /home/builder/termux-packages/output/.ci-seed-debs.py \
                 --cache /home/builder/termux-packages/output/.ci-deb-cache \
                 --output /home/builder/termux-packages/output \
@@ -384,6 +378,11 @@ jobs:
                 --builder-digest "$2" \
                 --package-set-hash "$3" \
                 --workflow-hash "$4"
+              chown -R builder:builder /data \
+                /home/builder/termux-packages/output/.ci-cached-provenance
+              chown builder:builder \
+                /home/builder/termux-packages/output/*.deb \
+                /home/builder/termux-packages/output/.ci-cached-checksums.json
             ' bash \
               "$TERMUX_PACKAGES_SHA" \
               "${{ steps.builder-image.outputs.digest }}" \
