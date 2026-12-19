@@ -362,11 +362,17 @@ jobs:
           set -euo pipefail
           install -m 0644 ../termux-app/scripts/ci/seed_custom_prefix_deb_cache.py output/.ci-seed-debs.py
           sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" \
+            TERMUX_DOCKER_EXEC_EXTRA_ARGS="--user root" \
             ./scripts/run-docker.sh \
             bash -c '
               set -euo pipefail
-              sudo mkdir -p /data
-              sudo chown builder:builder /data
+              mkdir -p /data
+              chown builder:builder /data
+            '
+          sudo env TERMUX_BUILDER_IMAGE_NAME="$TERMUX_BUILDER_IMAGE_NAME" \
+            ./scripts/run-docker.sh \
+            bash -c '
+              set -euo pipefail
               python3 /home/builder/termux-packages/output/.ci-seed-debs.py \
                 --cache /home/builder/termux-packages/output/.ci-deb-cache \
                 --output /home/builder/termux-packages/output \
