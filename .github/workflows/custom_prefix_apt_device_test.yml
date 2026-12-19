@@ -161,11 +161,16 @@ jobs:
           )"
           zip="$(cygpath -u "$RUNNER_TEMP")/custom-prefix-apk-artifact.zip"
           rm -f "$zip"
-          curl -fL --retry 10 --retry-delay 10 --retry-all-errors \
-            --connect-timeout 30 --speed-time 120 --speed-limit 1024 \
-            -H "Authorization: Bearer $GITHUB_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "$archive_url" -o "$zip"
+          cache_zip="/c/ProgramData/termux-runner/artifact-cache/${APK_ARTIFACT_ID}.zip"
+          if [[ -f "$cache_zip" ]]; then
+            cp "$cache_zip" "$zip"
+          else
+            curl -fL --retry 10 --retry-delay 10 --retry-all-errors \
+              --connect-timeout 30 --speed-time 120 --speed-limit 1024 \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$archive_url" -o "$zip"
+          fi
           expected_zip_sha="$(python3 - "$meta" <<'PY'
           import json, sys
           print(json.load(open(sys.argv[1], encoding="utf-8"))["digest"].split(":", 1)[1])
