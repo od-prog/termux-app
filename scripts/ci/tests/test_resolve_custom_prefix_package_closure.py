@@ -178,6 +178,12 @@ class ClosureResolutionTests(unittest.TestCase):
     def load(self):
         return resolver.load_package_set(self.audits)
 
+    def test_load_package_set_accepts_multi_arch_no(self):
+        path = make_deb(self.debs, "apr-static", files={"bin/apr-1-config": b"tool"})
+        write_audit(self.audits, "apr-static", path.name, multi_arch="no")
+        packages = self.load()
+        self.assertEqual(packages["apr-static"].multi_arch, "no")
+
     def test_payload_paths_accepts_valid_in_prefix_hardlinks(self):
         path = make_deb(
             self.debs,

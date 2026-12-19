@@ -103,16 +103,20 @@ build commit/run and log forward, marks the package `build_origin: cached`, and
 adds the current run's reuse and audit evidence. Packages built during a partial
 cache hit receive new `build_origin: built` records tied to the current run.
 
+A full cache hit is allowed to have no new package build sections; it does not
+invent build-log output. Missing, mismatched, or corrupt cached provenance fails
+the job rather than relabelling reused archives as newly built.
+
 The Gradle dependency cache used by `termux-am` is separate from the deb cache.
 It is stored at `termux-packages/output/.ci-gradle-cache` and keyed by the
 runner OS, architecture, custom app identity, pinned `termux-packages` revision,
 the SHA-256 of the unpatched `packages/termux-am/build.sh`, and the SHA-256 of
 `scripts/ci/patch_termux_am_gradle.py`. The key is computed before the Gradle
-patch is applied so restore and save always agree. A missing cache only causes
-Gradle to re-download dependencies; it never blocks reuse of valid deb archives.
-A full cache hit is allowed to have no new package build sections; it does not
-invent build-log output. Missing, mismatched, or corrupt cached provenance fails
-the job rather than relabelling reused archives as newly built.
+patch is applied so restore and save always agree. `restore-keys` may fall back
+to an older Gradle dependency cache for the same pinned revision even when the
+patch-script hash differs; the cache holds only downloaded Gradle dependencies,
+not package archives. A missing cache only causes Gradle to re-download
+dependencies; it never blocks reuse of valid deb archives.
 
 `build-package.sh` does not accept `-i` for this setup because the upstream
 package name and the Android app package differ. Dependencies must therefore be
@@ -147,8 +151,10 @@ The workflow is deliberately separate from the build workflow. After a
 successful package-archive workflow run on this branch, the installation proof
 uses that exact `workflow_run.id`; it no longer downloads a hardcoded historical
 archive run. A manual dispatch is also supported when a successful
-`package_run_id` is supplied. The functional test is intentionally Git-only.
-It runs `termux/termux-docker:aarch64` pinned by digest
+`package_run_id` is supplied. The isolated installer defaults to a Git proof and
+also supports a Coreutils proof (see [Coreutils installation proof](#coreutils-installation-proof-issue-23));
+the on-device bundle path remains Git-specific. It runs
+`termux/termux-docker:aarch64` pinned by digest
 `sha256:cd3f166fad38077285a087a61564a1f69de87afab90312ee81033050a731f69a`
 under QEMU. The container keeps the AOSP runtime in `opt/aosp` because
 termux-docker maps `/system` to that directory; it moves the official package
@@ -156,9 +162,10 @@ subtrees (`bin`, `lib`, `libexec`, `share`, `etc`, `include`, `var`, `tmp`, and
 `home`) aside before the second functional test.
 
 For a manual run, use **Actions -> Install custom-prefix package proof -> Run
-workflow** and supply the successful `package_run_id`. The only supported
-`target_package` is `git`; `network_test` optionally exercises HTTPS transport
-through custom `libcurl`/`OpenSSL`.
+workflow** and supply the successful `package_run_id`. The supported
+`target_package` values are `git` (default) and `coreutils`; `network_test` is
+only supported with `git` and optionally exercises HTTPS transport through
+custom `libcurl`/`OpenSSL`.
 
 The proof artifact contains:
 - `closure.json`: selected packages and the reason each was added;
@@ -317,4 +324,32 @@ python3 scripts/ci/validate_custom_prefix_deb.py path/to/package.deb \
   --skip-licenses-check
 ```
 
-This proof validates archives; it does not yet publish an APT repository.
+This document covers archive production and its evidence chain. The validated
+archives are published as a signed APT repository by
+[`publish_custom_prefix_apt_repository.yml`](../.github/workflows/publish_custom_prefix_apt_repository.yml);
+see [`custom-prefix-apt-repository.md`](custom-prefix-apt-repository.md) for the
+repository layout, signing key, trust configuration, and failure rules.
+
+## Coreutils installation proof (issue #23)
+
+The isolated install proof supports `TARGET_PACKAGE=coreutils` in addition to
+`git`. Dispatch `.github/workflows/install_custom_prefix_packages.yml` with
+`target_package=coreutils` and the archive build run id. The job resolves the
+Coreutils dependency closure from the verified archives, then installs and
+configures it with `dpkg` into an empty admin database at
+`/data/data/com.termux.dev/dpkg`, installing into the prefix
+`/data/data/com.termux.dev/files/usr`, inside the pinned ARM64 Termux Docker
+image under QEMU.
+
+The script exercises `ls --version`, `sort`, `cp`/`cmp`, `sha256sum`, and
+`find`, then moves the official `com.termux` subtrees aside and repeats the same
+commands, proving the installed utilities and their dynamic libraries do not
+resolve through the official prefix. It records `install.log`,
+`dpkg-status.tsv`, `installed-packages.txt`, quarantined directories, and
+`result.env` in the `custom-prefix-install-proof-*` artifact.
+
+Coreutils is part of the bootstrap, so the on-device bundle path remains
+Git-specific; the Coreutils proof is the isolated empty-database installation.
+Licence checks are intentionally skipped (`licenses_check: false`) and are not
+claimed as verified. Archive inspection and audit reports are still not a
+substitute for the installation command above.
