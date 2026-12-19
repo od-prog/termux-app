@@ -8,24 +8,24 @@ Codename: stable
 Architectures: aarch64
 Components: main
 Description: Signed custom-prefix packages for the com.termux.dev application
-Date: Fri, 18 Dec 2026 05:48:39 GMT
+Date: Sat, 19 Dec 2026 05:05:28 GMT
 Acquire-By-Hash: yes
 SHA256:
  e75d248dff7783354be197c00cf4b9652f70a4d8c12de38fbc676ac5093c4aee 87049 main/binary-aarch64/Packages
  c2cd130e4cbe5b05a30f9229f161867cb46996fdd51ac228d7948d7fdee2480e 23051 main/binary-aarch64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmslp8sACgkQxr+RnYXL
-KHvShA/+LvG1so/DuZolIeOcPgmtMeK7+zeS6R1ksNUYOPA6zS9nnsO+PY2HzZ5Q
-KxRd47UEeIoCP7F2ByY9HCPy3TYeNuQCBaHsuYWY1kcgyLdA+BFSK6W4Og1oQPpb
-y4X5UZrUYY/JP/ICMpgvDicHolZbiRrJed58uB5Jx0FBOpYz1jEVX/AZYWa7Bg7e
-b7kNAC5PiYsDsR/pUoUwZ9k1eCy1o/GKOwxcIdM20J6p6Sa8xepMWZl25a/vJHGa
-BdIUMG/EONmcFsyrwU5iXnqcxoBHyjbGUcDxB4TiuaMOeVykEt2W0WOMHykBrPd+
-ISJq8mbPcJBz4YZgHv0LBcpTsRHAbo6gp5bfAWmz7h7UCErbg07jWMMnM4Mymk7I
-lnWg3BLmXg0rjA5WkuEkBfO88gGVdZgx3fAp6sYQlN5twlHKWFuNx6otpH3TzCbn
-Y/OfG+C+p58FQxzbUmVDLuKH3+tvyL8/+Ln71NImhJvsA+XFxlE+dBFYKZnXLoe8
-puvQadKG+Cml4vKFFvtOVL0PNmHhJyv2yH/YMpxzoxFfPU7haBh+MDLdJBn/c4AQ
-Ub55IFtbSibTrD0RGVCT4WASAyBS8Sg7klj7PmwMNHacUZ/rSkV5OLotbj3RCUJG
-SbNWjDh2sBIqYrP1MzTl18SuEik1eR8IctyWNfmx1J03WNCY24Q=
-=zy8h
+iQIzBAEBCgAdFiEE+jJR1bURdKx9V/SHxr+RnYXLKHsFAmsmEvQACgkQxr+RnYXL
+KHsU+Q/8DC8weX9667uVDwF9aoDUoGy5nApNuoEXYpCvCErN5XHWScOq52lCSvkJ
+R8ykXA8qAJsRikAVGujuxenDJUu/h6csQWJvxBHC9E61pzAVNHhzs9mFgJLaHaRm
+4IVK2BM+YrkL8ybTk6EQY+cKv2RUgP+DVF0iJDSuJCbEQoV4Rpcf0qqD5YXbB0Ti
+2UGgrm8licVvocd/BeHJieGgeigQx6kf+6I78HE4UfLiGxi3hiGupCl0CSsWATir
+wquJtjF6hUYWTHOreqm7tEDApnKPPdwKr3Vi0NthsguGtPaRsf0YgwNQwcqU0ylj
+FqxOSpuQMVmr16woAKM1IlBIcVnLX6LRmcjpbOiKeyeUsrXYrpl/iEMSVsn0pcoK
+Go/lOTRiaL2UygfcUZuFu/Mb8PrYNwo00M6TtiL0quRlHp52uBegabeL1id6Ztuh
+ELLWbbt479iFvdF9EfhGuneN52Tthk9I7nKi6iYVg80WGHBN2u8mhiYvU9ry//fP
+LDmwfQimeEnB8F23jwwjL5MCd/PlSFWyzkAqJ8Egytp9sA0jRUJNb2LattxsPJ3j
+j99C5xXtXS12HuggPDryOFK4zorkwDXaKWfJnnfhJhSRTTOXZnlFFGBK8rQsdJ18
+njgP4GhhYJffspoXjlkJhpkQhqLbXCkf4Lgi8armnvFjerG4DsM=
+=0hF9
 -----END PGP SIGNATURE-----

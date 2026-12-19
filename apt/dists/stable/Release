@@ -5,7 +5,7 @@ Codename: stable
 Architectures: aarch64
 Components: main
 Description: Signed custom-prefix packages for the com.termux.dev application
-Date: Fri, 18 Dec 2026 05:48:39 GMT
+Date: Sat, 19 Dec 2026 05:05:28 GMT
 Acquire-By-Hash: yes
 SHA256:
  e75d248dff7783354be197c00cf4b9652f70a4d8c12de38fbc676ac5093c4aee 87049 main/binary-aarch64/Packages
