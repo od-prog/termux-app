@@ -23,19 +23,25 @@ jobs:
           sha256sum artifact.zip
           stat -c '%s' artifact.zip
           python3 - <<'PY'
+          import base64
           import json
+          import struct
           import zipfile
+          data = open("artifact.zip", "rb").read()
           with zipfile.ZipFile("artifact.zip") as archive:
               for info in archive.infolist():
+                  offset = info.header_offset
+                  nlen = struct.unpack("<H", data[offset + 26:offset + 28])[0]
+                  elen = struct.unpack("<H", data[offset + 28:offset + 30])[0]
+                  start = offset + 30 + nlen + elen
+                  compressed = data[start:start + info.compress_size]
+                  descriptor = data[start + info.compress_size:start + info.compress_size + 16]
                   print(json.dumps({
                       "name": info.filename,
                       "date_time": info.date_time,
-                      "file_size": info.file_size,
-                      "compress_size": info.compress_size,
-                      "compress_type": info.compress_type,
-                      "flag_bits": info.flag_bits,
-                      "create_system": info.create_system,
-                      "external_attr": hex(info.external_attr),
-                      "header_offset": info.header_offset,
+                      "local_header_hex": data[offset:offset + 30 + nlen].hex(),
+                      "descriptor_hex": descriptor.hex(),
+                      "compressed_b64": base64.b64encode(compressed).decode() if info.compress_size < 500 else None,
+                      "crc": info.CRC,
                   }))
           PY
