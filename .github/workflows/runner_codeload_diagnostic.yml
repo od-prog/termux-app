@@ -9,24 +9,20 @@ permissions: {}
 
 jobs:
   diagnose:
-    name: Test runner DNS and codeload HTTPS
+    name: Measure codeload archive download
     runs-on: [self-hosted, android, arm64]
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
-      - name: Check DNS, TCP 443, and codeload response
+      - name: Download exact Actions archive to null and report transfer
         shell: 'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}'
         run: |
           set +e
           echo "utc_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo "runner_name=$RUNNER_NAME"
           echo "runner_os=$RUNNER_OS"
-          echo "codeload DNS:"
-          nslookup codeload.github.com
-          echo "codeload HTTPS response:"
-          curl.exe --head --location --show-error --max-time 60 \
+          curl.exe --fail --location --show-error --max-time 90 --output NUL \
+            --write-out "http=%{http_code} bytes=%{size_download} speed_bytes_sec=%{speed_download} total_sec=%{time_total}\n" \
             https://codeload.github.com/actions/upload-artifact/zip/b7c566a772e6b6bfb58ed0dc250532a479d7789f
           curl_status=$?
           echo "curl_exit=$curl_status"
-          if [ "$curl_status" -ne 0 ]; then
-            exit "$curl_status"
-          fi
+          exit "$curl_status"
