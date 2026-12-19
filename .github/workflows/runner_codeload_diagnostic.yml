@@ -1,0 +1,35 @@
+name: Runner codeload connectivity diagnostic
+
+on:
+  push:
+    branches:
+      - ci/runner-codeload-diag-20261219
+
+permissions: {}
+
+jobs:
+  diagnose:
+    name: Test runner DNS and codeload HTTPS
+    runs-on: [self-hosted, android, arm64]
+    timeout-minutes: 5
+    steps:
+      - name: Check DNS, TCP 443, and codeload response
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          Write-Output "utc_time=$(${DateTime}::UtcNow.ToString('o'))"
+          Write-Output "runner_name=$env:RUNNER_NAME"
+          Write-Output "runner_os=$env:RUNNER_OS"
+          Write-Output "codeload DNS:"
+          Resolve-DnsName codeload.github.com -ErrorAction Continue |
+            Select-Object Name, Type, IPAddress |
+            Format-Table -AutoSize
+          Write-Output "TCP 443:"
+          Test-NetConnection codeload.github.com -Port 443 -InformationLevel Detailed |
+            Select-Object ComputerName, RemoteAddress, RemotePort, TcpTestSucceeded, NameResolutionSucceeded |
+            Format-List
+          Write-Output "Exact Actions archive HEAD:"
+          curl.exe --head --location --show-error --max-time 60 `
+            https://codeload.github.com/actions/upload-artifact/zip/b7c566a772e6b6bfb58ed0dc250532a479d7789f
+          Write-Output "curl_exit=$LASTEXITCODE"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
