@@ -86,6 +86,29 @@ jobs:
           print(f"APK run {os.environ['RUN_ID']} built {run['headSha']}")
           PY
 
+      - name: Wait for authorized Android device
+        run: |
+          set -euo pipefail
+          adb kill-server || true
+          adb start-server
+          for attempt in $(seq 1 60); do
+            echo "ADB preflight attempt $attempt"
+            adb devices -l
+            state="$(adb devices | awk 'NR==2 {print $2}')"
+            if [[ "$state" == "device" ]]; then
+              adb shell getprop ro.product.model
+              exit 0
+            fi
+            if [[ "$state" == "unauthorized" ]]; then
+              echo "Tap Allow USB debugging on the connected phone." >&2
+            else
+              echo "Waiting for the connected phone to enable USB debugging." >&2
+            fi
+            sleep 5
+          done
+          echo "No authorized ADB device after 5 minutes" >&2
+          exit 1
+
       - name: Diagnose runner and exact artifact token access
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
