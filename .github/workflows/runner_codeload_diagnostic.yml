@@ -1,28 +1,126 @@
-name: Runner codeload connectivity diagnostic
+name: Runner action archive cache diagnostic
 
 on:
   push:
     branches:
-      - ci/runner-codeload-diag-20261219
+      - ci/runner-action-archive-cache-20261219
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
-  diagnose:
-    name: Measure codeload archive download
+  seed-action-archive-cache:
+    name: Verify DNS and seed pinned action archives
     runs-on: [self-hosted, android, arm64]
-    timeout-minutes: 4
+    timeout-minutes: 12
+    outputs:
+      cache_ready: ${{ steps.seed.outputs.cache_ready }}
     steps:
-      - name: Download exact Actions archive to null and report transfer
+      - name: Check repeated codeload DNS resolution
         shell: 'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}'
         run: |
-          set +e
-          echo "utc_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          echo "runner_name=$RUNNER_NAME"
-          echo "runner_os=$RUNNER_OS"
-          curl.exe --fail --location --show-error --max-time 90 --output NUL \
-            --write-out "http=%{http_code} bytes=%{size_download} speed_bytes_sec=%{speed_download} total_sec=%{time_total}\n" \
-            https://codeload.github.com/actions/upload-artifact/zip/b7c566a772e6b6bfb58ed0dc250532a479d7789f
-          curl_status=$?
-          echo "curl_exit=$curl_status"
-          exit "$curl_status"
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            echo "DNS check $attempt/5: codeload.github.com"
+            result="$(nslookup -timeout=3 -retry=1 codeload.github.com 2>&1)" || {
+              printf '%s\\n' "$result"
+              echo "DNS lookup failed. Check the runner's configured resolver and outbound DNS." >&2
+              exit 1
+            }
+            printf '%s\\n' "$result"
+            if ! printf '%s\\n' "$result" | grep -Eiq 'Name:[[:space:]]*codeload\\.github\\.com'; then
+              echo "DNS response did not contain an answer for codeload.github.com." >&2
+              exit 1
+            fi
+          done
+          echo "All five codeload DNS lookups returned an answer."
+
+      - name: Fetch exact action commits through GitHub Git transport
+        id: seed
+        shell: 'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}'
+        run: |
+          set -euo pipefail
+          scratch="$(cygpath -u "$RUNNER_TEMP")/action-archive-cache-diagnostic"
+          mkdir -p "$scratch"
+          cache_root="${ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE:-}"
+          if [[ -z "$cache_root" ]]; then
+            echo "ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE is not configured in the runner service environment." >&2
+            echo "Configure the built-in runner archive cache, restart the runner service, then rerun this diagnostic." >&2
+            exit 1
+          fi
+          cache_root="$(cygpath -u "$cache_root")"
+          mkdir -p "$cache_root"
+
+          seed_action() {
+            local repository="$1"
+            local sha="$2"
+            local repo_dir="$scratch/${repository//\\//_}"
+            local zip="$scratch/${repository//\\//_}-$sha.zip"
+            local owner_repo="${repository//\\//_}"
+            local expected_tree="${repository##*/}-$sha"
+
+            mkdir -p "$repo_dir"
+            git -C "$repo_dir" init -q
+            git -C "$repo_dir" remote add origin "https://github.com/$repository.git"
+            echo "Fetching $repository at pinned commit $sha over github.com Git transport"
+            git -C "$repo_dir" fetch --quiet --depth=1 origin "$sha"
+            actual_sha="$(git -C "$repo_dir" rev-parse FETCH_HEAD)"
+            if [[ "$actual_sha" != "$sha" ]]; then
+              echo "Fetched commit mismatch for $repository: $actual_sha != $sha" >&2
+              return 1
+            fi
+            git -C "$repo_dir" archive --format=zip --prefix="$expected_tree/" --output="$zip" "$sha"
+            unzip -tq "$zip"
+            roots="$(unzip -Z1 "$zip" | cut -d/ -f1 | sort -u)"
+            if [[ "$roots" != "$expected_tree" ]]; then
+              echo "Archive has unexpected top-level directory for $repository: $roots" >&2
+              return 1
+            fi
+
+            digest="$(sha256sum "$zip" | cut -d' ' -f1)"
+            target_dir="$cache_root/$owner_repo"
+            target="$target_dir/$sha.zip"
+            mkdir -p "$target_dir"
+            if [[ -f "$target" ]]; then
+              existing_digest="$(sha256sum "$target" | cut -d' ' -f1)"
+              if [[ "$existing_digest" != "$digest" ]]; then
+                echo "Existing cache archive digest differs for $repository@$sha; refusing to overwrite." >&2
+                echo "existing=$existing_digest generated=$digest" >&2
+                return 1
+              fi
+            else
+              cp "$zip" "$target"
+            fi
+            printf '%s  %s\\n' "$digest" "$target" | tee -a "$scratch/action-archive-sha256.txt"
+            echo "Verified and seeded $repository@$sha ($digest)"
+          }
+
+          seed_action actions/checkout d23441a48e516b6c34aea4fa41551a30e30af803
+          seed_action actions/upload-artifact b7c566a772e6b6bfb58ed0dc250532a479d7789f
+          echo "cache_ready=true" >> "$GITHUB_OUTPUT"
+          cat "$scratch/action-archive-sha256.txt"
+
+  verify-runner-cache-hit:
+    name: Verify runner uses seeded action archives
+    needs: seed-action-archive-cache
+    if: needs.seed-action-archive-cache.outputs.cache_ready == 'true'
+    runs-on: [self-hosted, android, arm64]
+    timeout-minutes: 5
+    steps:
+      - name: Checkout through the action archive cache
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Confirm cached setup is available
+        shell: 'C:\\PROGRA~1\\Git\\bin\\bash.exe --noprofile --norc -e -o pipefail {0}'
+        run: |
+          set -euo pipefail
+          echo "checkout action setup completed using runner action archive cache"
+          echo "runner=$RUNNER_NAME os=$RUNNER_OS arch=$RUNNER_ARCH"
+      - name: Upload cache verification report
+        uses: actions/upload-artifact@v6
+        with:
+          name: action-archive-cache-diagnostic-${{ github.run_id }}
+          path: ${{ runner.temp }}/action-archive-cache-diagnostic/action-archive-sha256.txt
+          if-no-files-found: error
+          retention-days: 7
