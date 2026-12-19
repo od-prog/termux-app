@@ -161,7 +161,8 @@ jobs:
           )"
           zip="$(cygpath -u "$RUNNER_TEMP")/custom-prefix-apk-artifact.zip"
           rm -f "$zip"
-          curl -fL --retry 5 --retry-delay 10 --retry-all-errors \
+          curl -fL --retry 10 --retry-delay 10 --retry-all-errors \
+            --connect-timeout 30 --speed-time 120 --speed-limit 1024 \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "$archive_url" -o "$zip"
