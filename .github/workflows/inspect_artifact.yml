@@ -1,0 +1,41 @@
+name: Inspect custom-prefix APK artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact and print ZIP metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          url="$(gh api repos/od-prog/termux-app/actions/artifacts/17284798258 --jq .archive_download_url)"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$url" -o artifact.zip
+          sha256sum artifact.zip
+          stat -c '%s' artifact.zip
+          python3 - <<'PY'
+          import json
+          import zipfile
+          with zipfile.ZipFile("artifact.zip") as archive:
+              for info in archive.infolist():
+                  print(json.dumps({
+                      "name": info.filename,
+                      "date_time": info.date_time,
+                      "file_size": info.file_size,
+                      "compress_size": info.compress_size,
+                      "compress_type": info.compress_type,
+                      "flag_bits": info.flag_bits,
+                      "create_system": info.create_system,
+                      "external_attr": hex(info.external_attr),
+                      "header_offset": info.header_offset,
+                  }))
+          PY
