@@ -173,7 +173,7 @@ else
   echo "official_com_termux_present=false"
 fi
 
-DEVICE_PREFIX="$prefix" python3 - "$report_dir" "$app_package" "$upgrade_package" "$expected_commit" <<'PY'
+MSYS_NO_PATHCONV=1 DEVICE_PREFIX="$prefix" python3 - "$report_dir" "$app_package" "$upgrade_package" "$expected_commit" <<'PY'
 import json
 import os
 import re
