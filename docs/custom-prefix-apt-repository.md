@@ -154,14 +154,24 @@ inside the app:
 - `apt-get update` and `apt-get check`
 - install of `clang`, `git`, `python`, `make`, and `cmake`
 - version/executable checks for all five
-- an upgrade attempt for one package
+- a genuine downgrade-to-upgrade transition for Git (the installed fixture
+  version is lower than the repository version, and APT must report an upgrade)
 - `dpkg -L` verification that installed paths stay under the custom prefix
 - rejection of any official Termux repository reference in `etc/apt`
 
 It records device properties, the APK hash, package-manager output, and a
-`device-report.json`. The repository snapshot currently publishes one version of
-each package, so `apt-get install --only-upgrade` can legitimately report
-"0 upgraded"; the log records the attempt and the command must still succeed.
+`device-report.json`. The successful acceptance run
+[50687602634](https://github.com/od-prog/termux-app/actions/runs/50687602634)
+tested the TECNO KM5 (Android 15, ARM64), installed clang/git/python/make/cmake,
+and upgraded Git from `2.56.1-1~downgradeproof` to `2.56.1-1` (`1 upgraded`).
+Its device report artifact is 17391148704 with SHA-256
+`ea38084dcd0efb8c654a63f603908b8931b1190b9e57cc6c0141bb113e163ea8`.
+The run used APK build 50428110334 at app commit
+`1a6c1efd25969c9397ee96253ed793f5b6ff98dd`, reusable workflow
+`master@905dc31`, and device script
+`fix/genuine-upgrade-proof-20261221@bda031b`. Preserve these source refs when
+citing or reproducing the result; a passing run does not imply every workstation
+profile has been validated.
 
 ## Release gate (issue #20)
 
@@ -189,4 +199,23 @@ keyring), checksum-invalid indexes or manifest-to-index archive hashes,
 official-prefix repository references, unexpected suite/component/architecture/
 prefix/key values, and missing provenance fields or device evidence fail the
 job. The gate writes a report artifact with the APK and bootstrap SHA-256 plus
-the pinned source revision.
+the pinned source revision. The recorded release gate passed in
+[run 50651358248](https://github.com/od-prog/termux-app/actions/runs/50651358248)
+for app candidate `1a6c1efd25969c9397ee96253ed793f5b6ff98dd`.
+
+
+## Workstation integration
+
+The [Termux mobile workstation repository](https://github.com/od-prog/Termux-as-a-mobile-Linux-development-workstation)
+owns product-level setup, package profiles, workspace behavior, device support
+claims, and workstation release evidence. This repository owns the
+`com.termux.dev` app, custom-prefix bootstrap and packages, signed APT
+repository, and app-level acceptance.
+
+Use the workstation's
+[cross-repository delivery crosswalk](https://github.com/od-prog/Termux-as-a-mobile-Linux-development-workstation/blob/main/docs/delivery-crosswalk.md)
+as the shared ownership/evidence index. Keep implementation and acceptance
+criteria in the owning repository's existing issues; link across repositories
+rather than duplicating issues. For a handoff, include exact app/package source
+revisions, artifact IDs and hashes, workflow runs, device profile, and any
+remaining untested workstation criteria.
