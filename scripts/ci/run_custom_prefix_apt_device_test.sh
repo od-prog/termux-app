@@ -27,6 +27,16 @@ run_host() {
   MSYS_NO_PATHCONV=1 "$adb_bin" "${serial_args[@]}" "$@"
 }
 
+keep_device_awake() {
+  run_host shell svc power stayon true >/dev/null 2>&1 || true
+  run_host shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+  run_host shell wm dismiss-keyguard >/dev/null 2>&1 || true
+}
+
+cleanup_device() {
+  run_host shell svc power stayon false >/dev/null 2>&1 || true
+}
+
 record_device() {
   {
     echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -40,6 +50,9 @@ record_device() {
     echo "prefix=$prefix"
   } | tee "$report_dir/device.log"
 }
+
+trap cleanup_device EXIT
+keep_device_awake
 
 official_packages_before=$(run_host shell pm list packages | tr -d '\r' \
   | grep -vx "package:$app_package" | sort || true)
@@ -106,7 +119,53 @@ make --version
 cmake --version
 clang --version
 echo "=== upgrade attempt ==="
-apt-get install --only-upgrade -y "@UPGRADE@"
+upgrade_package="@UPGRADE@"
+repo_version=$(dpkg-query -W -f='${Version}' "$upgrade_package")
+lower_version="${repo_version}~downgradeproof"
+dpkg --compare-versions "$lower_version" lt "$repo_version"
+fixture_root="$HOME/.custom-prefix-upgrade-fixture"
+marker="$PREFIX/share/custom-prefix-upgrade-proof/marker"
+rm -rf "$fixture_root"
+mkdir -p "$fixture_root"
+cd "$fixture_root"
+apt-get download "$upgrade_package"
+deb=""
+for candidate in ./${upgrade_package}_*.deb; do
+  if [ -f "$candidate" ]; then
+    deb="$candidate"
+    break
+  fi
+done
+if [ -z "$deb" ]; then
+  echo "No downloaded package found for $upgrade_package" >&2
+  exit 1
+fi
+command -v dpkg-deb >/dev/null 2>&1
+rm -rf pkg fixture.deb
+dpkg-deb -R "$deb" pkg
+sed -i "s/^Version: .*/Version: $lower_version/" pkg/DEBIAN/control
+grep -qxF "Version: $lower_version" pkg/DEBIAN/control
+mkdir -p "pkg$PREFIX/share/custom-prefix-upgrade-proof"
+printf '%s\n' 'synthetic downgrade fixture for genuine upgrade proof' > "pkg$marker"
+dpkg-deb -b pkg fixture.deb
+echo "=== downgrade fixture ==="
+echo "upgrade_package=$upgrade_package"
+echo "repo_version=$repo_version"
+echo "downgrade_version=$lower_version"
+apt-get install -y --allow-downgrades --allow-unauthenticated ./fixture.deb
+downgrade_installed_version=$(dpkg-query -W -f='${Version}' "$upgrade_package")
+echo "downgrade_installed_version=$downgrade_installed_version"
+test "$downgrade_installed_version" = "$lower_version"
+test -f "$marker"
+echo "downgrade_installed=true"
+echo "=== genuine upgrade ==="
+apt-get install --only-upgrade -y "$upgrade_package"
+upgrade_installed_version=$(dpkg-query -W -f='${Version}' "$upgrade_package")
+echo "upgrade_installed_version=$upgrade_installed_version"
+test "$upgrade_installed_version" = "$repo_version"
+test ! -e "$marker"
+cd "$HOME"
+echo "genuine_upgrade=true"
 echo "=== installed paths ==="
 for package in coreutils clang git python make cmake; do
   dpkg -L "$package" | while IFS= read -r path; do
@@ -160,7 +219,7 @@ else
   echo "official_com_termux_present=false"
 fi
 
-DEVICE_PREFIX="$prefix" python3 - "$report_dir" "$app_package" "$upgrade_package" "$expected_commit" <<'PY'
+MSYS_NO_PATHCONV=1 DEVICE_PREFIX="$prefix" python3 - "$report_dir" "$app_package" "$upgrade_package" "$expected_commit" <<'PY'
 import json
 import os
 import re
@@ -175,6 +234,10 @@ device = (report_dir / "device.log").read_text(errors="replace")
 device_info = dict(
     line.split("=", 1) for line in device.splitlines() if "=" in line
 )
+def log_field(name):
+    match = re.search(rf"(?m)^{re.escape(name)}=(.+)$", log)
+    return match.group(1) if match else None
+
 checks = {
     "apt_update": "=== apt-get update ===" in log and "Err:" not in log,
     "apt_check": "=== apt-get check ===" in log,
@@ -194,6 +257,15 @@ checks = {
         marker in log for marker in ("git version", "Python ", "GNU Make", "cmake version", "clang version")
     ),
     "upgrade_attempted": "=== upgrade attempt ===" in log,
+    "genuine_upgrade": (
+        "=== downgrade fixture ===" in log
+        and "downgrade_installed=true" in log
+        and "=== genuine upgrade ===" in log
+        and "genuine_upgrade=true" in log
+        and bool(log_field("downgrade_installed_version"))
+        and bool(log_field("upgrade_installed_version"))
+        and log_field("downgrade_installed_version") != log_field("upgrade_installed_version")
+    ),
     "paths_in_custom_prefix": (
         "=== installed paths ===" in log
         and "Installed path outside custom prefix" not in log
@@ -216,6 +288,12 @@ report = {
     "commit": device_info.get("commit"),
     "apk_sha256": device_info.get("apk_sha256"),
     "device": device_info,
+    "upgrade_proof": {
+        "repo_version": log_field("repo_version"),
+        "downgrade_version": log_field("downgrade_version"),
+        "downgrade_installed_version": log_field("downgrade_installed_version"),
+        "upgrade_installed_version": log_field("upgrade_installed_version"),
+    },
     "checks": checks,
     "log_sha256_note": "see apt-test.log artifact",
 }
