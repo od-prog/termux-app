@@ -27,6 +27,16 @@ run_host() {
   MSYS_NO_PATHCONV=1 "$adb_bin" "${serial_args[@]}" "$@"
 }
 
+keep_device_awake() {
+  run_host shell svc power stayon true >/dev/null 2>&1 || true
+  run_host shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+  run_host shell wm dismiss-keyguard >/dev/null 2>&1 || true
+}
+
+cleanup_device() {
+  run_host shell svc power stayon false >/dev/null 2>&1 || true
+}
+
 record_device() {
   {
     echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -40,6 +50,9 @@ record_device() {
     echo "prefix=$prefix"
   } | tee "$report_dir/device.log"
 }
+
+trap cleanup_device EXIT
+keep_device_awake
 
 official_packages_before=$(run_host shell pm list packages | tr -d '\r' \
   | grep -vx "package:$app_package" | sort || true)
