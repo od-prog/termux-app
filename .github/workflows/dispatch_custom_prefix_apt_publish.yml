@@ -39,7 +39,7 @@ permissions:
 jobs:
   publish:
     name: Publish signed custom-prefix APT repository
-    uses: od-prog/termux-app/.github/workflows/publish_custom_prefix_apt_repository.yml@feat/custom-prefix-apt-repository
+    uses: od-prog/termux-app/.github/workflows/publish_custom_prefix_apt_repository.yml@release/custom-prefix-final
     with:
       build_run_id: ${{ inputs.build_run_id }}
       expected_commit: ${{ inputs.expected_commit }}

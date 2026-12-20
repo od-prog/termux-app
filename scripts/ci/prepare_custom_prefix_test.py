@@ -3,6 +3,12 @@
 from pathlib import Path
 import re
 
+from repair_custom_prefix_bootstrap_arch import (
+    repair_bootstrap,
+    sha256_file,
+    update_sha256_file,
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app"
 
@@ -104,4 +110,16 @@ for path in (APP / "src/main/res").rglob("*.xml"):
     "bootstrap_arch=aarch64\n"
     "bootstrap_source=termux/termux-packages:scripts/build-bootstraps.sh\n"
 )
+
+upstream_bootstrap = ROOT.parent / "termux-packages" / "output" / "bootstrap-aarch64.zip"
+bootstrap_paths = (APP / "src/main/cpp/bootstrap-aarch64.zip", upstream_bootstrap)
+repaired = [path for path in bootstrap_paths if path.is_file() and repair_bootstrap(path)]
+if repaired:
+    digest = sha256_file(upstream_bootstrap if upstream_bootstrap.is_file() else repaired[0])
+    for sha_path in (
+        ROOT / "bootstrap-aarch64.sha256",
+        ROOT.parent / "termux-packages" / "bootstrap-aarch64.sha256",
+    ):
+        update_sha256_file(sha_path, digest)
+
 print("Prepared isolated application ID and custom Termux prefix: com.termux.dev")

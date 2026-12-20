@@ -1,0 +1,392 @@
+name: Publish custom-prefix APT repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful "Build custom-prefix package archives" run id
+        required: true
+        type: string
+      expected_commit:
+        description: App commit recorded by that build run
+        required: true
+        type: string
+      source_ref:
+        description: Pinned termux-packages revision built by that run
+        required: true
+        default: 4ab6d15787bd8e7bf697f78e73c008bad0037c55
+        type: string
+      repository_url:
+        description: Public base URL of the APT repository
+        required: true
+        default: https://od-prog.github.io/termux-app/apt
+        type: string
+      publish:
+        description: Publish to the gh-pages branch and run the clean-client proof
+        required: true
+        default: true
+        type: boolean
+      scripts_ref:
+        description: Git ref containing the workflow scripts (defaults to the dispatched ref)
+        required: false
+        default: ""
+        type: string
+  workflow_call:
+    inputs:
+      build_run_id:
+        description: Successful "Build custom-prefix package archives" run id
+        required: true
+        type: string
+      expected_commit:
+        description: App commit recorded by that build run
+        required: true
+        type: string
+      source_ref:
+        description: Pinned termux-packages revision built by that run
+        required: true
+        default: 4ab6d15787bd8e7bf697f78e73c008bad0037c55
+        type: string
+      repository_url:
+        description: Public base URL of the APT repository
+        required: true
+        default: https://od-prog.github.io/termux-app/apt
+        type: string
+      publish:
+        description: Publish to the gh-pages branch and run the clean-client proof
+        required: false
+        default: true
+        type: boolean
+      scripts_ref:
+        description: Git ref containing the workflow scripts (defaults to the caller ref)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: custom-prefix-apt-publish
+  cancel-in-progress: false
+
+jobs:
+  validate-and-publish:
+    name: Validate archives and publish signed repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    environment: apt-repository
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scripts_ref || github.ref }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Resolve and verify source build run
+        id: source_run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.build_run_id }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --json status,conclusion,headSha,workflowName,event,attempt,startedAt \
+            > "$RUNNER_TEMP/run.json"
+          python3 - "$RUNNER_TEMP/run.json" >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from datetime import datetime
+
+          run = json.load(open(sys.argv[1], encoding="utf-8"))
+          expected_commit = os.environ["EXPECTED_COMMIT"]
+          if not re.fullmatch(r"[0-9a-f]{40}", expected_commit):
+              raise SystemExit(f"expected_commit is not a full commit SHA: {expected_commit!r}")
+          if run["status"] != "completed" or run["conclusion"] != "success":
+              raise SystemExit(
+                  f"Source run is not successful: {run['status']}/{run['conclusion']}"
+              )
+          if run["event"] not in {"workflow_dispatch", "workflow_call"}:
+              raise SystemExit(f"Unexpected source event: {run['event']}")
+          if run["workflowName"] not in {
+              "Build custom-prefix package archives",
+              "Dispatch custom-prefix ARM64 package build",
+          }:
+              raise SystemExit(f"Unexpected source workflow: {run['workflowName']}")
+          if not isinstance(run.get("attempt"), int) or run["attempt"] < 1:
+              raise SystemExit(f"Invalid run attempt: {run.get('attempt')!r}")
+          started_at = run.get("startedAt")
+          if not started_at:
+              raise SystemExit("Source run has no startedAt timestamp")
+          epoch = int(datetime.fromisoformat(started_at.replace("Z", "+00:00")).timestamp())
+          # The app commit is bound to the provenance records by the input
+          # validator; headSha is the workflow ref, which may be a different
+          # branch from the dispatched app_ref.
+          print(f"attempt={run['attempt']}")
+          print(f"source_date_epoch={epoch}")
+          print(
+              f"Scheduled from source run {os.environ['RUN_ID']} (head {run['headSha']})",
+              file=sys.stderr,
+          )
+          PY
+
+      - name: Validate repository URL
+        env:
+          REPOSITORY_URL: ${{ inputs.repository_url }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import re
+
+          url = os.environ["REPOSITORY_URL"]
+          if not re.fullmatch(
+              r"https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?"
+              r"(?:/[A-Za-z0-9._~-]+)*",
+              url,
+          ) or url.endswith("/"):
+              raise SystemExit(f"Repository URL is not a safe HTTPS base URL: {url!r}")
+          PY
+
+      - name: Download verified archive artifact
+        uses: actions/download-artifact@v5
+        with:
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: termux-custom-prefix-debs-*
+          merge-multiple: true
+          path: artifact
+
+      - name: Read build identity from provenance
+        id: identity
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import glob
+          import json
+
+          records = [
+              json.loads(open(path, encoding="utf-8").read())
+              for path in sorted(glob.glob("artifact/provenance/*.json"))
+          ]
+          if not records:
+              raise SystemExit("No provenance records found in the artifact")
+          fields = {}
+          for field in ("builder_digest", "workflow_hash", "package_set_hash"):
+              values = {record.get(field) for record in records}
+              if len(values) != 1 or None in values:
+                  raise SystemExit(f"Provenance records disagree on {field}: {values}")
+              fields[field] = values.pop()
+          for field, value in fields.items():
+              print(f"{field}={value}")
+          PY
+
+      - name: Validate artifact checksums and records
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          BUILDER_DIGEST: ${{ steps.identity.outputs.builder_digest }}
+        run: |
+          python3 scripts/ci/validate_custom_prefix_apt_inputs.py \
+            --artifact artifact \
+            --allowlist scripts/ci/custom-prefix-generated-package-allowlist.json \
+            --expected-source-ref "$SOURCE_REF" \
+            --expected-builder-digest "$BUILDER_DIGEST" \
+            --expected-commit "$EXPECTED_COMMIT" \
+            --report evidence/input-validation.json
+
+      - name: Declare missing ELF runtime dependencies in package metadata
+        run: |
+          python3 scripts/ci/repair_custom_prefix_runtime_metadata.py \
+            --debs artifact \
+            --report evidence/runtime-dependency-repairs.json
+
+      - name: Re-audit every archive independently
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/reaudit
+          # License metadata is not shipped by the build artifact; license
+          # verification remains an explicit limitation (see docs/custom-prefix-apt-repository.md).
+          for deb in artifact/*.deb; do
+            name="$(basename "$deb")"
+            package="$(dpkg-deb --field "$deb" Package)"
+            architecture="$(dpkg-deb --field "$deb" Architecture)"
+            dpkg-deb --info "$deb" >/dev/null
+            dpkg-deb --contents "$deb" >/dev/null
+            python3 scripts/ci/validate_custom_prefix_deb.py \
+              "$deb" \
+              --report "evidence/reaudit/$name.json" \
+              --expected-package "$package" \
+              --expected-architecture "$architecture" \
+              --skip-licenses-check
+          done
+          python3 scripts/ci/validate_custom_prefix_package_set.py \
+            --debs artifact \
+            --audits evidence/reaudit \
+            --expected-architecture aarch64 \
+            --report evidence/reaudit/package-set-audit.json
+
+      - name: Generate deterministic repository layout
+        env:
+          REPOSITORY_URL: ${{ inputs.repository_url }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          BUILDER_DIGEST: ${{ steps.identity.outputs.builder_digest }}
+          WORKFLOW_HASH: ${{ steps.identity.outputs.workflow_hash }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          RUN_ATTEMPT: ${{ steps.source_run.outputs.attempt }}
+          SOURCE_DATE_EPOCH: ${{ steps.source_run.outputs.source_date_epoch }}
+        run: |
+          python3 scripts/ci/apt_repository.py generate \
+            --debs artifact \
+            --out staging/apt \
+            --repo-url "$REPOSITORY_URL" \
+            --source-ref "$SOURCE_REF" \
+            --builder-digest "$BUILDER_DIGEST" \
+            --workflow-hash "$WORKFLOW_HASH" \
+            --commit "$EXPECTED_COMMIT" \
+            --run-id "$BUILD_RUN_ID" \
+            --run-attempt "$RUN_ATTEMPT" \
+            --public-key scripts/ci/apt/custom-prefix-archive-keyring.gpg \
+            --metadata-repair-report evidence/runtime-dependency-repairs.json \
+            --require-declared-runtime-dependencies
+
+      - name: Sign Release metadata with the CI key
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          APT_SIGNING_PASSPHRASE: ${{ secrets.APT_SIGNING_PASSPHRASE }}
+          APT_TRUSTED_FINGERPRINT_FILE: scripts/ci/apt/fingerprint.txt
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/custom-prefix-signing-key.asc"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s' "$APT_SIGNING_KEY" > "$key")
+          bash scripts/ci/sign_apt_repository.sh \
+            staging/apt "$key" scripts/ci/apt/custom-prefix-archive-keyring.gpg
+
+      - name: Verify signed repository locally
+        run: |
+          python3 scripts/ci/apt_repository.py verify \
+            --repo staging/apt \
+            --require-signature \
+            --keyring scripts/ci/apt/custom-prefix-archive-keyring.gpg
+
+      - name: Upload repository evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: custom-prefix-apt-evidence-${{ inputs.build_run_id }}
+          path: |
+            evidence
+            staging/apt/manifest.json
+            staging/apt/dists/stable
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish repository to gh-pages
+        if: inputs.publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages
+          git worktree add pages origin/gh-pages
+          rm -rf pages/apt
+          mkdir -p pages
+          cp -a staging/apt pages/apt
+          touch pages/.nojekyll
+          git -C pages add -A
+          if git -C pages diff --cached --quiet; then
+            echo "Repository content unchanged"
+            exit 0
+          fi
+          git -C pages commit -m "Publish custom-prefix APT repository for $EXPECTED_COMMIT (run $BUILD_RUN_ID)"
+          git -C pages push origin HEAD:gh-pages
+
+      - name: Wait for the published Release metadata to match
+        if: inputs.publish
+        env:
+          REPOSITORY_URL: ${{ inputs.repository_url }}
+        run: |
+          set -euo pipefail
+          expected="$(sha256sum staging/apt/dists/stable/InRelease | cut -d' ' -f1)"
+          for attempt in $(seq 1 60); do
+            actual="$(curl -fsS "$REPOSITORY_URL/dists/stable/InRelease" 2>/dev/null | sha256sum | cut -d' ' -f1 || true)"
+            if [[ "$actual" == "$expected" ]]; then
+              echo "Published InRelease matches the signed staging copy"
+              exit 0
+            fi
+            echo "Attempt $attempt: published metadata is not updated yet"
+            sleep 15
+          done
+          echo "Timed out waiting for GitHub Pages to serve the new repository" >&2
+          exit 1
+
+  clean-client:
+    name: Resolve and download packages from the published repository
+    needs: validate-and-publish
+    if: inputs.publish
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout Termux app fork
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.scripts_ref || github.ref }}
+
+      - name: Resolve packages with an empty dpkg status database
+        env:
+          REPOSITORY_URL: ${{ inputs.repository_url }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/apt-client"
+          mkdir -p "$root/state/lists/partial" "$root/cache/archives/partial" "$root/etc"
+          : > "$root/status"
+          cat > "$root/etc/sources.list" <<EOF
+          deb [signed-by=$PWD/scripts/ci/apt/custom-prefix-archive-keyring.gpg] $REPOSITORY_URL stable main
+          EOF
+          opts=(
+            -o "Dir::Etc::sourcelist=$root/etc/sources.list"
+            -o "Dir::Etc::sourceparts=-"
+            -o "Dir::State=$root/state"
+            -o "Dir::State::status=$root/status"
+            -o "Dir::Cache=$root/cache"
+            -o "APT::Get::List-Cleanup=0"
+            -o "Acquire::Retries=3"
+            -o "APT::Architecture=aarch64"
+            -o "APT::Architectures::=aarch64"
+          )
+          apt-get "${opts[@]}" update | tee "$root/update.log"
+          apt-get "${opts[@]}" -s install coreutils | tee "$root/simulate.log"
+          grep -q "^Inst coreutils" "$root/simulate.log"
+          apt-get "${opts[@]}" --download-only -y install coreutils | tee "$root/download.log"
+          mapfile -t archives < <(find "$root/cache/archives" -maxdepth 1 -name '*.deb' -print)
+          if (( ${#archives[@]} == 0 )); then
+            echo "No archives were downloaded from the custom repository" >&2
+            exit 1
+          fi
+          printf '%s\n' "${archives[@]}" | tee "$root/downloaded-archives.txt"
+          dpkg-deb --info "${archives[0]}" | tee "$root/coreutils-control.txt"
+
+      - name: Upload clean-client evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: custom-prefix-apt-clean-client-${{ inputs.build_run_id }}
+          path: |
+            ${{ runner.temp }}/apt-client/*.log
+            ${{ runner.temp }}/apt-client/downloaded-archives.txt
+            ${{ runner.temp }}/apt-client/coreutils-control.txt
+          if-no-files-found: error
+          retention-days: 30

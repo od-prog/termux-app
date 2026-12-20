@@ -1,0 +1,15 @@
+# Representative ARM64 dependency closure for the isolated com.termux.dev prefix.
+#
+# These are upstream builder directory names, not all output package names:
+#   libllvm       -> libllvm, clang, llvm, lld, libcompiler-rt, ...
+#   ndk-sysroot   -> ndk-sysroot (clang runtime dependency)
+#   git           -> git
+#   python        -> python
+#   make          -> make
+#   cmake         -> cmake
+libllvm
+ndk-sysroot
+git
+python
+make
+cmake
