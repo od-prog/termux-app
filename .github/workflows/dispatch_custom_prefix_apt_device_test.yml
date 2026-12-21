@@ -28,7 +28,7 @@ permissions:
 jobs:
   device-test:
     name: Dispatch clean-device custom-prefix APT test
-    uses: od-prog/termux-app/.github/workflows/custom_prefix_apt_device_test.yml@${{ inputs.scripts_ref }}
+    uses: od-prog/termux-app/.github/workflows/custom_prefix_apt_device_test.yml@release/custom-prefix-final
     with:
       apk_run_id: ${{ inputs.apk_run_id }}
       apk_artifact_id: ${{ inputs.apk_artifact_id }}
