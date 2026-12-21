@@ -17,7 +17,7 @@ on:
         description: "Termux app branch or commit to build"
         required: true
         type: string
-        default: "proof/custom-prefix-package-archives"
+        default: "release/custom-prefix-final"
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ permissions:
 jobs:
   build:
     name: Build ARM64 packages from selected app ref
-    uses: od-prog/termux-app/.github/workflows/build_custom_prefix_packages.yml@proof/custom-prefix-package-archives
+    uses: od-prog/termux-app/.github/workflows/build_custom_prefix_packages.yml@release/custom-prefix-final
     with:
       termux_packages_ref: ${{ inputs.termux_packages_ref }}
       force_rebuild: ${{ inputs.force_rebuild }}

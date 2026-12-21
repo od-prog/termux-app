@@ -419,6 +419,7 @@ def device_errors(
         "installed_packages",
         "binaries_executed",
         "upgrade_attempted",
+        "genuine_upgrade",
         "paths_in_custom_prefix",
         "no_official_repository",
         "device_test_pass",

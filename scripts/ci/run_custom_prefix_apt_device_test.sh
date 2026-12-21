@@ -13,6 +13,8 @@ prefix=${TERMUX_PREFIX:-/data/data/$app_package/files/usr}
 adb_bin=${ADB:-adb}
 attempts=${BOOTSTRAP_WAIT_ATTEMPTS:-120}
 delay=${BOOTSTRAP_WAIT_SECONDS:-5}
+adb_wait_attempts=${ADB_WAIT_ATTEMPTS:-60}
+adb_wait_delay=${ADB_WAIT_SECONDS:-5}
 upgrade_package=${UPGRADE_PACKAGE:-git}
 
 serial_args=()
@@ -25,6 +27,20 @@ rm -f "$report_dir"/*.log "$report_dir/device-report.json"
 
 run_host() {
   MSYS_NO_PATHCONV=1 "$adb_bin" "${serial_args[@]}" "$@"
+}
+
+wait_for_device() {
+  local attempt state
+  for attempt in $(seq 1 "$adb_wait_attempts"); do
+    state=$(run_host get-state 2>/dev/null | tr -d '\r' || true)
+    if [[ "$state" == "device" ]]; then
+      return 0
+    fi
+    echo "Waiting for authorized Android device ($attempt/$adb_wait_attempts)" >&2
+    sleep "$adb_wait_delay"
+  done
+  echo "No authorized Android device after $adb_wait_attempts attempts" >&2
+  return 1
 }
 
 keep_device_awake() {
@@ -52,6 +68,7 @@ record_device() {
 }
 
 trap cleanup_device EXIT
+wait_for_device
 keep_device_awake
 
 official_packages_before=$(run_host shell pm list packages | tr -d '\r' \
