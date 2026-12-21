@@ -29,7 +29,7 @@ on:
       scripts_ref:
         description: Git ref containing the publish workflow scripts
         required: true
-        default: feat/custom-prefix-apt-repository
+        default: release/custom-prefix-final
         type: string
 
 permissions:

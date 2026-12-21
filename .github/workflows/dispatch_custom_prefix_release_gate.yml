@@ -38,7 +38,7 @@ on:
       scripts_ref:
         description: Git ref containing the release-gate scripts
         required: true
-        default: feat/custom-prefix-apt-repository
+        default: release/custom-prefix-final
         type: string
 
 permissions:
@@ -48,7 +48,7 @@ permissions:
 jobs:
   release-gate:
     name: Dispatch custom-prefix release gate
-    uses: od-prog/termux-app/.github/workflows/custom_prefix_release_gate.yml@feat/custom-prefix-apt-repository
+    uses: od-prog/termux-app/.github/workflows/custom_prefix_release_gate.yml@release/custom-prefix-final
     with:
       apk_run_id: ${{ inputs.apk_run_id }}
       publish_run_id: ${{ inputs.publish_run_id }}

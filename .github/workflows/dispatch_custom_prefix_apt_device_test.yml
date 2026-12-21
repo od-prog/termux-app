@@ -18,7 +18,7 @@ on:
       scripts_ref:
         description: Git ref containing the device test scripts
         required: true
-        default: fix/windows-android-runner-compatibility
+        default: release/custom-prefix-final
         type: string
 
 permissions:
@@ -28,7 +28,7 @@ permissions:
 jobs:
   device-test:
     name: Dispatch clean-device custom-prefix APT test
-    uses: od-prog/termux-app/.github/workflows/custom_prefix_apt_device_test.yml@master
+    uses: od-prog/termux-app/.github/workflows/custom_prefix_apt_device_test.yml@${{ inputs.scripts_ref }}
     with:
       apk_run_id: ${{ inputs.apk_run_id }}
       apk_artifact_id: ${{ inputs.apk_artifact_id }}
