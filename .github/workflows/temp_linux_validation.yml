@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/logs"
-          mapfile -t patch_files <<< "$PATCH_FILES"
+          mapfile -t patch_files < <(printf '%s' "$PATCH_FILES")
           test "${#patch_files[@]}" -eq 5
           patch_copy="$RUNNER_TEMP/linux-validation-five-file.patch"
           git cat-file blob "$GITHUB_SHA:$PATCH_FILE" > "$patch_copy"
