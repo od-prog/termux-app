@@ -424,6 +424,7 @@ class DeviceTests(unittest.TestCase):
             "installed_packages": True,
             "binaries_executed": True,
             "upgrade_attempted": True,
+            "genuine_upgrade": True,
             "paths_in_custom_prefix": True,
             "no_official_repository": True,
             "device_test_pass": True,
@@ -451,6 +452,18 @@ class DeviceTests(unittest.TestCase):
                 expected_apk_sha256="d" * 64,
                 expected_commit=COMMIT,
             ), [])
+
+    def test_rejects_missing_genuine_upgrade_proof(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self._report(Path(temp))
+            data = json.loads(path.read_text())
+            del data["checks"]["genuine_upgrade"]
+            path.write_text(json.dumps(data))
+            errors = gate.device_errors(path, require=True)
+            self.assertIn(
+                "Device proof check did not pass: genuine_upgrade",
+                "\n".join(errors),
+            )
 
     def test_rejects_failed_check(self):
         with tempfile.TemporaryDirectory() as temp:

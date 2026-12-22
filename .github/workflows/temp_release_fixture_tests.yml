@@ -1,0 +1,37 @@
+name: Temporary release-validator fixture tests
+
+on:
+  push:
+    branches:
+      - 'fix/release-device-proof-fixture-20261222'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Focused release-validator tests then full CI suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+
+      - name: Run focused release-validator tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B -m unittest discover -s scripts/ci/tests -p 'test_validate_custom_prefix_release.py' -v
+
+      - name: Run complete CI test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B -m unittest discover -s scripts/ci/tests -v
