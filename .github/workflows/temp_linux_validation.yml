@@ -52,18 +52,55 @@ jobs:
         id: patch_integrity
         shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
           mkdir -p "$RUNNER_TEMP/logs"
-          mapfile -t patch_files < <(printf '%s' "$PATCH_FILES")
-          test "${#patch_files[@]}" -eq 5
+          diagnostic_log="$RUNNER_TEMP/logs/patch-integrity-diagnostics.log"
+          exec > >(tee -a "$diagnostic_log") 2>&1
+          trap 'status=$?; echo "PATCH_INTEGRITY_FAILURE line=$LINENO status=$status command=$BASH_COMMAND"; exit "$status"' ERR
+
+          echo "stage=initialize"
+          echo "github_sha=$GITHUB_SHA"
+          echo "expected_base=$EXPECTED_BASE_COMMIT"
+          echo "patch_file=$PATCH_FILE"
+          echo "expected_patch_sha256=$EXPECTED_PATCH_SHA256"
+
+          echo "stage=parse_patch_file_list"
+          mapfile -t patch_files < <(printf '%s' "$PATCH_FILES" | awk 'NF')
+          printf 'patch_file_count=%s\n' "${#patch_files[@]}"
+          printf 'patch_file=%s\n' "${patch_files[@]}"
+          if [[ "${#patch_files[@]}" -ne 5 ]]; then
+            echo "Expected exactly 5 patch paths; parsed ${#patch_files[@]}."
+            exit 1
+          fi
+          for path in "${patch_files[@]}"; do
+            [[ "$path" != /* && "$path" != *".."* ]] || {
+              echo "Unsafe patch path: $path"
+              exit 1
+            }
+          done
+
+          echo "stage=extract_patch_blob"
           patch_copy="$RUNNER_TEMP/linux-validation-five-file.patch"
           git cat-file blob "$GITHUB_SHA:$PATCH_FILE" > "$patch_copy"
           actual_patch_sha256="$(sha256sum "$patch_copy" | awk '{print $1}')"
-          test "$actual_patch_sha256" = "$EXPECTED_PATCH_SHA256"
-          echo "patch_sha256=$actual_patch_sha256"
+          echo "actual_patch_sha256=$actual_patch_sha256"
+          [[ "$actual_patch_sha256" == "$EXPECTED_PATCH_SHA256" ]]
+
+          echo "stage=checkout_exact_base"
           git checkout --detach "$EXPECTED_BASE_COMMIT"
+          actual_base="$(git rev-parse HEAD)"
+          echo "actual_base=$actual_base"
+          [[ "$actual_base" == "$EXPECTED_BASE_COMMIT" ]]
+
+          echo "stage=apply_check"
           git apply --check "$patch_copy"
+          echo "git_apply_check=PASS"
+
+          echo "stage=apply_patch"
           git apply "$patch_copy"
+          echo "git_apply=PASS"
+
+          echo "stage=calculate_applied_diff_hash"
           post_apply_sha256="$(
             git -c diff.noprefix=false -c diff.mnemonicPrefix=false -c core.quotePath=false \
               diff --binary --full-index --no-ext-diff --no-color --no-renames \
@@ -71,13 +108,21 @@ jobs:
               "$EXPECTED_BASE_COMMIT" -- "${patch_files[@]}" \
               | sha256sum | awk '{print $1}'
           )"
-          test "$post_apply_sha256" = "$EXPECTED_PATCH_SHA256"
-          echo "post_apply_patch_sha256=$post_apply_sha256"
+          echo "post_apply_sha256=$post_apply_sha256"
+          [[ "$post_apply_sha256" == "$EXPECTED_PATCH_SHA256" ]]
+
+          echo "stage=whitespace_check"
           git diff --check "$EXPECTED_BASE_COMMIT" -- "${patch_files[@]}"
+          echo "git_diff_check=PASS"
+
           {
             echo "patch_sha256=$actual_patch_sha256"
             echo "applied_diff_sha256=$post_apply_sha256"
+            echo "patch_file_count=${#patch_files[@]}"
+            echo "base_commit=$actual_base"
           } | tee "$RUNNER_TEMP/logs/patch-integrity.txt"
+          echo "stage=complete"
+          echo "patch_integrity=PASS"
 
       - name: Install Linux validation tools
         id: install_tools
