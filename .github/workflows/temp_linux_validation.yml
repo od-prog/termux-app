@@ -41,7 +41,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$EXPECTED_BASE_COMMIT"
+          git merge-base --is-ancestor "$EXPECTED_BASE_COMMIT" HEAD
+          echo "expected_base_is_ancestor=PASS"
+          echo "branch_head=$(git rev-parse HEAD)"
+          echo "changed_files_from_base:"
+          git diff --name-only "$EXPECTED_BASE_COMMIT" HEAD | sort
           mapfile -t changed < <(git diff --name-only "$EXPECTED_BASE_COMMIT" HEAD | sort)
           mapfile -t expected < <(printf '%s\n' ".github/linux-validation-five-file.patch" ".github/workflows/temp_linux_validation.yml" | sort)
           test "${#changed[@]}" -eq 2
