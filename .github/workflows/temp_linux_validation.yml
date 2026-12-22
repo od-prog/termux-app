@@ -1,0 +1,577 @@
+name: Temporary Linux APT validation
+
+on:
+  push:
+    branches:
+      - 'ci/linux-validation-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-linux-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  EXPECTED_BASE_COMMIT: "099ac97df2d4c36bdae96c200e48e38ba1bee4e2"
+  EXPECTED_PATCH_SHA256: "595ba659653f6a99da4f04012f81701d000a4079065226e9a30ad0869ef16540"
+  PATCH_FILE: ".github/linux-validation-five-file.patch"
+  PATCH_FILES: |
+    scripts/ci/apt_repository.py
+    scripts/ci/tests/test_apt_repository.py
+    scripts/ci/tests/test_resolve_custom_prefix_package_closure.py
+    scripts/ci/tests/test_validate_custom_prefix_package_set.py
+    scripts/ci/validate_custom_prefix_package_set.py
+
+jobs:
+  validate:
+    name: Validate reviewed patch on Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout temporary validation branch
+        id: checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify temporary branch contains only validation assets
+        id: branch_assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_BASE_COMMIT"
+          mapfile -t changed < <(git diff --name-only "$EXPECTED_BASE_COMMIT" HEAD | sort)
+          mapfile -t expected < <(printf '%s\n' ".github/linux-validation-five-file.patch" ".github/workflows/temp_linux_validation.yml" | sort)
+          test "${#changed[@]}" -eq 2
+          diff -u <(printf '%s\n' "${expected[@]}") <(printf '%s\n' "${changed[@]}")
+          echo "Temporary branch contains only the reviewed patch artifact and this workflow."
+
+      - name: Verify patch hash, check out base, and apply reviewed patch
+        id: patch_integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logs"
+          mapfile -t patch_files <<< "$PATCH_FILES"
+          test "${#patch_files[@]}" -eq 5
+          patch_copy="$RUNNER_TEMP/linux-validation-five-file.patch"
+          git cat-file blob "$GITHUB_SHA:$PATCH_FILE" > "$patch_copy"
+          actual_patch_sha256="$(sha256sum "$patch_copy" | awk '{print $1}')"
+          test "$actual_patch_sha256" = "$EXPECTED_PATCH_SHA256"
+          echo "patch_sha256=$actual_patch_sha256"
+          git checkout --detach "$EXPECTED_BASE_COMMIT"
+          git apply --check "$patch_copy"
+          git apply "$patch_copy"
+          post_apply_sha256="$(
+            git -c diff.noprefix=false -c diff.mnemonicPrefix=false -c core.quotePath=false \
+              diff --binary --full-index --no-ext-diff --no-color --no-renames \
+              --src-prefix=a/ --dst-prefix=b/ \
+              "$EXPECTED_BASE_COMMIT" -- "${patch_files[@]}" \
+              | sha256sum | awk '{print $1}'
+          )"
+          test "$post_apply_sha256" = "$EXPECTED_PATCH_SHA256"
+          echo "post_apply_patch_sha256=$post_apply_sha256"
+          git diff --check "$EXPECTED_BASE_COMMIT" -- "${patch_files[@]}"
+          {
+            echo "patch_sha256=$actual_patch_sha256"
+            echo "applied_diff_sha256=$post_apply_sha256"
+          } | tee "$RUNNER_TEMP/logs/patch-integrity.txt"
+
+      - name: Install Linux validation tools
+        id: install_tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 dpkg bash gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          python3 --version
+          dpkg --version
+          dpkg-deb --version
+          bash --version | head -n 1
+          aarch64-linux-gnu-gcc --version | head -n 1
+          aarch64-linux-gnu-readelf --version | head -n 1
+
+      - name: Record Linux environment
+        id: environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/logs"
+          {
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "runner_image=${ImageOS:-unknown}/${ImageVersion:-unknown}"
+            echo "uname=$(uname -a)"
+            cat /etc/os-release
+            echo "python=$(python3 --version)"
+            echo "dpkg=$(dpkg --version | head -n 1)"
+            echo "dpkg-deb=$(dpkg-deb --version | head -n 1)"
+            echo "bash=$(bash --version | head -n 1)"
+            echo "base_commit=$EXPECTED_BASE_COMMIT"
+            echo "head_commit=$(git rev-parse HEAD)"
+            echo "patch_sha256=$EXPECTED_PATCH_SHA256"
+          } | tee "$RUNNER_TEMP/logs/environment.log"
+
+      - name: Verify symlink support
+        id: symlink_preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          symlink_tmp="$(mktemp -d)"
+          trap 'rm -rf "$symlink_tmp"' EXIT
+          mkdir -p "$symlink_tmp/target"
+          ln -s "$symlink_tmp/target" "$symlink_tmp/link"
+          test -L "$symlink_tmp/link"
+          echo "symlink support: PASS"
+
+      - name: Run focused APT validation tests
+        id: focused
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pattern in \
+            test_apt_repository.py \
+            test_validate_custom_prefix_package_set.py \
+            test_resolve_custom_prefix_package_closure.py \
+            test_custom_prefix_runtime_dependencies.py; do
+            echo "::group::${pattern}"
+            python3 -B -m unittest discover -s scripts/ci/tests -p "$pattern" -v 2>&1 \
+              | tee "$RUNNER_TEMP/logs/${pattern%.py}.log"
+            echo "::endgroup::"
+          done
+
+      - name: Confirm symlink regression tests execute on Linux
+        id: symlink_regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd scripts/ci/tests
+          python3 -B -m unittest -v \
+            test_apt_repository.RepositoryVerificationTests.test_rejects_symlinked_archive \
+            test_apt_repository.RepositoryVerificationTests.test_rejects_symlinked_archive_directory \
+            2>&1 | tee "$RUNNER_TEMP/logs/symlink-regressions.log"
+          if grep -Eiq 'skipped|skipped=' "$RUNNER_TEMP/logs/symlink-regressions.log"; then
+            echo "Symlink regression tests were skipped or did not execute" >&2
+            exit 1
+          fi
+          echo "Linux symlink regression tests: PASS"
+
+      - name: Verify real dpkg and dpkg-deb operations
+        id: dpkg_ops
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "dpkg=$(dpkg --version | head -n 1)"
+            echo "dpkg-deb=$(dpkg-deb --version | head -n 1)"
+            dpkg --compare-versions 1.0-1 ge 1.0-1
+            if ! dpkg --compare-versions 1.0-1 lt 1.0-2; then
+              echo "Expected 1.0-1 < 1.0-2" >&2
+              exit 1
+            fi
+            if dpkg --compare-versions 1.0-2 lt 1.0-1; then
+              echo "Unexpected 1.0-2 < 1.0-1" >&2
+              exit 1
+            fi
+            echo "Real dpkg version comparison: PASS"
+            echo "status=PASS"
+          } 2>&1 | tee "$RUNNER_TEMP/logs/dpkg.log"
+
+      - name: Run real AArch64 generator-verifier integration
+        id: aarch64_integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p \
+            "$work/package/DEBIAN" \
+            "$work/package/data/data/com.termux.dev/files/usr/bin" \
+            "$work/debs"
+          cat > "$work/package/DEBIAN/control" <<'EOF'
+          Package: demo
+          Version: 1.0-1
+          Architecture: aarch64
+          Maintainer: Linux Validation <validation@example.invalid>
+          Description: AArch64 package used for APT repository validation
+          EOF
+          cat > "$work/demo.S" <<'EOF'
+              .global _start
+              .section .text
+          _start:
+              mov x0, #0
+              mov x8, #93
+              svc #0
+          EOF
+          elf="$work/package/data/data/com.termux.dev/files/usr/bin/demo-aarch64"
+          aarch64-linux-gnu-gcc -nostdlib -static -Wl,-e,_start -Wl,--build-id=none \
+            -o "$elf" "$work/demo.S"
+          chmod 0755 "$elf"
+          built_machine="$(
+            aarch64-linux-gnu-readelf -h "$elf" \
+              | tee "$RUNNER_TEMP/logs/readelf-aarch64.txt" \
+              | awk -F: '/Machine:/ {sub(/^[ \t]+/, "", $2); print $2}'
+          )"
+          test "$built_machine" = "AArch64"
+          dpkg-deb --build --root-owner-group \
+            "$work/package" "$work/debs/demo_1.0-1_aarch64.deb"
+          test "$(dpkg-deb --field "$work/debs/demo_1.0-1_aarch64.deb" Architecture)" = "aarch64"
+          dpkg-deb --contents "$work/debs/demo_1.0-1_aarch64.deb" > "$work/built-contents.txt"
+          grep -Fq "data/data/com.termux.dev/files/usr/bin/demo-aarch64" "$work/built-contents.txt"
+          mkdir -p "$work/extracted-built"
+          dpkg-deb -x "$work/debs/demo_1.0-1_aarch64.deb" "$work/extracted-built"
+          packaged_elf="$work/extracted-built/data/data/com.termux.dev/files/usr/bin/demo-aarch64"
+          test -f "$packaged_elf"
+          packaged_machine="$(
+            aarch64-linux-gnu-readelf -h "$packaged_elf" \
+              | awk -F: '/Machine:/ {sub(/^[ \t]+/, "", $2); print $2}'
+          )"
+          test "$packaged_machine" = "AArch64"
+          python3 -B scripts/ci/apt_repository.py generate \
+            --debs "$work/debs" \
+            --out "$work/repo" \
+            --source-ref "$GITHUB_SHA" \
+            --builder-digest "linux-validation" \
+            --workflow-hash "$GITHUB_WORKFLOW_REF" \
+            --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+          python3 -B scripts/ci/apt_repository.py verify --repo "$work/repo"
+          deb="$work/repo/pool/main/demo/demo_1.0-1_aarch64.deb"
+          test -f "$deb"
+          dpkg-deb --info "$deb" >/dev/null
+          dpkg-deb --contents "$deb" > "$work/repo-contents.txt"
+          grep -Fq "data/data/com.termux.dev/files/usr/bin/demo-aarch64" "$work/repo-contents.txt"
+          mkdir -p "$work/extracted-repo"
+          dpkg-deb -x "$deb" "$work/extracted-repo"
+          repo_elf="$work/extracted-repo/data/data/com.termux.dev/files/usr/bin/demo-aarch64"
+          test -f "$repo_elf"
+          repo_machine="$(
+            aarch64-linux-gnu-readelf -h "$repo_elf" \
+              | awk -F: '/Machine:/ {sub(/^[ \t]+/, "", $2); print $2}'
+          )"
+          test "$repo_machine" = "AArch64"
+          cat > "$RUNNER_TEMP/logs/aarch64-evidence.txt" <<EOF
+          status=PASS
+          payload_path=data/data/com.termux.dev/files/usr/bin/demo-aarch64
+          cross_compiler=aarch64-linux-gnu-gcc
+          readelf_tool=aarch64-linux-gnu-readelf
+          built_elf_machine=$built_machine
+          packaged_elf_machine=$packaged_machine
+          repo_elf_machine=$repo_machine
+          EOF
+          echo "Real AArch64 generator-verifier integration: PASS"
+
+      - name: Run complete Linux test suite
+        id: full_suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest discover -s scripts/ci/tests -v 2>&1 \
+            | tee "$RUNNER_TEMP/logs/full-suite.log"
+
+      - name: Write machine-readable validation summary
+        id: summary
+        if: always()
+        shell: bash
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          BRANCH_ASSETS_OUTCOME: ${{ steps.branch_assets.outcome }}
+          PATCH_INTEGRITY_OUTCOME: ${{ steps.patch_integrity.outcome }}
+          INSTALL_TOOLS_OUTCOME: ${{ steps.install_tools.outcome }}
+          ENVIRONMENT_OUTCOME: ${{ steps.environment.outcome }}
+          SYMLINK_PREFLIGHT_OUTCOME: ${{ steps.symlink_preflight.outcome }}
+          FOCUSED_OUTCOME: ${{ steps.focused.outcome }}
+          SYMLINK_REGRESSIONS_OUTCOME: ${{ steps.symlink_regressions.outcome }}
+          DPKG_OPS_OUTCOME: ${{ steps.dpkg_ops.outcome }}
+          AARCH64_INTEGRATION_OUTCOME: ${{ steps.aarch64_integration.outcome }}
+          FULL_SUITE_OUTCOME: ${{ steps.full_suite.outcome }}
+        run: |
+          python3 -B - <<'PY'
+          import json
+          import os
+          import platform
+          import re
+          from pathlib import Path
+
+          runner_temp = Path(os.environ["RUNNER_TEMP"])
+          logs = runner_temp / "logs"
+          logs.mkdir(parents=True, exist_ok=True)
+          expected_base = os.environ["EXPECTED_BASE_COMMIT"]
+          expected_patch = os.environ["EXPECTED_PATCH_SHA256"]
+
+          def read_text(path):
+              try:
+                  return path.read_text(encoding="utf-8", errors="replace")
+              except OSError:
+                  return ""
+
+          def read_kv(path):
+              result = {}
+              for line in read_text(path).splitlines():
+                  if "=" in line:
+                      key, value = line.split("=", 1)
+                      result[key.strip()] = value.strip()
+              return result
+
+          def parse_unittest(text):
+              match = re.search(r"^Ran (\d+) tests? in [^\n]*$", text, re.M)
+              def count(name):
+                  found = re.search(rf"\b{name}=(\d+)", text)
+                  return int(found.group(1)) if found else 0
+              failure_headings = re.findall(
+                  r"^(?:FAIL|ERROR): ([^\s(]+)", text, re.M
+              )
+              passed = bool(re.search(r"^OK(?: \([^\n]*\))?\s*$", text, re.M))
+              failed = bool(re.search(r"^FAILED\b", text, re.M))
+              if passed:
+                  status = "PASS"
+              elif failed:
+                  status = "FAIL"
+              elif match:
+                  status = "UNKNOWN"
+              else:
+                  status = "NOT_RUN"
+              return {
+                  "status": status,
+                  "tests_run": int(match.group(1)) if match else None,
+                  "failures": count("failures"),
+                  "errors": count("errors"),
+                  "skipped": count("skipped"),
+                  "failure_headings": failure_headings,
+              }
+
+          def stage_outcome(name):
+              return os.environ.get(name, "unknown")
+
+          os_release = {}
+          for line in read_text(Path("/etc/os-release")).splitlines():
+              if "=" in line:
+                  key, value = line.split("=", 1)
+                  os_release[key.strip()] = value.strip().strip('"')
+
+          outcomes = {
+              "checkout": stage_outcome("CHECKOUT_OUTCOME"),
+              "branch_assets": stage_outcome("BRANCH_ASSETS_OUTCOME"),
+              "patch_integrity": stage_outcome("PATCH_INTEGRITY_OUTCOME"),
+              "install_tools": stage_outcome("INSTALL_TOOLS_OUTCOME"),
+              "environment": stage_outcome("ENVIRONMENT_OUTCOME"),
+              "symlink_preflight": stage_outcome("SYMLINK_PREFLIGHT_OUTCOME"),
+              "focused": stage_outcome("FOCUSED_OUTCOME"),
+              "symlink_regressions": stage_outcome("SYMLINK_REGRESSIONS_OUTCOME"),
+              "dpkg_ops": stage_outcome("DPKG_OPS_OUTCOME"),
+              "aarch64_integration": stage_outcome("AARCH64_INTEGRATION_OUTCOME"),
+              "full_suite": stage_outcome("FULL_SUITE_OUTCOME"),
+          }
+
+          patch_evidence = read_kv(logs / "patch-integrity.txt")
+          patch_ok = (
+              outcomes["patch_integrity"] == "success"
+              and patch_evidence.get("patch_sha256") == expected_patch
+              and patch_evidence.get("applied_diff_sha256") == expected_patch
+          )
+
+          focused_groups = {}
+          for pattern in (
+              "test_apt_repository.py",
+              "test_validate_custom_prefix_package_set.py",
+              "test_resolve_custom_prefix_package_closure.py",
+              "test_custom_prefix_runtime_dependencies.py",
+          ):
+              log_path = logs / (Path(pattern).stem + ".log")
+              parsed = parse_unittest(read_text(log_path))
+              parsed["log_present"] = log_path.is_file()
+              focused_groups[pattern] = parsed
+
+          focused_total = sum(
+              group["tests_run"] or 0 for group in focused_groups.values()
+          )
+          focused_skipped = sum(
+              group["skipped"] for group in focused_groups.values()
+          )
+          focused_ok = (
+              outcomes["focused"] == "success"
+              and all(
+                  group["status"] == "PASS" and group["log_present"]
+                  for group in focused_groups.values()
+              )
+              and focused_skipped == 0
+          )
+
+          symlink_text = read_text(logs / "symlink-regressions.log")
+          symlink_parsed = parse_unittest(symlink_text)
+          symlink_skipped = symlink_parsed["skipped"] > 0 or bool(
+              re.search(r"\bskipped\b", symlink_text, re.I)
+          )
+          symlink_ok = (
+              outcomes["symlink_regressions"] == "success"
+              and symlink_parsed["status"] == "PASS"
+              and symlink_parsed["tests_run"] == 2
+              and not symlink_skipped
+          )
+
+          dpkg_evidence = read_kv(logs / "dpkg.log")
+          dpkg_ok = (
+              outcomes["dpkg_ops"] == "success"
+              and dpkg_evidence.get("status") == "PASS"
+          )
+
+          aarch64_evidence = read_kv(logs / "aarch64-evidence.txt")
+          aarch64_ok = (
+              outcomes["aarch64_integration"] == "success"
+              and aarch64_evidence.get("status") == "PASS"
+              and aarch64_evidence.get("payload_path")
+              == "data/data/com.termux.dev/files/usr/bin/demo-aarch64"
+              and aarch64_evidence.get("built_elf_machine") == "AArch64"
+              and aarch64_evidence.get("packaged_elf_machine") == "AArch64"
+              and aarch64_evidence.get("repo_elf_machine") == "AArch64"
+          )
+
+          full_suite_text = read_text(logs / "full-suite.log")
+          full_suite_parsed = parse_unittest(full_suite_text)
+          full_suite_ok = (
+              outcomes["full_suite"] == "success"
+              and full_suite_parsed["status"] == "PASS"
+              and full_suite_parsed["skipped"] == 0
+          )
+          failure_classifications = {}
+          for heading in full_suite_parsed["failure_headings"]:
+              if (
+                  heading == "test_accepts_complete_report"
+                  and "genuine_upgrade" in full_suite_text
+              ):
+                  classification = "pre-existing-unrelated-fixture"
+              else:
+                  classification = "unclassified"
+              failure_classifications[heading] = classification
+
+          prerequisite_failed = any(
+              outcomes[name] == "failure"
+              for name in ("checkout", "install_tools", "environment")
+          )
+          validation_failed = any(
+              outcomes[name] == "failure"
+              for name in (
+                  "branch_assets",
+                  "patch_integrity",
+                  "symlink_preflight",
+                  "focused",
+                  "symlink_regressions",
+                  "dpkg_ops",
+                  "aarch64_integration",
+                  "full_suite",
+              )
+          )
+          all_required_ok = all(
+              outcomes[name] == "success"
+              for name in (
+                  "checkout",
+                  "branch_assets",
+                  "patch_integrity",
+                  "install_tools",
+                  "environment",
+                  "symlink_preflight",
+                  "focused",
+                  "symlink_regressions",
+                  "dpkg_ops",
+                  "aarch64_integration",
+                  "full_suite",
+              )
+          ) and patch_ok and focused_ok and symlink_ok and dpkg_ok and aarch64_ok and full_suite_ok
+
+          if all_required_ok:
+              final_classification = "PASS"
+              reason = "All required Linux validation stages completed and passed."
+          elif prerequisite_failed:
+              final_classification = "BLOCKED"
+              reason = "A prerequisite setup or environment stage failed."
+          elif validation_failed:
+              final_classification = "FAIL"
+              reason = "One or more Linux validation checks failed."
+          else:
+              final_classification = "BLOCKED"
+              reason = "Required evidence is missing, skipped, or incomplete."
+
+          summary = {
+              "schema": 1,
+              "base_commit": expected_base,
+              "patch_sha256": patch_evidence.get("patch_sha256"),
+              "applied_diff_sha256": patch_evidence.get("applied_diff_sha256"),
+              "expected_patch_sha256": expected_patch,
+              "linux": {
+                  "distribution": os_release.get("PRETTY_NAME", "unknown"),
+                  "distribution_id": os_release.get("ID", "unknown"),
+                  "distribution_version": os_release.get("VERSION_ID", "unknown"),
+                  "architecture": platform.machine(),
+                  "uname": platform.platform(),
+              },
+              "stage_outcomes": outcomes,
+              "patch_integrity": {
+                  "status": "PASS" if patch_ok else "FAIL",
+                  "patch_sha256": patch_evidence.get("patch_sha256"),
+                  "applied_diff_sha256": patch_evidence.get("applied_diff_sha256"),
+                  "matches_expected": patch_ok,
+              },
+              "focused": {
+                  "status": "PASS" if focused_ok else "FAIL",
+                  "step_outcome": outcomes["focused"],
+                  "total_tests_run": focused_total,
+                  "total_skipped": focused_skipped,
+                  "groups": focused_groups,
+              },
+              "full_suite": {
+                  **full_suite_parsed,
+                  "step_outcome": outcomes["full_suite"],
+                  "failure_classifications": failure_classifications,
+                  "known_pre_existing_fixture_failure": any(
+                      value == "pre-existing-unrelated-fixture"
+                      for value in failure_classifications.values()
+                  ),
+              },
+              "symlink_regressions": {
+                  **symlink_parsed,
+                  "step_outcome": outcomes["symlink_regressions"],
+                  "skipped_detected": symlink_skipped,
+                  "all_executed": symlink_ok,
+                  "status": "PASS" if symlink_ok else "FAIL",
+              },
+              "real_dpkg": {
+                  "status": "PASS" if dpkg_ok else "FAIL",
+                  "step_outcome": outcomes["dpkg_ops"],
+                  "dpkg_version": dpkg_evidence.get("dpkg"),
+                  "dpkg_deb_version": dpkg_evidence.get("dpkg-deb"),
+                  "compare_versions": dpkg_evidence.get("status"),
+              },
+              "aarch64_integration": {
+                  "status": "PASS" if aarch64_ok else "FAIL",
+                  "step_outcome": outcomes["aarch64_integration"],
+                  "payload_path": aarch64_evidence.get("payload_path"),
+                  "cross_compiler": aarch64_evidence.get("cross_compiler"),
+                  "readelf_tool": aarch64_evidence.get("readelf_tool"),
+                  "built_elf_machine": aarch64_evidence.get("built_elf_machine"),
+                  "packaged_elf_machine": aarch64_evidence.get("packaged_elf_machine"),
+                  "repo_elf_machine": aarch64_evidence.get("repo_elf_machine"),
+                  "elf_machine_verified": aarch64_ok,
+              },
+              "final_classification": final_classification,
+              "classification_reason": reason,
+          }
+          summary_path = logs / "summary.json"
+          summary_path.write_text(
+              json.dumps(summary, indent=2, sort_keys=True) + "\n",
+              encoding="utf-8",
+          )
+          print(summary_path.read_text(encoding="utf-8"))
+          PY
+
+      - name: Upload Linux validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-validation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/logs
+          if-no-files-found: warn
+          retention-days: 7
