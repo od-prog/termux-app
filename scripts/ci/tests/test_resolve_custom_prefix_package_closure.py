@@ -649,7 +649,13 @@ class ClosureResolutionTests(unittest.TestCase):
         packages = self.load()
         for package in packages.values():
             package.path = self.debs / package.deb
-        selected, reasons, missing = resolver.control_closure(["app"], packages, {})
+        with mock.patch.object(
+            resolver, "version_satisfies", return_value=False
+        ) as compare:
+            selected, reasons, missing = resolver.control_closure(
+                ["app"], packages, {}
+            )
+        compare.assert_any_call("1.0", ">=", "2.0")
         self.assertEqual(set(selected), {"app"})
         self.assertIn("libfoo (>= 2.0)", missing)
 
@@ -674,7 +680,13 @@ class ClosureResolutionTests(unittest.TestCase):
         virtual = {
             "virtual-api": [(packages["provider"], "1.5")],
         }
-        selected, reasons, missing = resolver.control_closure(["app"], packages, virtual)
+        with mock.patch.object(
+            resolver, "version_satisfies", return_value=False
+        ) as compare:
+            selected, reasons, missing = resolver.control_closure(
+                ["app"], packages, virtual
+            )
+        compare.assert_any_call("1.5", ">=", "2.0")
         self.assertEqual(set(selected), {"app"})
         self.assertIn("virtual-api (>= 2.0)", missing)
 

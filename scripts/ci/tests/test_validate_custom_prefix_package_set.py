@@ -12,6 +12,7 @@ from validate_custom_prefix_package_set import (
     parse_dependency_field,
     parse_provides,
     verify_audit,
+    version_satisfies,
 )
 
 
@@ -221,6 +222,30 @@ class DependencyResolutionTests(unittest.TestCase):
         self.assertFalse(
             alternative_satisfied(("python3", None, ">=", "3.12"), self.packages, self.virtual)
         )
+
+
+class VersionComparisonTests(unittest.TestCase):
+    def test_reports_missing_dpkg_prerequisite(self):
+        with mock.patch(
+            "validate_custom_prefix_package_set.subprocess.run",
+            side_effect=FileNotFoundError(2, "The system cannot find the file specified"),
+        ):
+            with self.assertRaisesRegex(SystemExit, "prerequisite 'dpkg' is unavailable"):
+                version_satisfies("1.0", ">=", "1.0")
+
+    def test_uses_dpkg_compare_versions_exit_status(self):
+        for returncode, expected in ((0, True), (1, False)):
+            with self.subTest(returncode=returncode), mock.patch(
+                "validate_custom_prefix_package_set.subprocess.run",
+                return_value=mock.Mock(returncode=returncode),
+            ) as run:
+                self.assertEqual(version_satisfies("1.0", ">=", "1.0"), expected)
+                run.assert_called_once_with(
+                    ["dpkg", "--compare-versions", "1.0", ">=", "1.0"],
+                    check=False,
+                    stdout=mock.ANY,
+                    stderr=mock.ANY,
+                )
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zlib
 from datetime import datetime, timezone
 from email.utils import format_datetime
 from pathlib import Path
@@ -194,7 +195,15 @@ def parse_release(data: bytes) -> tuple[dict[str, str], dict[str, tuple[str, int
             digest, size, relative = parts
             if relative in checksums:
                 raise SystemExit(f"Duplicate Release checksum path: {relative}")
-            checksums[relative] = (digest, int(size))
+            if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise SystemExit(f"Malformed Release SHA256 digest for {relative}")
+            try:
+                size_value = int(size)
+            except ValueError as error:
+                raise SystemExit(f"Malformed Release size for {relative}") from error
+            if size_value < 0:
+                raise SystemExit(f"Negative Release size for {relative}")
+            checksums[relative] = (digest, size_value)
             continue
         if ":" not in raw:
             raise SystemExit(f"Malformed Release field: {raw!r}")
@@ -414,14 +423,77 @@ def generate_repository(
     return manifest
 
 
+def _relative_path_parts(relative: object, label: str) -> tuple[list[str] | None, list[str]]:
+    if not isinstance(relative, str) or not relative:
+        return None, [f"{label} path is empty or not a string"]
+    if "\x00" in relative:
+        return None, [f"{label} path contains a NUL character"]
+    if "\\" in relative:
+        return None, [f"{label} path contains a backslash: {relative!r}"]
+    if relative.startswith("/") or re.match(r"^[A-Za-z]:", relative):
+        return None, [f"{label} path is absolute: {relative!r}"]
+    parts = relative.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        return None, [f"{label} path contains an unsafe component: {relative!r}"]
+    return parts, []
+
+
+def _validate_pool_relative(
+    relative: object, component: str, label: str
+) -> tuple[list[str] | None, list[str]]:
+    parts, errors = _relative_path_parts(relative, label)
+    if parts is None:
+        return None, errors
+    if len(parts) < 3 or parts[0] != "pool" or parts[1] != component:
+        errors.append(f"{label} path is outside pool/{component}/: {relative!r}")
+        return None, errors
+    return parts, errors
+
+
+def _safe_repo_file(
+    repo_dir: Path,
+    relative: str,
+    *,
+    label: str,
+    required_root: str | None = None,
+) -> tuple[Path | None, list[str]]:
+    parts, errors = _relative_path_parts(relative, label)
+    if parts is None:
+        return None, errors
+    root = repo_dir.resolve()
+    current = root
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            return None, [f"{label} path uses a symlink component: {relative!r}"]
+    current = root
+    for part in parts:
+        current = current / part
+        if not current.exists():
+            return None, [f"{label}: {relative}"]
+    if required_root is not None:
+        required = (root / required_root).resolve()
+        try:
+            current.resolve().relative_to(required)
+        except ValueError:
+            return None, [f"{label} escapes the expected directory: {relative!r}"]
+    if not current.is_file():
+        return None, [f"{label} is not a regular file: {relative!r}"]
+    return current, []
+
+
 def verify_checksums(
     repo_dir: Path, checksums: dict[str, tuple[str, int]]
 ) -> list[str]:
     errors: list[str] = []
     for relative, (digest, size) in sorted(checksums.items()):
-        path = repo_dir / relative
-        if not path.is_file():
-            errors.append(f"Release references missing file: {relative}")
+        path, path_errors = _safe_repo_file(
+            repo_dir,
+            relative,
+            label="Release references missing file",
+        )
+        if path is None:
+            errors.extend(path_errors)
             continue
         actual_size = path.stat().st_size
         if actual_size != size:
@@ -439,6 +511,7 @@ def verify_checksums(
 
 def verify_dependency_closure(stanzas: list[dict[str, str]]) -> list[str]:
     from validate_custom_prefix_package_set import (
+        DependencyValidationError,
         alternative_satisfied,
         parse_dependency_field,
         parse_provides,
@@ -452,14 +525,26 @@ def verify_dependency_closure(stanzas: list[dict[str, str]]) -> list[str]:
             return ["Packages entry has no Package field"]
         if name in packages:
             return [f"Duplicate package index entry: {name}"]
+        parsed_fields: dict[str, list] = {}
+        for field_name, parser in (
+            ("Depends", parse_dependency_field),
+            ("Pre-Depends", parse_dependency_field),
+            ("Provides", parse_provides),
+        ):
+            try:
+                parsed_fields[field_name] = parser(stanza.get(field_name, ""))
+            except DependencyValidationError as error:
+                return [
+                    f"Invalid dependency metadata for {name} ({field_name}): {error}"
+                ]
         package = {
             "name": name,
             "version": stanza.get("Version", ""),
             "architecture": stanza.get("Architecture", ""),
             "multi_arch": stanza.get("Multi-Arch", ""),
-            "depends": parse_dependency_field(stanza.get("Depends", "")),
-            "pre_depends": parse_dependency_field(stanza.get("Pre-Depends", "")),
-            "provides": parse_provides(stanza.get("Provides", "")),
+            "depends": parsed_fields["Depends"],
+            "pre_depends": parsed_fields["Pre-Depends"],
+            "provides": parsed_fields["Provides"],
         }
         packages[name] = package
         for provided_name, provided_version in package["provides"]:
@@ -468,15 +553,250 @@ def verify_dependency_closure(stanzas: list[dict[str, str]]) -> list[str]:
     errors: list[str] = []
     for name, package in sorted(packages.items()):
         for clause in package["pre_depends"] + package["depends"]:
-            if not any(
-                alternative_satisfied(alternative, packages, virtual)
+            readable = " | ".join(
+                alternative[0] + (f" ({alternative[2]} {alternative[3]})" if alternative[2] else "")
                 for alternative in clause
-            ):
-                readable = " | ".join(
-                    alternative[0] + (f" ({alternative[2]} {alternative[3]})" if alternative[2] else "")
+            )
+            try:
+                satisfied = any(
+                    alternative_satisfied(alternative, packages, virtual)
                     for alternative in clause
                 )
+            except DependencyValidationError as error:
+                return [
+                    f"Unable to validate dependency for {name} ({readable}): {error}"
+                ]
+            if not satisfied:
                 errors.append(f"Unresolved dependency for {name}: {readable}")
+    return errors
+
+
+def _verify_by_hash_indexes(
+    repo_dir: Path,
+    dists_dir: Path,
+    checksums: dict[str, tuple[str, int]],
+    expected_indexes: set[str],
+) -> list[str]:
+    errors: list[str] = []
+    expected_names: set[str] = set()
+    parents: set[Path] = set()
+    for relative in sorted(expected_indexes):
+        if relative not in checksums:
+            continue
+        index_path, index_errors = _safe_repo_file(
+            dists_dir,
+            relative,
+            label="Release index",
+        )
+        if index_path is None:
+            errors.extend(index_errors)
+            continue
+        try:
+            index_data = index_path.read_bytes()
+        except OSError as error:
+            errors.append(f"Unable to read Release index {relative}: {error}")
+            continue
+        digest = sha256_bytes(index_data)
+        expected_names.add(digest)
+        by_hash_relative = relative.rsplit("/", 1)[0] + f"/by-hash/SHA256/{digest}"
+        by_hash_path, by_hash_errors = _safe_repo_file(
+            dists_dir,
+            by_hash_relative,
+            label="by-hash index",
+        )
+        if by_hash_path is None:
+            errors.extend(by_hash_errors)
+        else:
+            try:
+                by_hash_data = by_hash_path.read_bytes()
+            except OSError as error:
+                errors.append(f"Unable to read by-hash index {by_hash_relative}: {error}")
+            else:
+                if by_hash_data != index_data:
+                    errors.append(f"by-hash content mismatch for {relative}")
+        parents.add(index_path.parent / "by-hash" / "SHA256")
+    for directory in sorted(parents):
+        if directory.is_symlink():
+            errors.append(f"by-hash directory is a symlink: {directory}")
+            continue
+        if not directory.is_dir():
+            continue
+        for entry in sorted(directory.iterdir()):
+            if entry.is_symlink():
+                errors.append(f"Unexpected symlink in by-hash directory: {entry.name}")
+            elif entry.name not in expected_names:
+                errors.append(f"Unexpected by-hash entry: {entry.name}")
+    return errors
+
+
+def _verify_manifest(
+    repo_dir: Path,
+    *,
+    suite: str,
+    component: str,
+    architecture: str,
+    stanzas: list[dict[str, str]],
+    expected_indexes: set[str],
+) -> list[str]:
+    errors: list[str] = []
+    manifest_path = repo_dir / "manifest.json"
+    if manifest_path.is_symlink():
+        return [f"Repository manifest is a symlink: {manifest_path}"]
+    try:
+        raw = manifest_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return [f"Missing repository manifest: {manifest_path}"]
+    except (OSError, UnicodeDecodeError) as error:
+        return [f"Unable to read repository manifest: {error}"]
+    try:
+        manifest = json.loads(raw)
+    except json.JSONDecodeError as error:
+        return [f"Invalid repository manifest JSON: {error}"]
+    if not isinstance(manifest, dict):
+        return ["Repository manifest is not a JSON object"]
+
+    schema = manifest.get("schema")
+    if not isinstance(schema, int) or isinstance(schema, bool) or schema != 1:
+        errors.append(f"Unsupported repository manifest schema: {schema!r}")
+    for field, expected in (
+        ("suite", suite),
+        ("component", component),
+        ("architecture", architecture),
+        ("prefix", CUSTOM_PREFIX),
+    ):
+        if manifest.get(field) != expected:
+            errors.append(
+                f"Repository manifest {field} is {manifest.get(field)!r}, expected {expected!r}"
+            )
+
+    archives = manifest.get("archives")
+    if not isinstance(archives, list):
+        errors.append("Repository manifest archives is not a list")
+        archives = []
+    package_count = manifest.get("package_count")
+    if not isinstance(package_count, int) or isinstance(package_count, bool) or package_count < 0:
+        errors.append(f"Repository manifest package_count is invalid: {package_count!r}")
+    else:
+        if package_count != len(archives):
+            errors.append(
+                f"Repository manifest package_count is {package_count}, "
+                f"but archives has {len(archives)} entries"
+            )
+        if package_count != len(stanzas):
+            errors.append(
+                f"Repository manifest package_count is {package_count}, "
+                f"but Packages has {len(stanzas)} stanzas"
+            )
+
+    indexes = manifest.get("indexes")
+    expected_index_list = sorted(expected_indexes)
+    if not isinstance(indexes, list) or not all(isinstance(item, str) for item in indexes):
+        errors.append(f"Repository manifest indexes is invalid: {indexes!r}")
+    else:
+        if sorted(indexes) != expected_index_list:
+            errors.append(
+                f"Repository manifest indexes are {indexes!r}, "
+                f"expected {expected_index_list!r}"
+            )
+        if len(set(indexes)) != len(indexes):
+            errors.append("Repository manifest indexes contains duplicate entries")
+        for index in indexes:
+            _, index_errors = _relative_path_parts(index, "Repository manifest index")
+            errors.extend(index_errors)
+
+    manifest_entries: dict[str, dict] = {}
+    seen_archives: set[str] = set()
+    seen_packages: set[str] = set()
+    for archive in archives:
+        if not isinstance(archive, dict):
+            errors.append("Repository manifest has a non-object archive entry")
+            continue
+        name = archive.get("archive")
+        if not isinstance(name, str) or not name:
+            errors.append("Repository manifest archive entry has no archive name")
+            continue
+        if name in seen_archives:
+            errors.append(f"Repository manifest has duplicate archive name: {name}")
+            continue
+        seen_archives.add(name)
+        try:
+            normalized_name = pool_filename(name)
+        except SystemExit as error:
+            errors.append(f"Repository manifest archive {name!r} is unsafe: {error}")
+            normalized_name = ""
+        package = archive.get("package")
+        if not isinstance(package, str) or not PACKAGE_NAME_RE.fullmatch(package.lower()):
+            errors.append(f"Repository manifest has an invalid package for {name!r}")
+            continue
+        if package.lower() in seen_packages:
+            errors.append(f"Repository manifest has a duplicate package identity: {package}")
+        seen_packages.add(package.lower())
+        version = archive.get("version")
+        if not isinstance(version, str) or not version:
+            errors.append(f"Repository manifest has an invalid version for {name!r}")
+        package_architecture = archive.get("architecture")
+        if package_architecture not in {architecture, "all"}:
+            errors.append(
+                f"Repository manifest has an invalid architecture for {name!r}: "
+                f"{package_architecture!r}"
+            )
+        size = archive.get("size")
+        if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+            errors.append(f"Repository manifest has an invalid size for {name!r}")
+        digest = archive.get("sha256")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            errors.append(f"Repository manifest has an invalid SHA256 for {name!r}")
+        pool_path = archive.get("pool_path")
+        parts, path_errors = _validate_pool_relative(
+            pool_path, component, "Repository manifest archive"
+        )
+        if parts is None:
+            errors.extend(path_errors)
+            continue
+        if normalized_name and parts[-1] != normalized_name:
+            errors.append(
+                f"Repository manifest archive name for {pool_path!r} is "
+                f"{parts[-1]!r}, expected {normalized_name!r}"
+            )
+        if pool_path in manifest_entries:
+            errors.append(f"Repository manifest has duplicate pool_path: {pool_path}")
+            continue
+        manifest_entries[pool_path] = archive
+        _, file_errors = _safe_repo_file(
+            repo_dir,
+            pool_path,
+            label="Repository manifest archive",
+            required_root=f"pool/{component}",
+        )
+        errors.extend(file_errors)
+
+    index_entries: dict[str, dict[str, str]] = {}
+    for stanza in stanzas:
+        filename = stanza.get("Filename")
+        if not filename or filename in index_entries:
+            continue
+        index_entries[filename] = stanza
+    for filename in sorted(set(manifest_entries) - set(index_entries)):
+        errors.append(f"Repository manifest archive is not in Packages: {filename}")
+    for filename in sorted(set(index_entries) - set(manifest_entries)):
+        errors.append(f"Packages entry is missing from repository manifest: {filename}")
+    for filename in sorted(set(manifest_entries) & set(index_entries)):
+        archive = manifest_entries[filename]
+        stanza = index_entries[filename]
+        if archive.get("package") != stanza.get("Package"):
+            errors.append(f"Repository manifest package mismatch for {filename}")
+        if archive.get("version") != stanza.get("Version"):
+            errors.append(f"Repository manifest version mismatch for {filename}")
+        if archive.get("architecture") != stanza.get("Architecture"):
+            errors.append(f"Repository manifest architecture mismatch for {filename}")
+        if archive.get("sha256") != stanza.get("SHA256"):
+            errors.append(f"Repository manifest SHA256 mismatch for {filename}")
+        try:
+            stanza_size = int(stanza.get("Size", ""))
+        except ValueError:
+            stanza_size = -1
+        if archive.get("size") != stanza_size:
+            errors.append(f"Repository manifest size mismatch for {filename}")
     return errors
 
 
@@ -493,7 +813,10 @@ def verify_repository(
     release_path = dists_dir / "Release"
     if not release_path.is_file():
         return [f"Missing Release metadata: {release_path}"]
-    fields, checksums = parse_release(release_path.read_bytes())
+    try:
+        fields, checksums = parse_release(release_path.read_bytes())
+    except (OSError, UnicodeDecodeError, SystemExit) as error:
+        return [f"Invalid Release metadata: {error}"]
     if fields.get("Suite") != suite:
         return [f"Release suite mismatch: {fields.get('Suite')!r} != {suite!r}"]
     if fields.get("Codename") != suite:
@@ -503,52 +826,156 @@ def verify_repository(
     if component not in fields.get("Components", "").split():
         return [f"Release does not declare component {component}"]
 
-    errors = verify_checksums(dists_dir, checksums)
     packages_relative = f"{component}/binary-{architecture}/Packages"
-    if packages_relative not in checksums:
-        errors.append(f"Release does not checksum {packages_relative}")
-    packages_path = dists_dir / packages_relative
-    if not packages_path.is_file():
-        return errors + [f"Missing Packages index: {packages_path}"]
+    packages_gz_relative = packages_relative + ".gz"
+    expected_indexes = {packages_relative, packages_gz_relative}
+    errors: list[str] = []
+    errors.extend(verify_checksums(dists_dir, checksums))
+    for relative in sorted(expected_indexes - set(checksums)):
+        errors.append(f"Release does not checksum {relative}")
+    for relative in sorted(set(checksums) - expected_indexes):
+        errors.append(f"Release checksums an unexpected index: {relative}")
 
-    stanzas = parse_packages_index(packages_path.read_bytes())
+    packages_path, packages_path_errors = _safe_repo_file(
+        dists_dir,
+        packages_relative,
+        label="Packages index",
+    )
+    if packages_path is None:
+        return errors + packages_path_errors
+    packages_gz_path, packages_gz_path_errors = _safe_repo_file(
+        dists_dir,
+        packages_gz_relative,
+        label="Packages.gz index",
+    )
+    if packages_gz_path is None:
+        errors.extend(packages_gz_path_errors)
+
+    try:
+        packages_bytes = packages_path.read_bytes()
+    except OSError as error:
+        return errors + [f"Unable to read Packages index: {error}"]
+    try:
+        stanzas = parse_packages_index(packages_bytes)
+    except (UnicodeDecodeError, SystemExit) as error:
+        return errors + [f"Invalid Packages index: {error}"]
     if not stanzas:
         errors.append("Packages index is empty")
+
+    if packages_gz_path is not None:
+        try:
+            packages_gz_bytes = packages_gz_path.read_bytes()
+        except OSError as error:
+            errors.append(f"Unable to read Packages.gz index: {error}")
+        else:
+            try:
+                unpacked_packages = gzip.decompress(packages_gz_bytes)
+            except (OSError, EOFError, zlib.error) as error:
+                errors.append(f"Invalid Packages.gz index: {error}")
+            else:
+                if unpacked_packages != packages_bytes:
+                    errors.append("Packages.gz does not decompress to the exact Packages index")
+
+    package_names: dict[str, str] = {}
     referenced: set[str] = set()
     for stanza in stanzas:
+        package = stanza.get("Package")
+        if not package:
+            errors.append("Packages entry has no Package field")
+        else:
+            package_name = package.lower()
+            if not PACKAGE_NAME_RE.fullmatch(package_name):
+                errors.append(f"Invalid package name in Packages: {package!r}")
+            if package_name in package_names:
+                errors.append(f"Duplicate package identity in Packages: {package}")
+            else:
+                package_names[package_name] = stanza.get("Filename", "")
         filename = stanza.get("Filename")
         digest = stanza.get("SHA256")
         size = stanza.get("Size")
+        version = stanza.get("Version")
+        stanza_architecture = stanza.get("Architecture")
+        if not version:
+            errors.append(f"Package entry {package!r} is missing Version")
         if not filename or not digest or not size:
             errors.append(
-                f"Package entry {stanza.get('Package')!r} is missing Filename/Size/SHA256"
+                f"Package entry {package!r} is missing Filename/Size/SHA256"
             )
             continue
-        if not filename.startswith(f"pool/{component}/") or ".." in Path(filename).parts:
-            errors.append(f"Package Filename is outside the pool: {filename}")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            errors.append(f"Package entry {package!r} has an invalid SHA256")
+        try:
+            size_value = int(size)
+        except (TypeError, ValueError):
+            errors.append(f"Package entry {package!r} has a non-numeric Size")
+            size_value = -1
+        if size_value < 0:
+            errors.append(f"Package entry {package!r} has a negative Size")
+        if stanza_architecture not in {architecture, "all"}:
+            errors.append(
+                f"Unexpected package architecture in {filename}: {stanza_architecture}"
+            )
+        parts, path_errors = _validate_pool_relative(filename, component, "Package Filename")
+        if parts is None:
+            errors.extend(path_errors)
             continue
-        path = repo_dir / filename
         if filename in referenced:
             errors.append(f"Duplicate Packages Filename: {filename}")
             continue
         referenced.add(filename)
-        if not path.is_file():
-            errors.append(f"Packages index references missing archive: {filename}")
+        path, file_errors = _safe_repo_file(
+            repo_dir,
+            filename,
+            label="Packages index references missing archive",
+            required_root=f"pool/{component}",
+        )
+        if path is None:
+            errors.extend(file_errors)
             continue
-        if path.stat().st_size != int(size):
+        actual_size = path.stat().st_size
+        if size_value >= 0 and actual_size != size_value:
             errors.append(f"Packages size mismatch for {filename}")
-        if sha256_file(path) != digest:
+        actual_digest = sha256_file(path)
+        if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) and actual_digest != digest:
             errors.append(f"Packages SHA256 mismatch for {filename}")
-        stanza_arch = stanza.get("Architecture")
-        if stanza_arch not in {architecture, "all"}:
-            errors.append(f"Unexpected package architecture in {filename}: {stanza_arch}")
 
-    pool_archives = {
-        path.relative_to(repo_dir).as_posix()
-        for path in (repo_dir / "pool" / component).rglob("*.deb")
-    }
+    pool_dir = repo_dir / "pool"
+    pool_root = pool_dir / component
+    pool_archives: set[str] = set()
+    if pool_dir.is_symlink():
+        errors.append(f"Pool directory is a symlink: {pool_dir}")
+    elif pool_root.is_symlink():
+        errors.append(f"Pool directory is a symlink: {pool_root}")
+    elif pool_root.is_dir():
+        for path in pool_root.rglob("*.deb"):
+            relative = path.relative_to(repo_dir).as_posix()
+            if path.is_symlink():
+                errors.append(f"Symlink archive in the pool: {relative}")
+            elif path.is_file():
+                pool_archives.add(relative)
+            else:
+                errors.append(f"Non-regular archive in the pool: {relative}")
     for extra in sorted(pool_archives - referenced):
         errors.append(f"Unindexed archive in the pool: {extra}")
+
+    errors.extend(
+        _verify_manifest(
+            repo_dir,
+            suite=suite,
+            component=component,
+            architecture=architecture,
+            stanzas=stanzas,
+            expected_indexes=expected_indexes,
+        )
+    )
+    errors.extend(
+        _verify_by_hash_indexes(
+            repo_dir,
+            dists_dir,
+            checksums,
+            set(checksums),
+        )
+    )
 
     if stanzas:
         errors.extend(verify_dependency_closure(stanzas))
@@ -597,7 +1024,6 @@ def verify_repository(
                         + (result.stderr.strip() or result.stdout.strip())
                     )
     return errors
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)

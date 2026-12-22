@@ -19,6 +19,10 @@ ARCH_RESTRICTION_RE = re.compile(r"\[[^\]]*\]")
 BUILD_PROFILE_RE = re.compile(r"<[^>]*>")
 
 
+class DependencyValidationError(SystemExit):
+    """Raised for dependency metadata or prerequisite failures."""
+
+
 def run(*args: str) -> str:
     return subprocess.run(args, check=True, text=True, capture_output=True).stdout.strip()
 
@@ -37,7 +41,9 @@ def parse_dependency_field(value: str) -> list[list[tuple[str, str | None, str |
         for raw_alternative in raw_clause.split("|"):
             match = DEPENDENCY_ALTERNATIVE_RE.match(raw_alternative)
             if not match:
-                raise SystemExit(f"Unparseable dependency alternative: {raw_alternative!r}")
+                raise DependencyValidationError(
+                    f"Unparseable dependency alternative: {raw_alternative!r}"
+                )
             name, architecture, operator, version = match.groups()
             alternatives.append((name.lower(), architecture, operator, version))
         clauses.append(alternatives)
@@ -52,23 +58,34 @@ def parse_provides(value: str) -> list[tuple[str, str | None]]:
             continue
         match = DEPENDENCY_ALTERNATIVE_RE.match(raw)
         if not match:
-            raise SystemExit(f"Unparseable Provides entry: {raw!r}")
+            raise DependencyValidationError(f"Unparseable Provides entry: {raw!r}")
         name, architecture, operator, version = match.groups()
         if architecture is not None:
-            raise SystemExit(f"Architecture qualifier is not valid in Provides entry {raw!r}")
+            raise DependencyValidationError(
+                f"Architecture qualifier is not valid in Provides entry {raw!r}"
+            )
         if operator not in {None, "="}:
-            raise SystemExit(f"Unsupported Provides version operator in {raw!r}")
+            raise DependencyValidationError(
+                f"Unsupported Provides version operator in {raw!r}"
+            )
         provided.append((name.lower(), version))
     return provided
 
 
 def version_satisfies(candidate: str, operator: str, required: str) -> bool:
-    return subprocess.run(
-        ["dpkg", "--compare-versions", candidate, operator, required],
-        check=False,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    ).returncode == 0
+    try:
+        result = subprocess.run(
+            ["dpkg", "--compare-versions", candidate, operator, required],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError as error:
+        raise DependencyValidationError(
+            "Required prerequisite 'dpkg' is unavailable; cannot compare package "
+            f"versions (is dpkg installed and on PATH?): {error}"
+        ) from error
+    return result.returncode == 0
 
 
 def alternative_satisfied(
