@@ -189,8 +189,8 @@ Homepage: https://curl.se/docs/caextract.html
 Depends: ca-certificates (= 1:2026.12.03)
 Description: Common CA certificates (java keystore format)
 Filename: pool/main/ca-certificates-java/ca-certificates-java_1_2026.12.03_all.deb
-Size: 89296
-SHA256: 4888f66dff72d161b77dc81dcb531eb21b897ea78362724ef0d1c6e5e6a027bc
+Size: 89304
+SHA256: 0a7d812256fe5fa2581d17c9574e861c45bd89d20270c705eacb3e6b53bd7198
 
 Package: clang
 Architecture: aarch64
@@ -1058,7 +1058,7 @@ SHA256: 946f933559b1a13aa5c63e885db0e60c1504d8b270079f9091ae7bab06108752
 
 Package: libcurl
 Architecture: aarch64
-Installed-Size: 3588
+Installed-Size: 3592
 Maintainer: @termux
 Version: 8.24.0
 Homepage: https://curl.se/
@@ -1070,7 +1070,7 @@ Replaces: libcurl-dev
 Description: Easy-to-use client-side URL transfer library
 Filename: pool/main/libcurl/libcurl_8.24.0_aarch64.deb
 Size: 1058104
-SHA256: 2007c3a05a2f1376d75316de1b1a141f07b40329be0e8992c4693d6bb4f693e3
+SHA256: 3215a0a43fdcfba8d2d1752c95fbe28967fdaf1b026121cf9b7579d6b0cf507e
 
 Package: libcurl-static
 Architecture: aarch64
@@ -1265,7 +1265,7 @@ SHA256: d9eb52f6afd5e79d98d32328e1b1fc0b010734c5448d8d083690732d422f9920
 
 Package: libllvm
 Architecture: aarch64
-Installed-Size: 170288
+Installed-Size: 170292
 Maintainer: @finagolfin
 Version: 21.1.8-3
 Homepage: https://clang.llvm.org/
@@ -1276,7 +1276,7 @@ Replaces: gcc, libclang, libclang-dev, libllvm-dev
 Description: Modular compiler and toolchain technologies library
 Filename: pool/main/libllvm/libllvm_21.1.8-3_aarch64.deb
 Size: 30881288
-SHA256: 6113e17db27e4cd1d936e73233c6366a0739576221037d6b1ac47e83125f68ea
+SHA256: b95eb1d61d08a702bb971a83c2eed6c072907922a65db0101589b3ef267e3660
 
 Package: libllvm-static
 Architecture: aarch64
@@ -1597,7 +1597,7 @@ SHA256: ed64e3710b4ad7aa07a3feb7dd772a9421354983a9ad4e7f274f2be33d4a1f7a
 
 Package: libssh2
 Architecture: aarch64
-Installed-Size: 1160
+Installed-Size: 1156
 Maintainer: @termux
 Version: 1.11.1-2
 Homepage: https://www.libssh2.org
@@ -1607,7 +1607,7 @@ Replaces: libssh2-dev
 Description: Client-side library implementing the SSH2 protocol
 Filename: pool/main/libssh2/libssh2_1.11.1-2_aarch64.deb
 Size: 219296
-SHA256: a79b38aa021bb25986548d70b08a7c3732722a6b9d6a3b78cf980d19248bb882
+SHA256: 01306b3075aa0dd96dacb65a1d38cbc87fcd1e9871d1890f632c51b055d6283e
 
 Package: libssh2-static
 Architecture: aarch64
@@ -1663,7 +1663,7 @@ SHA256: 62c2492834baa023741835eab0bfbd0f55c5320dd398fbae6944378b8019a0d9
 
 Package: libx11
 Architecture: aarch64
-Installed-Size: 13708
+Installed-Size: 13704
 Maintainer: @termux
 Version: 1.8.14
 Homepage: https://xorg.freedesktop.org/
@@ -1672,7 +1672,7 @@ Recommends: xorg-xauth
 Description: X11 client-side library
 Filename: pool/main/libx11/libx11_1.8.14_aarch64.deb
 Size: 1909832
-SHA256: a96d50b07a5fce5e54cccfaa80a6979dafac1c5347643b1e558a0a875918d6a6
+SHA256: aeeb0ea9eb693489b252fbe5fb22c986957b208ec26b7107ac0cca84c63cc610
 
 Package: libx11-static
 Architecture: aarch64
@@ -1999,8 +1999,8 @@ Homepage: https://invisible-island.net/ncurses/
 Depends: ncurses (= 6.6.20260307+really6.5.20250830)
 Description: Static libraries for ncurses
 Filename: pool/main/ncurses-static/ncurses-static_6.6.20260307+really6.5.20250830_aarch64.deb
-Size: 154064
-SHA256: 32b457c882ffd32ddfef7255fa02152c7834ba13165645c2b2c2b464c51847f9
+Size: 154172
+SHA256: b27712aff233d218f0ae2d23cb562fb173dec2e9c2a5530640e15d7a82220a5c
 
 Package: ncurses-ui-libs
 Architecture: aarch64
@@ -2025,8 +2025,8 @@ Homepage: https://invisible-island.net/ncurses/
 Depends: ncurses-ui-libs, ncurses (= 6.6.20260307+really6.5.20250830)
 Description: Static libraries for terminal user interfaces based on ncurses
 Filename: pool/main/ncurses-ui-libs-static/ncurses-ui-libs-static_6.6.20260307+really6.5.20250830_aarch64.deb
-Size: 39536
-SHA256: 093af4213ead48a92f1d235a51855235715fd21cd9a6992374a4d141ac9ae778
+Size: 39560
+SHA256: 1c2433a163bc8555e992d3e06d93de49bc6b195a3d9e99080119af0f04c8199b
 
 Package: ncurses-utils
 Architecture: aarch64
@@ -2443,7 +2443,7 @@ SHA256: d73c85cd59afd1724d715be671c50fb07394bc45f9c82cb112b83e821b06f26b
 
 Package: tcl
 Architecture: aarch64
-Installed-Size: 8528
+Installed-Size: 8524
 Maintainer: @termux
 Version: 9.1.0
 Homepage: https://www.tcl-lang.org/
@@ -2453,7 +2453,7 @@ Replaces: tcl-dev, tcl-static
 Description: Powerful but easy to learn dynamic programming language
 Filename: pool/main/tcl/tcl_9.1.0_aarch64.deb
 Size: 2577960
-SHA256: 8c90f0eefae264c6d77ec5dc7bf0584101505b84f6d7d721d71da358e6b420f5
+SHA256: c7160c4d670935d90ae825d8d0e41b500a9c4ece7c3178022b07bd800475f466
 
 Package: termux-am
 Architecture: all
