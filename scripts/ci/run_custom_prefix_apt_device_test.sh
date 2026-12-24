@@ -16,6 +16,13 @@ delay=${BOOTSTRAP_WAIT_SECONDS:-5}
 adb_wait_attempts=${ADB_WAIT_ATTEMPTS:-60}
 adb_wait_delay=${ADB_WAIT_SECONDS:-5}
 upgrade_package=${UPGRADE_PACKAGE:-git}
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+diagnostics_collector="$script_dir/collect_custom_prefix_apt_device_diagnostics.py"
+
+if ! timeout --kill-after=1s 5s env true >/dev/null 2>&1; then
+  echo "GNU-compatible timeout and env are required for bounded device cleanup" >&2
+  exit 1
+fi
 
 serial_args=()
 if [[ -n "${ANDROID_SERIAL:-}" ]]; then
@@ -50,7 +57,8 @@ keep_device_awake() {
 }
 
 cleanup_device() {
-  run_host shell svc power stayon false >/dev/null 2>&1 || true
+  timeout --kill-after=5s 15s env MSYS_NO_PATHCONV=1 "$adb_bin" "${serial_args[@]}" \
+    shell svc power stayon false >/dev/null 2>&1 || true
 }
 
 record_device() {
@@ -67,7 +75,47 @@ record_device() {
   } | tee "$report_dir/device.log"
 }
 
-trap cleanup_device EXIT
+collect_failure_diagnostics() {
+  local original_status="$1"
+  local diagnostics_dir="$report_dir/diagnostics"
+  local collector_out collector_err collector_status
+  if [[ -e "$diagnostics_dir" || -L "$diagnostics_dir" ]]; then
+    echo "Refusing to overwrite existing diagnostics directory: $diagnostics_dir" >&2
+    return 0
+  fi
+  collector_out="$(mktemp)"
+  collector_err="$(mktemp)"
+  TERMUX_PREFIX="$prefix" APP_PACKAGE="$app_package" \
+    ANDROID_SERIAL="${ANDROID_SERIAL:-}" ADB="$adb_bin" \
+    MSYS_NO_PATHCONV=1 \
+    python3 - --report-dir "$report_dir" --exit-status "$original_status" \
+    < "$diagnostics_collector" > "$collector_out" 2> "$collector_err"
+  collector_status=$?
+  if [[ "$collector_status" -ne 0 || ! -s "$diagnostics_dir/summary.json" ]]; then
+    mkdir -p "$diagnostics_dir"
+    printf 'collector_status=%s\nstdout_bytes=%s\nstderr_bytes=%s\n' \
+      "$collector_status" "$(wc -c < "$collector_out" | tr -d ' ')" \
+      "$(wc -c < "$collector_err" | tr -d ' ')" \
+      > "$diagnostics_dir/collector-error.txt"
+    printf 'exit_status=%s\n' "$original_status" \
+      > "$diagnostics_dir/exit-status.txt"
+  fi
+  rm -f "$collector_out" "$collector_err"
+  echo "Failure diagnostics collected in $diagnostics_dir (original status $original_status)"
+}
+
+on_exit() {
+  local original_status=$?
+  trap - EXIT
+  set +e
+  if [[ "$original_status" -ne 0 ]]; then
+    collect_failure_diagnostics "$original_status"
+  fi
+  cleanup_device
+  exit "$original_status"
+}
+
+trap on_exit EXIT
 wait_for_device
 keep_device_awake
 
