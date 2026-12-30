@@ -138,7 +138,7 @@ public class ResourceDashboardAndroidTest {
         send.putExtra(Intent.EXTRA_TEXT, "CZ terminal transcript");
         Intent chooser = Intent.createChooser(send, "Share terminal transcript");
         assertEquals(Intent.ACTION_CHOOSER, chooser.getAction());
-        Intent payload = chooser.getParcelableExtra(Intent.EXTRA_INTENT);
+        Intent payload = (Intent) chooser.getParcelableExtra(Intent.EXTRA_INTENT);
         assertNotNull(payload);
         assertEquals("text/plain", payload.getType());
         assertEquals("CZ terminal transcript", payload.getStringExtra(Intent.EXTRA_TEXT));
