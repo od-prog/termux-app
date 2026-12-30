@@ -59,7 +59,7 @@ public class TermuxServiceLifecycleTest {
             assertNotNull(service);
 
             TermuxSession session = service.createTermuxSession(null,
-                new String[]{"-c", "sleep 60"}, null, "/", true, "g5-background-probe");
+                new String[]{"-c", "/system/bin/toybox sleep 60"}, null, "/", true, "g5-background-probe");
             assertNotNull("Disposable failsafe shell should start", session);
             long processStartDeadline = System.currentTimeMillis() + 5000L;
             while (!session.getTerminalSession().isRunning()
