@@ -28,10 +28,10 @@ public class ResourceDashboardMetricsTest {
     public void rejectsMalformedOrNonMonotonicCpuCounters() {
         assertNull(ResourceDashboardMetrics.parseCpuSnapshot("cpu"));
         assertNull(ResourceDashboardMetrics.parseCpuSnapshot("cpu 1 2 invalid 4"));
-        ResourceDashboardMetricsMetricsPlaceholder();
+        assertNonMonotonicCountersAreRejected();
     }
 
-    private void ResourceDashboardMetricsMetricsPlaceholder() {
+    private void assertNonMonotonicCountersAreRejected() {
         ResourceDashboardMetrics.CpuSnapshot before =
             ResourceDashboardMetrics.parseCpuSnapshot("cpu 100 0 50 800 50");
         ResourceDashboardMetrics.CpuSnapshot after =
