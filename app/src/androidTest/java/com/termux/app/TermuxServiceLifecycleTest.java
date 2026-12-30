@@ -39,12 +39,6 @@ public class TermuxServiceLifecycleTest {
         }
     }
 
-    private TermuxService bind(Context context, Intent intent, BoundService connection) throws Exception {
-        assertTrue(context.bindService(intent, connection, Context.BIND_AUTO_CREATE));
-        assertTrue("TermuxService binding timed out", connection.connected.await(10, TimeUnit.SECONDS));
-        assertNotNull(connection.service);
-        return connection.service;
-    }
 
     @Test
     public void runningFailsafeSessionSurvivesActivityClientUnbindAndServiceRebind() throws Exception {
@@ -57,9 +51,12 @@ public class TermuxServiceLifecycleTest {
 
         try {
             // The service is explicitly started so it remains alive after the first client unbinds.
-            context.startService(intent);
-            TermuxService service = bind(context, intent, firstConnection);
-            firstBound = true;
+            assertNotNull(context.startService(intent));
+            firstBound = context.bindService(intent, firstConnection, Context.BIND_AUTO_CREATE);
+            assertTrue(firstBound);
+            assertTrue("TermuxService binding timed out", firstConnection.connected.await(10, TimeUnit.SECONDS));
+            TermuxService service = firstConnection.service;
+            assertNotNull(service);
 
             TermuxSession session = service.createTermuxSession(null,
                 new String[]{"-c", "sleep 60"}, null, "/", true, "g5-background-probe");
@@ -75,8 +72,11 @@ public class TermuxServiceLifecycleTest {
             context.unbindService(firstConnection);
             firstBound = false;
 
-            TermuxService reboundService = bind(context, intent, secondConnection);
-            secondBound = true;
+            secondBound = context.bindService(intent, secondConnection, Context.BIND_AUTO_CREATE);
+            assertTrue(secondBound);
+            assertTrue("TermuxService rebind timed out", secondConnection.connected.await(10, TimeUnit.SECONDS));
+            TermuxService reboundService = secondConnection.service;
+            assertNotNull(reboundService);
             assertTrue("Service instance should remain alive while started", service == reboundService);
             assertEquals("Session registry should survive client unbind/rebind", 1,
                 reboundService.getTermuxSessionsSize());
