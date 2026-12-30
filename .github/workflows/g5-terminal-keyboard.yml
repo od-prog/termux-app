@@ -10,7 +10,7 @@ on:
       - 'build.gradle'
       - 'settings.gradle'
   push:
-    branches: [master]
+    branches: ["**"]
     paths:
       - 'terminal-emulator/**'
       - '.github/workflows/g5-terminal-keyboard.yml'
