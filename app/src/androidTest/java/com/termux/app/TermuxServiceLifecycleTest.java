@@ -1,0 +1,84 @@
+package com.termux.app;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.os.IBinder;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/** Exercises a disposable failsafe shell while the terminal service outlives its activity client. */
+@RunWith(AndroidJUnit4.class)
+public class TermuxServiceLifecycleTest {
+
+    private static final class BoundService implements ServiceConnection {
+        final CountDownLatch connected = new CountDownLatch(1);
+        TermuxService service;
+
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            service = ((TermuxService.LocalBinder) binder).service;
+            connected.countDown();
+        }
+
+        @Override public void onServiceDisconnected(ComponentName name) {
+            service = null;
+        }
+    }
+
+    private TermuxService bind(Context context, Intent intent, BoundService connection) throws Exception {
+        assertTrue(context.bindService(intent, connection, Context.BIND_AUTO_CREATE));
+        assertTrue("TermuxService binding timed out", connection.connected.await(10, TimeUnit.SECONDS));
+        assertNotNull(connection.service);
+        return connection.service;
+    }
+
+    @Test
+    public void runningFailsafeSessionSurvivesActivityClientUnbindAndServiceRebind() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Intent intent = new Intent(context, TermuxService.class);
+        BoundService firstConnection = new BoundService();
+        BoundService secondConnection = new BoundService();
+        boolean firstBound = false;
+        boolean secondBound = false;
+
+        try {
+            // The service is explicitly started so it remains alive after the first client unbinds.
+            context.startService(intent);
+            TermuxService service = bind(context, intent, firstConnection);
+            firstBound = true;
+
+            TermuxSession session = service.createTermuxSession(null,
+                new String[]{"-c", "sleep 60"}, null, "/", true, "g5-background-probe");
+            assertNotNull("Disposable failsafe shell should start", session);
+            assertTrue(session.getTerminalSession().isRunning());
+            assertEquals(1, service.getTermuxSessionsSize());
+
+            context.unbindService(firstConnection);
+            firstBound = false;
+
+            TermuxService reboundService = bind(context, intent, secondConnection);
+            secondBound = true;
+            assertTrue("Service instance should remain alive while started", service == reboundService);
+            assertEquals("Session registry should survive client unbind/rebind", 1,
+                reboundService.getTermuxSessionsSize());
+            assertTrue(reboundService.getTermuxSession(0).getTerminalSession().isRunning());
+        } finally {
+            if (secondBound) context.unbindService(secondConnection);
+            if (firstBound) context.unbindService(firstConnection);
+            // Stopping the disposable test service also terminates the short-lived failsafe shell.
+            context.stopService(intent);
+        }
+    }
+}
