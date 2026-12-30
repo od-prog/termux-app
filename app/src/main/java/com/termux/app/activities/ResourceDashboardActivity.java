@@ -206,7 +206,16 @@ public final class ResourceDashboardActivity extends Activity {
     }
 
     private ResourceSnapshot collectResources(SamplingState state) {
-        return new ResourceSnapshot(sampleCpu(state), sampleMemory(), sampleStorage(), sampleBattery());
+        // Keep one unavailable metric from terminating the low-priority sampler thread.
+        String cpu;
+        String memory;
+        String storage;
+        String battery;
+        try { cpu = sampleCpu(state); } catch (RuntimeException e) { cpu = "CPU information: unavailable"; }
+        try { memory = sampleMemory(); } catch (RuntimeException e) { memory = "Memory information: unavailable"; }
+        try { storage = sampleStorage(); } catch (RuntimeException e) { storage = "Device storage: unavailable"; }
+        try { battery = sampleBattery(); } catch (RuntimeException e) { battery = "Battery status: unavailable"; }
+        return new ResourceSnapshot(cpu, memory, storage, battery);
     }
 
     private void render(ResourceSnapshot snapshot) {
