@@ -17,6 +17,10 @@ on:
     branches: ["**"]
     paths:
       - 'terminal-emulator/**'
+      - 'app/**'
+      - 'docs/g5.3-*'
+      - 'docs/g5.4-*'
+      - 'docs/g5.5-*'
       - '.github/workflows/g5-terminal-keyboard.yml'
       - 'gradle/**'
       - 'build.gradle'
