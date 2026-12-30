@@ -25,6 +25,14 @@ public class ResourceDashboardMetricsTest {
     }
 
     @Test
+    public void excludesGuestCountersAlreadyIncludedInUserAndNice() {
+        ResourceDashboardMetrics.CpuSnapshot snapshot =
+            ResourceDashboardMetrics.parseCpuSnapshot("cpu 100 0 50 800 50 0 0 0 25 5");
+        assertEquals(1000L, snapshot.total);
+        assertEquals(850L, snapshot.idle);
+    }
+
+    @Test
     public void rejectsMalformedOrNonMonotonicCpuCounters() {
         assertNull(ResourceDashboardMetrics.parseCpuSnapshot("cpu"));
         assertNull(ResourceDashboardMetrics.parseCpuSnapshot("cpu 1 2 invalid 4"));
