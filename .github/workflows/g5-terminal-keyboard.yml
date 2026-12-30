@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   unit-tests:
-    name: Host JVM keyboard regression tests
+    name: Host JVM terminal, keyboard and dashboard tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -50,7 +50,7 @@ jobs:
         run: ./gradlew --no-daemon :terminal-emulator:testDebugUnitTest :app:testDebugUnitTest
 
   emulator-tests:
-    name: Disposable Android emulator terminal tests
+    name: Disposable Android API 35 integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
