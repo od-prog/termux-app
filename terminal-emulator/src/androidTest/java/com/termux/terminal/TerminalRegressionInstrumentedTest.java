@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -35,7 +36,8 @@ public class TerminalRegressionInstrumentedTest {
 
         // Split the multi-byte lambda character across appends to exercise streaming UTF-8 state.
         terminal.append(text, text.length - 1);
-        terminal.append(text, text.length);
+        byte[] finalByte = Arrays.copyOfRange(text, text.length - 1, text.length);
+        terminal.append(finalByte, finalByte.length);
 
         assertTrue(terminal.getScreen().getTranscriptText().contains("CZ terminal λ"));
         terminal.resize(52, 6, 9, 18);
