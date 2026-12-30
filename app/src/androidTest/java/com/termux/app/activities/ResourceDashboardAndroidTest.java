@@ -12,7 +12,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.os.BatteryManager;
 import android.os.Build;
-import android.view.View;
+import android.os.Debug;
+import android.os.SystemClock;
+import android.util.Log;
+import com.termux.BuildConfig;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -40,13 +43,61 @@ public class ResourceDashboardAndroidTest {
                 assertNotNull(activity.getWindow().getDecorView());
                 assertTrue(activity.getWindow().getDecorView().isShown());
             });
+            scenario.onActivity(activity -> assertTrue(activity.isSamplingActive()));
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED);
+            scenario.onActivity(activity -> assertTrue(!activity.isSamplingActive()));
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+            scenario.onActivity(activity -> assertTrue(activity.isSamplingActive()));
             scenario.recreate();
-            scenario.onActivity(activity -> assertFalseFinishing(activity));
+            scenario.onActivity(activity -> {
+                assertFalseFinishing(activity);
+                assertTrue(activity.isSamplingActive());
+            });
         }
     }
 
     private void assertFalseFinishing(ResourceDashboardActivity activity) {
         assertTrue(!activity.isFinishing());
+    }
+
+    @Test
+    public void appIdAndInstalledApkIdentityRemainStableAcrossDashboardRecreation() {
+        Context context = targetContext();
+        String packageName = context.getPackageName();
+        String apkPath = context.getApplicationInfo().sourceDir;
+        assertEquals(BuildConfig.APPLICATION_ID, packageName);
+        assertNotNull(apkPath);
+
+        try (ActivityScenario<ResourceDashboardActivity> scenario =
+                 ActivityScenario.launch(ResourceDashboardActivity.class)) {
+            scenario.recreate();
+            assertEquals(packageName, targetContext().getPackageName());
+            assertEquals(apkPath, targetContext().getApplicationInfo().sourceDir);
+        }
+    }
+
+    @Test
+    public void dashboardSamplingHasObservableMemoryAndMainThreadFootprint() throws Exception {
+        Debug.MemoryInfo beforeInfo = new Debug.MemoryInfo();
+        Debug.getMemoryInfo(beforeInfo);
+        long start = SystemClock.elapsedRealtime();
+
+        try (ActivityScenario<ResourceDashboardActivity> scenario =
+                 ActivityScenario.launch(ResourceDashboardActivity.class)) {
+            Thread.sleep(5500L);
+            final long[] uiPingMs = new long[1];
+            scenario.onActivity(activity -> {
+                uiPingMs[0] = SystemClock.elapsedRealtime() - start;
+                assertTrue(activity.isSamplingActive());
+            });
+            Debug.MemoryInfo afterInfo = new Debug.MemoryInfo();
+            Debug.getMemoryInfo(afterInfo);
+            int deltaPssKb = afterInfo.getTotalPss() - beforeInfo.getTotalPss();
+            Log.i("G5.5", "dashboard_observation_ms=" + (SystemClock.elapsedRealtime() - start)
+                + " pss_delta_kb=" + deltaPssKb + " main_thread_ping_ms=" + uiPingMs[0]);
+            assertTrue("Process PSS must be measurable", afterInfo.getTotalPss() > 0);
+            assertTrue("Main thread must remain responsive", uiPingMs[0] < 1000L);
+        }
     }
 
     @Test
