@@ -5,6 +5,10 @@ on:
     branches: [master]
     paths:
       - 'terminal-emulator/**'
+      - 'app/**'
+      - 'docs/g5.3-*'
+      - 'docs/g5.4-*'
+      - 'docs/g5.5-*'
       - '.github/workflows/g5-terminal-keyboard.yml'
       - 'gradle/**'
       - 'build.gradle'
@@ -35,12 +39,12 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Run terminal emulator unit tests
-        run: ./gradlew --no-daemon :terminal-emulator:testDebugUnitTest
+        run: ./gradlew --no-daemon :terminal-emulator:testDebugUnitTest :app:testDebugUnitTest
 
   emulator-tests:
     name: Disposable Android emulator terminal tests
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -57,4 +61,13 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew --no-daemon :terminal-emulator:connectedDebugAndroidTest
+          script: ./gradlew --no-daemon :terminal-emulator:connectedDebugAndroidTest :app:connectedDebugAndroidTest
+      - name: Upload Android test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g5-android-emulator-test-reports
+          path: |
+            **/build/outputs/androidTest-results/connected/**
+            **/build/reports/androidTests/connected/**
+          if-no-files-found: warn
