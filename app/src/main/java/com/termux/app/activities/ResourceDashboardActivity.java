@@ -15,12 +15,9 @@ import android.os.Looper;
 import android.os.Process;
 import android.os.StatFs;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
-import com.termux.R;
 
 import java.io.BufferedReader;
 import java.io.FileReader;
@@ -132,15 +129,23 @@ public final class ResourceDashboardActivity extends Activity {
         return value;
     }
 
+    boolean isSamplingActive() {
+        return samplingActive;
+    }
+
+    private boolean samplingActive;
+
     @Override
     protected void onResume() {
         super.onResume();
         handler.removeCallbacks(sampler);
+        samplingActive = true;
         sampler.run();
     }
 
     @Override
     protected void onPause() {
+        samplingActive = false;
         handler.removeCallbacks(sampler);
         super.onPause();
     }
