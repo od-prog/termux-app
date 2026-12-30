@@ -80,7 +80,7 @@ class TestRoot:
               "-o",f"Dir::Etc::sourcelist={self.root}/etc/apt/sources.list",
               "-o","Dir::Etc::sourceparts=-","-o","Dir::Etc::trusted=/dev/null",
               "-o","Dir::Etc::trustedparts=-","-o","Acquire::Languages=none",
-              "-o",f"DPkg::Options::=--root={self.root}"]
+              "-o",f"DPkg::Options::=--root={self.root}","-o","DPkg::Options::=--force-script-chrootless"]
         return self.cmd(["apt-get",*opts,*args],check=check,log=log)
 
     def version(self,pkg):
@@ -117,7 +117,7 @@ class TestRoot:
         unpacked=self.version("interrupted-fixture")=="1.0"
         postinst=self.root/"var/lib/dpkg/info/interrupted-fixture.postinst"
         if postinst.exists(): postinst.write_text("#!/bin/sh\nexit 0\n"); postinst.chmod(0o755)
-        repair=self.cmd(["dpkg","--root",str(self.root),"--configure","-a"],check=False,log="dpkg-repair")
+        repair=self.cmd(["dpkg","--root",str(self.root),"--force-script-chrootless","--configure","-a"],check=False,log="dpkg-repair")
         state=self.cmd(["dpkg-query","--admindir",str(self.root/"var/lib/dpkg"),
                         "-W","-f=$"+"{Status}","interrupted-fixture"],check=False).stdout.strip()
         configured=state=="install ok installed"
