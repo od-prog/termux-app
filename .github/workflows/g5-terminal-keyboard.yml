@@ -27,6 +27,10 @@ on:
       - 'settings.gradle'
   workflow_dispatch:
 
+concurrency:
+  group: g5-workstation-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
