@@ -247,6 +247,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         setSettingsButtonView();
 
+        setResourceDashboardButtonView();
+
         setNewSessionButtonView();
 
         setToggleKeyboardView();
@@ -567,6 +569,13 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         ImageButton settingsButton = findViewById(R.id.settings_button);
         settingsButton.setOnClickListener(v -> {
             ActivityUtils.startActivity(this, new Intent(this, SettingsActivity.class));
+        });
+    }
+
+    private void setResourceDashboardButtonView() {
+        findViewById(R.id.resource_dashboard_button).setOnClickListener(v -> {
+            ActivityUtils.startActivity(this, new Intent(this, com.termux.app.activities.ResourceDashboardActivity.class));
+            getDrawer().closeDrawers();
         });
     }
 
