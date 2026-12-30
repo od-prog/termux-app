@@ -28,10 +28,35 @@ public class TerminalRegressionInstrumentedTest {
         @Override public void onColorsChanged() { }
     }
 
+
+    private static TerminalSessionClient testClient() {
+        return new TerminalSessionClient() {
+            @Override public void onTextChanged(TerminalSession session) { }
+            @Override public void onTitleChanged(TerminalSession session) { }
+            @Override public void onSessionFinished(TerminalSession session) { }
+            @Override public void onCopyTextToClipboard(TerminalSession session, String text) { }
+            @Override public void onPasteTextFromClipboard(TerminalSession session) { }
+            @Override public void onBell(TerminalSession session) { }
+            @Override public void onColorsChanged(TerminalSession session) { }
+            @Override public void onTerminalCursorStateChange(boolean state) { }
+            @Override public void setTerminalShellPid(TerminalSession session, int pid) { }
+            @Override public Integer getTerminalCursorStyle() {
+                return TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK;
+            }
+            @Override public void logError(String tag, String message) { }
+            @Override public void logWarn(String tag, String message) { }
+            @Override public void logInfo(String tag, String message) { }
+            @Override public void logDebug(String tag, String message) { }
+            @Override public void logVerbose(String tag, String message) { }
+            @Override public void logStackTraceWithMessage(String tag, String message, Exception e) { }
+            @Override public void logStackTrace(String tag, Exception e) { }
+        };
+    }
+
     @Test
     public void terminalRetainsUtf8AcrossInputChunksAndResizes() {
         RecordingOutput output = new RecordingOutput();
-        TerminalEmulator terminal = new TerminalEmulator(output, 40, 4, 8, 16, 100, null);
+        TerminalEmulator terminal = new TerminalEmulator(output, 40, 4, 8, 16, 100, testClient());
         byte[] text = "CZ terminal λ".getBytes(StandardCharsets.UTF_8);
 
         // Split the multi-byte lambda character across appends to exercise streaming UTF-8 state.
