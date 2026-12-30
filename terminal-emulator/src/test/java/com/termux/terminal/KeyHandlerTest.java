@@ -200,4 +200,36 @@ public class KeyHandlerTest extends TestCase {
         assertKeysEquals("\033[3~", KeyHandler.getCode(KeyEvent.KEYCODE_NUMPAD_DOT, 0, false, false));
 	}
 
+
+	public void testEditingAndModifierCombinations() {
+		assertKeysEquals("\033", KeyHandler.getCode(KeyEvent.KEYCODE_ESCAPE, 0, false, false));
+		assertKeysEquals("\033\r", KeyHandler.getCode(KeyEvent.KEYCODE_ENTER, KeyHandler.KEYMOD_ALT, false, false));
+		assertKeysEquals("\b", KeyHandler.getCode(KeyEvent.KEYCODE_DEL, KeyHandler.KEYMOD_CTRL, false, false));
+		assertKeysEquals("\033\u007f", KeyHandler.getCode(KeyEvent.KEYCODE_DEL, KeyHandler.KEYMOD_ALT, false, false));
+		assertKeysEquals("\033[Z", KeyHandler.getCode(KeyEvent.KEYCODE_TAB, KeyHandler.KEYMOD_SHIFT, false, false));
+		assertKeysEquals("\033[2~", KeyHandler.getCode(KeyEvent.KEYCODE_INSERT, 0, false, false));
+		assertKeysEquals("\033[3~", KeyHandler.getCode(KeyEvent.KEYCODE_FORWARD_DEL, 0, false, false));
+		assertKeysEquals("\033[5~", KeyHandler.getCode(KeyEvent.KEYCODE_PAGE_UP, 0, false, false));
+		assertKeysEquals("\033[6~", KeyHandler.getCode(KeyEvent.KEYCODE_PAGE_DOWN, 0, false, false));
+	}
+
+	public void testCursorAndKeypadApplicationModes() {
+		assertKeysEquals("\033OA", KeyHandler.getCode(KeyEvent.KEYCODE_DPAD_UP, 0, true, false));
+		assertKeysEquals("\033OD", KeyHandler.getCode(KeyEvent.KEYCODE_DPAD_LEFT, 0, true, false));
+		assertKeysEquals("\033OH", KeyHandler.getCode(KeyEvent.KEYCODE_MOVE_HOME, 0, true, false));
+		assertKeysEquals("\033OF", KeyHandler.getCode(KeyEvent.KEYCODE_MOVE_END, 0, true, false));
+		assertKeysEquals("\033OM", KeyHandler.getCode(KeyEvent.KEYCODE_NUMPAD_ENTER, 0, false, true));
+		assertKeysEquals("\033Oj", KeyHandler.getCode(KeyEvent.KEYCODE_NUMPAD_MULTIPLY, 0, false, true));
+		assertKeysEquals("\033Ok", KeyHandler.getCode(KeyEvent.KEYCODE_NUMPAD_ADD, 0, false, true));
+		assertKeysEquals("\033Om", KeyHandler.getCode(KeyEvent.KEYCODE_NUMPAD_SUBTRACT, 0, false, true));
+		assertKeysEquals("\033Oo", KeyHandler.getCode(KeyEvent.KEYCODE_NUMPAD_DIVIDE, 0, false, true));
+		assertKeysEquals("\033Op", KeyHandler.getCode(KeyEvent.KEYCODE_NUMPAD_0, KeyHandler.KEYMOD_NUM_LOCK, false, true));
+	}
+
+	public void testUnsupportedKeyDoesNotEmitTerminalInput() {
+		assertNull(KeyHandler.getCode(KeyEvent.KEYCODE_UNKNOWN, 0, false, false));
+		assertNull(KeyHandler.getCode(KeyEvent.KEYCODE_SPACE, 0, false, false));
+		assertNull(KeyHandler.getCode(KeyEvent.KEYCODE_NUM_LOCK, 0, false, false));
+	}
+
 }
