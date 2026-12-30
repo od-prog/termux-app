@@ -43,6 +43,7 @@ public final class ResourceDashboardActivity extends Activity {
     private Runnable sampler;
     private boolean samplingActive;
     private int samplingGeneration;
+    private volatile long lastSamplingThreadId = -1;
 
     private static final class SamplingState {
         ResourceDashboardMetrics.CpuSnapshot previousCpu;
@@ -149,6 +150,10 @@ public final class ResourceDashboardActivity extends Activity {
         return samplingActive;
     }
 
+    long getLastSamplingThreadId() {
+        return lastSamplingThreadId;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -206,6 +211,7 @@ public final class ResourceDashboardActivity extends Activity {
     }
 
     private ResourceSnapshot collectResources(SamplingState state) {
+        lastSamplingThreadId = Thread.currentThread().getId();
         // Keep one unavailable metric from terminating the low-priority sampler thread.
         String cpu;
         String memory;
