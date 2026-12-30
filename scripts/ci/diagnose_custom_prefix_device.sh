@@ -105,10 +105,12 @@ record_adb custom_prefix_status shell run-as "$APP_PACKAGE" /system/bin/sh -c \
 
 record_adb dpkg_audit shell run-as "$APP_PACKAGE" /system/bin/sh -c \
   "export PREFIX='$PREFIX'; export PATH='$PREFIX/bin:/system/bin'; \
+   export HOME='/data/data/com.termux.dev/files/home'; export LD_LIBRARY_PATH='$PREFIX/lib'; \
    '$PREFIX/bin/dpkg' --audit"
 
 record_adb apt_check shell run-as "$APP_PACKAGE" /system/bin/sh -c \
   "export PREFIX='$PREFIX'; export PATH='$PREFIX/bin:/system/bin'; \
+   export HOME='/data/data/com.termux.dev/files/home'; export LD_LIBRARY_PATH='$PREFIX/lib'; \
    '$PREFIX/bin/apt-get' check"
 
 record_adb apt_sources shell run-as "$APP_PACKAGE" /system/bin/sh -c \
