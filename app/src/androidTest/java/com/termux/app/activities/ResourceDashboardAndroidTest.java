@@ -92,6 +92,8 @@ public class ResourceDashboardAndroidTest {
             scenario.onActivity(activity -> {
                 uiPingMs[0] = SystemClock.elapsedRealtime() - pingStart;
                 assertTrue(activity.isSamplingActive());
+                assertTrue("Sampling must not run on the UI thread",
+                    activity.getLastSamplingThreadId() != android.os.Looper.getMainLooper().getThread().getId());
             });
             Debug.MemoryInfo afterInfo = new Debug.MemoryInfo();
             Debug.getMemoryInfo(afterInfo);
