@@ -77,10 +77,17 @@ class TestRoot:
         opts=["-o",f"Dir::State::status={self.root}/var/lib/dpkg/status",
               "-o",f"Dir::State::lists={self.root}/var/lib/apt/lists",
               "-o",f"Dir::Cache::archives={self.root}/var/cache/apt/archives",
+              "-o",f"Dir::Cache::pkgcache={self.root}/var/cache/apt/pkgcache.bin",
+              "-o",f"Dir::Cache::srcpkgcache={self.root}/var/cache/apt/srcpkgcache.bin",
+              "-o",f"Dir::State::extended_states={self.root}/var/lib/apt/extended_states",
+              "-o",f"Dir::Log={self.root}/var/log/apt",
               "-o",f"Dir::Etc::sourcelist={self.root}/etc/apt/sources.list",
-              "-o","Dir::Etc::sourceparts=-","-o","Dir::Etc::trusted=/dev/null",
+              "-o","Dir::Etc::sourceparts=-","-o","Dir::Etc::main=/dev/null",
+              "-o","Dir::Etc::parts=-","-o","Dir::Etc::preferences=/dev/null",
+              "-o","Dir::Etc::preferencesparts=-","-o","Dir::Etc::trusted=/dev/null",
               "-o","Dir::Etc::trustedparts=-","-o","Acquire::Languages=none",
-              "-o",f"DPkg::Options::=--root={self.root}","-o","DPkg::Options::=--force-script-chrootless"]
+              "-o",f"DPkg::Options::=--root={self.root}","-o",f"DPkg::Options::=--log={self.root}/var/log/dpkg.log",
+              "-o","DPkg::Options::=--force-script-chrootless"]
         return self.cmd(["apt-get",*opts,*args],check=check,log=log)
 
     def version(self,pkg):
@@ -117,7 +124,7 @@ class TestRoot:
         unpacked=self.version("interrupted-fixture")=="1.0"
         postinst=self.root/"var/lib/dpkg/info/interrupted-fixture.postinst"
         if postinst.exists(): postinst.write_text("#!/bin/sh\nexit 0\n"); postinst.chmod(0o755)
-        repair=self.cmd(["dpkg","--root",str(self.root),"--force-script-chrootless","--configure","-a"],check=False,log="dpkg-repair")
+        repair=self.cmd(["dpkg","--root",str(self.root),"--admindir",str(self.root/"var/lib/dpkg"),"--log",str(self.root/"var/log/dpkg.log"),"--force-script-chrootless","--configure","-a"],check=False,log="dpkg-repair")
         state=self.cmd(["dpkg-query","--admindir",str(self.root/"var/lib/dpkg"),
                         "-W","-f=$"+"{Status}","interrupted-fixture"],check=False).stdout.strip()
         configured=state=="install ok installed"
