@@ -11,6 +11,8 @@ import android.content.ServiceConnection;
 import android.os.IBinder;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+
+import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
