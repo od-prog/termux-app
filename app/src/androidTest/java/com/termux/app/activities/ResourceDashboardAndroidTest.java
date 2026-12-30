@@ -26,7 +26,9 @@ import org.junit.runner.RunWith;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 
 @RunWith(AndroidJUnit4.class)
 public class ResourceDashboardAndroidTest {
@@ -105,9 +107,17 @@ public class ResourceDashboardAndroidTest {
         File file = new File(targetContext().getCacheDir(), "g5-storage-probe.txt");
         byte[] expected = "CZ private storage probe".getBytes(StandardCharsets.UTF_8);
         try {
-            Files.write(file.toPath(), expected);
+            try (FileOutputStream output = new FileOutputStream(file)) {
+                output.write(expected);
+            }
+            ByteArrayOutputStream actual = new ByteArrayOutputStream();
+            try (FileInputStream input = new FileInputStream(file)) {
+                byte[] buffer = new byte[256];
+                int count;
+                while ((count = input.read(buffer)) != -1) actual.write(buffer, 0, count);
+            }
             assertEquals("CZ private storage probe",
-                new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+                new String(actual.toByteArray(), StandardCharsets.UTF_8));
         } finally {
             // The probe is confined to this disposable test application's cache directory.
             //noinspection ResultOfMethodCallIgnored
