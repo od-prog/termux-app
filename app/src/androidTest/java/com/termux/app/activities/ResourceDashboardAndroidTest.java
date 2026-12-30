@@ -88,8 +88,9 @@ public class ResourceDashboardAndroidTest {
                  ActivityScenario.launch(ResourceDashboardActivity.class)) {
             Thread.sleep(5500L);
             final long[] uiPingMs = new long[1];
+            long pingStart = SystemClock.elapsedRealtime();
             scenario.onActivity(activity -> {
-                uiPingMs[0] = SystemClock.elapsedRealtime() - start;
+                uiPingMs[0] = SystemClock.elapsedRealtime() - pingStart;
                 assertTrue(activity.isSamplingActive());
             });
             Debug.MemoryInfo afterInfo = new Debug.MemoryInfo();
