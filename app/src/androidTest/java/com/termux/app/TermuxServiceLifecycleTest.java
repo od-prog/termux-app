@@ -64,7 +64,12 @@ public class TermuxServiceLifecycleTest {
             TermuxSession session = service.createTermuxSession(null,
                 new String[]{"-c", "sleep 60"}, null, "/", true, "g5-background-probe");
             assertNotNull("Disposable failsafe shell should start", session);
-            assertTrue(session.getTerminalSession().isRunning());
+            long processStartDeadline = System.currentTimeMillis() + 5000L;
+            while (!session.getTerminalSession().isRunning()
+                && System.currentTimeMillis() < processStartDeadline) {
+                Thread.sleep(100L);
+            }
+            assertTrue("Failsafe shell process should become active", session.getTerminalSession().isRunning());
             assertEquals(1, service.getTermuxSessionsSize());
 
             context.unbindService(firstConnection);
