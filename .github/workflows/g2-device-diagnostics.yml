@@ -1,0 +1,47 @@
+name: G2 device diagnostics safety
+
+on:
+  pull_request:
+    paths:
+      - "scripts/ci/diagnose_custom_prefix_device.sh"
+      - "scripts/ci/diagnose_custom_prefix_from_termux.sh"
+      - ".github/workflows/g2-device-diagnostics.yml"
+  push:
+    branches:
+      - "milestone/g2-readonly-device-diagnostics"
+    paths:
+      - "scripts/ci/diagnose_custom_prefix_device.sh"
+      - "scripts/ci/diagnose_custom_prefix_from_termux.sh"
+      - ".github/workflows/g2-device-diagnostics.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shell syntax
+        run: |
+          bash -n scripts/ci/diagnose_custom_prefix_device.sh
+          bash -n scripts/ci/diagnose_custom_prefix_from_termux.sh
+      - name: Enforce read-only device policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            scripts/ci/diagnose_custom_prefix_device.sh \
+            scripts/ci/diagnose_custom_prefix_from_termux.sh; do
+            if grep -nE '^[[:space:]]*(apt-get|apt)[[:space:]]+(update|install|remove|purge|upgrade|dist-upgrade)([[:space:]]|$)' "$file"; then
+              echo "Mutating APT command found in diagnostics script: $file" >&2
+              exit 1
+            fi
+            if grep -nE '^[[:space:]]*(adb[[:space:]]+uninstall|pm[[:space:]]+(uninstall|clear)|run_adb[[:space:]]+uninstall)' "$file"; then
+              echo "Destructive app operation found in diagnostics script: $file" >&2
+              exit 1
+            fi
+          done
+          grep -qF 'com.termux.dev' scripts/ci/diagnose_custom_prefix_device.sh
+          grep -qF '/data/data/com.termux.dev/files/usr' scripts/ci/diagnose_custom_prefix_device.sh
+          grep -qF '/data/data/com.termux.dev/files/usr' scripts/ci/diagnose_custom_prefix_from_termux.sh
