@@ -11,9 +11,10 @@ import android.os.Bundle;
 import android.os.Debug;
 import android.os.Environment;
 import android.os.Handler;
-import android.os.Looper;
+import android.os.HandlerThread;
 import android.os.Process;
 import android.os.StatFs;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -25,28 +26,43 @@ import java.io.IOException;
 import java.util.Locale;
 
 /**
- * An on-demand resource overview. Sampling runs only while this screen is visible.
- * It uses public Android APIs and readable kernel counters; no special permission is requested.
+ * An on-demand resource overview. Collection runs on a low-priority worker only while this
+ * screen is resumed; view updates are posted back to the main thread.
  */
 public final class ResourceDashboardActivity extends Activity {
 
     private static final long SAMPLE_INTERVAL_MS = 5000L;
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Handler mainHandler = new Handler(android.os.Looper.getMainLooper());
     private TextView cpuValue;
     private TextView memoryValue;
     private TextView storageValue;
     private TextView batteryValue;
     private TextView sampledAt;
-    private ResourceDashboardMetrics.CpuSnapshot previousCpu;
-    private long previousProcessCpuMs = -1;
-    private long previousWallTimeMs = -1;
+    private HandlerThread samplingThread;
+    private Handler samplingHandler;
+    private Runnable sampler;
+    private boolean samplingActive;
+    private int samplingGeneration;
 
-    private final Runnable sampler = new Runnable() {
-        @Override public void run() {
-            sampleResources();
-            handler.postDelayed(this, SAMPLE_INTERVAL_MS);
+    private static final class SamplingState {
+        ResourceDashboardMetrics.CpuSnapshot previousCpu;
+        long previousProcessCpuMs = -1;
+        long previousWallTimeMs = -1;
+    }
+
+    private static final class ResourceSnapshot {
+        final String cpu;
+        final String memory;
+        final String storage;
+        final String battery;
+
+        ResourceSnapshot(String cpu, String memory, String storage, String battery) {
+            this.cpu = cpu;
+            this.memory = memory;
+            this.storage = storage;
+            this.battery = battery;
         }
-    };
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -133,52 +149,95 @@ public final class ResourceDashboardActivity extends Activity {
         return samplingActive;
     }
 
-    private boolean samplingActive;
-
     @Override
     protected void onResume() {
         super.onResume();
-        handler.removeCallbacks(sampler);
-        samplingActive = true;
-        sampler.run();
+        startSampling();
     }
 
     @Override
     protected void onPause() {
-        samplingActive = false;
-        handler.removeCallbacks(sampler);
+        stopSampling();
         super.onPause();
     }
 
-    private void sampleResources() {
-        sampleCpu();
-        sampleMemory();
-        sampleStorage();
-        sampleBattery();
+    @Override
+    protected void onDestroy() {
+        stopSampling();
+        super.onDestroy();
+    }
+
+    private void startSampling() {
+        stopSampling();
+        samplingActive = true;
+        final int generation = ++samplingGeneration;
+        final SamplingState state = new SamplingState();
+
+        samplingThread = new HandlerThread("CZ-resource-sampler", Process.THREAD_PRIORITY_BACKGROUND);
+        samplingThread.start();
+        samplingHandler = new Handler(samplingThread.getLooper());
+
+        sampler = new Runnable() {
+            @Override public void run() {
+                if (!samplingActive || generation != samplingGeneration || samplingHandler == null) return;
+                Handler worker = samplingHandler;
+                worker.post(() -> {
+                    ResourceSnapshot snapshot = collectResources(state);
+                    mainHandler.post(() -> {
+                        if (samplingActive && generation == samplingGeneration) render(snapshot);
+                    });
+                });
+                mainHandler.postDelayed(this, SAMPLE_INTERVAL_MS);
+            }
+        };
+        sampler.run();
+    }
+
+    private void stopSampling() {
+        samplingActive = false;
+        samplingGeneration++;
+        if (sampler != null) mainHandler.removeCallbacks(sampler);
+        sampler = null;
+        if (samplingThread != null) {
+            samplingThread.quitSafely();
+            samplingThread = null;
+        }
+        samplingHandler = null;
+    }
+
+    private ResourceSnapshot collectResources(SamplingState state) {
+        return new ResourceSnapshot(sampleCpu(state), sampleMemory(), sampleStorage(), sampleBattery());
+    }
+
+    private void render(ResourceSnapshot snapshot) {
+        cpuValue.setText(snapshot.cpu);
+        memoryValue.setText(snapshot.memory);
+        storageValue.setText(snapshot.storage);
+        batteryValue.setText(snapshot.battery);
         sampledAt.setText("Updated " + android.text.format.DateFormat.format("HH:mm:ss", System.currentTimeMillis()));
     }
 
-    private void sampleCpu() {
-        long now = android.os.SystemClock.elapsedRealtime();
+    private String sampleCpu(SamplingState state) {
+        long now = SystemClock.elapsedRealtime();
         long processCpu = Process.getElapsedCpuTime();
         ResourceDashboardMetrics.CpuSnapshot current = readCpuSnapshot();
-        int devicePercent = ResourceDashboardMetrics.calculateCpuPercent(previousCpu, current);
+        int devicePercent = ResourceDashboardMetrics.calculateCpuPercent(state.previousCpu, current);
         String device = devicePercent < 0 ? "Device usage: measuring / unavailable"
             : "Device usage: " + devicePercent + "%";
 
         String process = "CZ process: measuring";
-        if (previousProcessCpuMs >= 0 && previousWallTimeMs >= 0 && now > previousWallTimeMs) {
-            long delta = processCpu - previousProcessCpuMs;
+        if (state.previousProcessCpuMs >= 0 && state.previousWallTimeMs >= 0 && now > state.previousWallTimeMs) {
+            long delta = processCpu - state.previousProcessCpuMs;
             if (delta >= 0) {
                 int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
-                double percentOfDeviceCapacity = 100.0 * delta / ((now - previousWallTimeMs) * cores);
+                double percentOfDeviceCapacity = 100.0 * delta / ((now - state.previousWallTimeMs) * cores);
                 process = String.format(Locale.US, "CZ process: %.1f%% of total CPU capacity", percentOfDeviceCapacity);
             }
         }
-        cpuValue.setText(device + "\n" + process);
-        previousCpu = current;
-        previousProcessCpuMs = processCpu;
-        previousWallTimeMs = now;
+        state.previousCpu = current;
+        state.previousProcessCpuMs = processCpu;
+        state.previousWallTimeMs = now;
+        return device + "\n" + process;
     }
 
     private ResourceDashboardMetrics.CpuSnapshot readCpuSnapshot() {
@@ -189,34 +248,33 @@ public final class ResourceDashboardActivity extends Activity {
         }
     }
 
-    private void sampleMemory() {
+    private String sampleMemory() {
         ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager == null) return "Memory information: unavailable";
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
         manager.getMemoryInfo(info);
 
         Debug.MemoryInfo processInfo = new Debug.MemoryInfo();
         Debug.getMemoryInfo(processInfo);
-        memoryValue.setText(String.format(Locale.US,
+        return String.format(Locale.US,
             "Device RAM: %s total · %s available\nCZ process PSS: %.1f MB",
-            formatBytes(info.totalMem), formatBytes(info.availMem), processInfo.getTotalPss() / 1024.0));
+            formatBytes(info.totalMem), formatBytes(info.availMem), processInfo.getTotalPss() / 1024.0);
     }
 
-    private void sampleStorage() {
+    private String sampleStorage() {
         try {
             StatFs stats = new StatFs(Environment.getDataDirectory().getAbsolutePath());
-            storageValue.setText(String.format(Locale.US, "%s available of %s",
-                formatBytes(stats.getAvailableBytes()), formatBytes(stats.getTotalBytes())));
+            return String.format(Locale.US, "%s available of %s",
+                formatBytes(stats.getAvailableBytes()), formatBytes(stats.getTotalBytes()));
         } catch (IllegalArgumentException | SecurityException e) {
-            storageValue.setText("Device storage: unavailable");
+            return "Device storage: unavailable";
         }
     }
 
-    private void sampleBattery() {
+    private String sampleBattery() {
         Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (battery == null) {
-            batteryValue.setText("Battery status: unavailable");
-            return;
-        }
+        if (battery == null) return "Battery status: unavailable";
+
         int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
         int temperature = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
@@ -227,7 +285,7 @@ public final class ResourceDashboardActivity extends Activity {
         String charge = level >= 0 && scale > 0 ? Math.round(level * 100f / scale) + "%" : "Unavailable";
         String temperatureText = temperature >= 0
             ? String.format(Locale.US, "%.1f°C", temperature / 10.0) : "Unavailable";
-        batteryValue.setText(charge + " · " + state + "\nBattery temperature: " + temperatureText);
+        return charge + " · " + state + "\nBattery temperature: " + temperatureText;
     }
 
     private static String formatBytes(long bytes) {
