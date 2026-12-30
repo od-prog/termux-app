@@ -23,7 +23,9 @@ final class ResourceDashboardMetrics {
         long total = 0;
         long idle = 0;
         try {
-            for (int i = 1; i < fields.length; i++) {
+            // Linux guest and guest_nice counters are already included in user/nice.
+            // Exclude them from the total to avoid double counting on kernels that expose them.
+            for (int i = 1; i < Math.min(fields.length, 9); i++) {
                 long value = Long.parseLong(fields[i]);
                 if (value < 0) return null;
                 total += value;
