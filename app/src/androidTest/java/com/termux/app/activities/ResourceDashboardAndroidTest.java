@@ -119,10 +119,16 @@ public class ResourceDashboardAndroidTest {
     public void clipboardRoundTripsUnicodeText() {
         ClipboardManager clipboard = (ClipboardManager) targetContext()
             .getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData original = clipboard.getPrimaryClip();
         String text = "CZ clipboard λ — Kiswahili: habari";
-        clipboard.setPrimaryClip(ClipData.newPlainText("CZ test", text));
-        assertNotNull(clipboard.getPrimaryClip());
-        assertEquals(text, clipboard.getPrimaryClip().getItemAt(0).coerceToText(targetContext()).toString());
+        try {
+            clipboard.setPrimaryClip(ClipData.newPlainText("CZ test", text));
+            assertNotNull(clipboard.getPrimaryClip());
+            assertEquals(text, clipboard.getPrimaryClip().getItemAt(0).coerceToText(targetContext()).toString());
+        } finally {
+            if (original == null) clipboard.clearPrimaryClip();
+            else clipboard.setPrimaryClip(original);
+        }
     }
 
     @Test
@@ -143,7 +149,9 @@ public class ResourceDashboardAndroidTest {
         Intent battery = targetContext().registerReceiver(null,
             new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         assertNotNull(battery);
-        assertTrue(battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) >= -1);
+        int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        assertTrue(level == -1 || (scale > 0 && level <= scale));
     }
 
     @Test
@@ -152,9 +160,12 @@ public class ResourceDashboardAndroidTest {
         NotificationManager manager = (NotificationManager) targetContext()
             .getSystemService(Context.NOTIFICATION_SERVICE);
         String id = "g5-instrumentation-channel";
-        manager.createNotificationChannel(new NotificationChannel(id, "G5 test",
-            NotificationManager.IMPORTANCE_LOW));
-        assertNotNull(manager.getNotificationChannel(id));
-        manager.deleteNotificationChannel(id);
+        try {
+            manager.createNotificationChannel(new NotificationChannel(id, "G5 test",
+                NotificationManager.IMPORTANCE_LOW));
+            assertNotNull(manager.getNotificationChannel(id));
+        } finally {
+            manager.deleteNotificationChannel(id);
+        }
     }
 }
