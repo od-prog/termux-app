@@ -40,11 +40,9 @@ replace_once(
     'manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"',
     'manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux.dev"',
 )
-replace_once(
-    gradle,
-    'manifestPlaceholders.TERMUX_APP_NAME = "Termux"',
-    'manifestPlaceholders.TERMUX_APP_NAME = "Termux Dev Test"',
-)
+# Keep the commercial CZ display name in isolated custom-prefix CI builds.
+if 'manifestPlaceholders.TERMUX_APP_NAME = "CZ"' not in gradle.read_text():
+    raise SystemExit("Expected the CZ Android display-name placeholder to remain configured")
 replace_once(
     gradle,
     "include 'x86', 'x86_64', 'armeabi-v7a', 'arm64-v8a'",
@@ -82,7 +80,8 @@ replace_once(
 # Resource entities drive manifest labels and runtime diagnostics.
 app_strings = APP / "src/main/res/values/strings.xml"
 replace_once(app_strings, '<!ENTITY TERMUX_PACKAGE_NAME "com.termux">', '<!ENTITY TERMUX_PACKAGE_NAME "com.termux.dev">')
-replace_once(app_strings, '<!ENTITY TERMUX_APP_NAME "Termux">', '<!ENTITY TERMUX_APP_NAME "Termux Dev Test">')
+if '<!ENTITY TERMUX_APP_NAME "CZ">' not in app_strings.read_text():
+    raise SystemExit("Expected the CZ app label to remain configured in custom-prefix CI builds")
 
 shared_strings = ROOT / "termux-shared/src/main/res/values/strings.xml"
 replace_once(shared_strings, '<!ENTITY TERMUX_PACKAGE_NAME "com.termux">', '<!ENTITY TERMUX_PACKAGE_NAME "com.termux.dev">')
