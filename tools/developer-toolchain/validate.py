@@ -86,8 +86,6 @@ def ssh_test():
 
 def ssh_loopback_test(root, private, sshd):
     import pwd
-    # OpenSSH rejects locked system accounts even when public-key auth is used.
-    # Create a uniquely named fixture account in the disposable host, then remove it.
     username = f"czg4ssh{os.getpid()}"
     elevated = os.geteuid() != 0
     prefix = ["sudo", "-n"] if elevated else []
@@ -106,10 +104,14 @@ def ssh_loopback_test(root, private, sshd):
             port = probe.getsockname()[1]
         server_config = root / "sshd_config"
         server_config.write_text(
-            f"Port {port}\\nListenAddress 127.0.0.1\\nHostKey {host_key}\\nPidFile {root / 'sshd.pid'}\\n"
-            f"AuthorizedKeysFile {authorized}\\nPubkeyAuthentication yes\\n"
-            f"PasswordAuthentication no\\nKbdInteractiveAuthentication no\\nUsePAM no\\n"
-            f"StrictModes no\\nAllowUsers {account.pw_name}\\nLogLevel VERBOSE\\n", encoding="utf-8")
+            f"Port {port}\nListenAddress 127.0.0.1\nHostKey {host_key}\nPidFile {root / 'sshd.pid'}\n"
+            f"AuthorizedKeysFile {authorized}\nPubkeyAuthentication yes\n"
+            f"PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\n"
+            f"StrictModes no\nAllowUsers {account.pw_name}\nLogLevel VERBOSE\n", encoding="utf-8")
+        # Guard against regressions where escaped backslash-n sequences are written literally.
+        first_line = server_config.read_text(encoding="utf-8").splitlines()[0]
+        if first_line != f"Port {port}":
+            raise RuntimeError(f"Invalid generated sshd_config first line: {first_line!r}")
         run("SSH / validate server config", [sshd, "-t", "-f", str(server_config)])
         process = subprocess.Popen(prefix + [sshd, "-D", "-e", "-f", str(server_config)],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -125,10 +127,14 @@ def ssh_loopback_test(root, private, sshd):
                     time.sleep(0.1)
             else:
                 raise RuntimeError("sshd did not start")
-            run("SSH / authenticated loopback command", ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes",
+            result = subprocess.run(["ssh", "-F", "/dev/null", "-o", "BatchMode=yes",
                 "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "IdentitiesOnly=yes",
                 "-o", f"IdentityFile={private}", "-o", "ConnectTimeout=5", "-p", str(port),
-                f"{account.pw_name}@127.0.0.1", "printf CZ_SSH_OK"])
+                f"{account.pw_name}@127.0.0.1", "printf CZ_SSH_OK"], check=True,
+                capture_output=True, text=True, timeout=15)
+            if "CZ_SSH_OK" not in result.stdout:
+                raise RuntimeError("SSH authenticated command returned unexpected output")
+            print("SSH authenticated loopback command: " + result.stdout.strip(), flush=True)
         finally:
             process.terminate()
             try:
@@ -156,7 +162,7 @@ def main():
         try:
             TESTS[name]()
             print(f"RESULT {name}: PASS", flush=True)
-        except (subprocess.CalledProcessError, RuntimeError, OSError) as error:
+        except (subprocess.CalledProcessError, RuntimeError, OSError, subprocess.TimeoutExpired) as error:
             failed.append(name)
             print(f"RESULT {name}: FAIL ({error})", file=sys.stderr, flush=True)
     print("\nSUMMARY")
