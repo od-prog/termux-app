@@ -44,4 +44,6 @@ jobs:
           sudo chown -R "$USER":"$USER" "$rootfs"
           echo "CZ_G4_DEBIAN_ROOTFS=$rootfs" >> "$GITHUB_ENV"
       - name: Run isolated service, PostgreSQL and Debian/PRoot tests
+        env:
+          CZ_G4_PROOT_SUDO: '1'
         run: python3 tools/linux-services/validate.py --all
