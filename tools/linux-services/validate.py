@@ -201,10 +201,11 @@ def check_proot():
     marker = rootfs / "tmp" / f"cz-g4-proot-{os.getpid()}"
     before = (rootfs / "etc/debian_version").read_bytes()
     try:
-        result = subprocess.run([proot, "-r", str(rootfs), "-w", "/", "/usr/bin/env", "-i",
-            "PATH=/usr/bin:/bin", "/bin/sh", "-c",
+        result = subprocess.run([proot, "-r", str(rootfs), "/bin/sh", "-c",
             "test -f /etc/debian_version && printf CZ_G4_DEBIAN_OK"],
-            check=True, capture_output=True, text=True, timeout=30)
+            check=False, capture_output=True, text=True, timeout=30)
+        if result.returncode != 0:
+            raise RuntimeError(f"PRoot Debian command failed ({result.returncode}): {result.stderr.strip()}")
         if "CZ_G4_DEBIAN_OK" not in result.stdout:
             raise RuntimeError("Debian/PRoot execution marker missing")
         failed = subprocess.run([proot, "-r", str(rootfs), "/bin/sh", "-c", "exit 23"],
