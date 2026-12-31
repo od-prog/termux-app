@@ -19,6 +19,8 @@ python3 scripts/ci/build_custom_prefix_package_support_catalogue.py \
 To promote a package, supply an evidence JSON with:
 - target `app_package=com.termux.dev`, exact CZ prefix and `architecture=aarch64`, `abi=arm64-v8a`;
 - repository `signature_verified=true` and a 40-character source commit;
-- package-specific `result=PASS`, all six lifecycle checks true, a SHA-256 hash of the device report and a test-run reference.
+- package-specific `result=PASS` and all six lifecycle checks true;
+- the complete device-report object, whose canonical JSON SHA-256 must match `device_report_sha256`;
+- a test-run URL from this repository's GitHub Actions history. The embedded device report must independently pass the app ID, prefix, commit, ARM64 ABI and global release-proof checks.
 
-No missing or generic CI evidence can mark a package supported. Packages without evidence remain experimental; failed or mismatched evidence remains unverified. The generator rejects evidence for package names absent from the signed index.
+No missing or generic CI evidence can mark a package supported. Packages without evidence remain experimental; failed or mismatched evidence remains unverified. The generator rejects evidence for package names absent from the signed index and only accepts the `aarch64` target. The catalogue generator validates evidence structure and hashes; the referenced CI artifact and device run must still be retained and reviewed as release evidence.
