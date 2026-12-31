@@ -86,58 +86,59 @@ def ssh_test():
 
 def ssh_loopback_test(root, private, sshd):
     import pwd
-    username = os.environ.get("SUDO_USER") or os.environ.get("USER") or "root"
+    # OpenSSH rejects locked system accounts even when public-key auth is used.
+    # Create a uniquely named fixture account in the disposable host, then remove it.
+    username = f"czg4ssh{os.getpid()}"
+    elevated = os.geteuid() != 0
+    prefix = ["sudo", "-n"] if elevated else []
+    subprocess.run(prefix + ["useradd", "-M", "-s", "/bin/sh", "-p", "x", username],
+                   check=True, stdout=subprocess.DEVNULL)
     try:
         account = pwd.getpwnam(username)
-    except KeyError:
-        print("SSH server round-trip: SKIPPED (no local account)")
-        return
-    # sshd drops privileges before reading AuthorizedKeysFile. The temporary
-    # directory and public-key file must therefore be traversable/readable by
-    # the selected test account; the private key remains mode 0600.
-    root.chmod(0o755)
-    authorized = root / "authorized_keys"
-    authorized.write_text(private.with_name(private.name + ".pub").read_text(encoding="utf-8"), encoding="utf-8")
-    authorized.chmod(0o644)
-    host_key = root / "host_ed25519"
-    run("SSH / create disposable host key", ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(host_key)])
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    server_config = root / "sshd_config"
-    server_config.write_text(
-        f"Port {port}\nListenAddress 127.0.0.1\nHostKey {host_key}\nPidFile {root / 'sshd.pid'}\n"
-        f"AuthorizedKeysFile {authorized}\nPermitRootLogin yes\nPubkeyAuthentication yes\n"
-        f"PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\n"
-        f"StrictModes no\nAllowUsers {account.pw_name}\nLogLevel ERROR\n", encoding="utf-8")
-    run("SSH / validate server config", [sshd, "-t", "-f", str(server_config)])
-    server_command = [sshd, "-D", "-e", "-f", str(server_config)]
-    if os.geteuid() != 0:
-        server_command = ["sudo", "-n", *server_command]
-    process = subprocess.Popen(server_command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
-                    break
-            except OSError:
-                if process.poll() is not None:
-                    raise RuntimeError("sshd exited before listening")
-                time.sleep(0.1)
-        else:
-            raise RuntimeError("sshd did not start")
-        run("SSH / authenticated loopback command", ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes",
-            "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "IdentitiesOnly=yes",
-            "-o", f"IdentityFile={private}", "-o", "ConnectTimeout=5", "-p", str(port),
-            f"{account.pw_name}@127.0.0.1", "printf CZ_SSH_OK"])
-    finally:
-        process.terminate()
+        root.chmod(0o755)
+        authorized = root / "authorized_keys"
+        authorized.write_text(private.with_name(private.name + ".pub").read_text(encoding="utf-8"), encoding="utf-8")
+        authorized.chmod(0o644)
+        host_key = root / "host_ed25519"
+        run("SSH / create disposable host key", ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(host_key)])
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        server_config = root / "sshd_config"
+        server_config.write_text(
+            f"Port {port}\\nListenAddress 127.0.0.1\\nHostKey {host_key}\\nPidFile {root / 'sshd.pid'}\\n"
+            f"AuthorizedKeysFile {authorized}\\nPubkeyAuthentication yes\\n"
+            f"PasswordAuthentication no\\nKbdInteractiveAuthentication no\\nUsePAM no\\n"
+            f"StrictModes no\\nAllowUsers {account.pw_name}\\nLogLevel VERBOSE\\n", encoding="utf-8")
+        run("SSH / validate server config", [sshd, "-t", "-f", str(server_config)])
+        process = subprocess.Popen(prefix + [sshd, "-D", "-e", "-f", str(server_config)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=5)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                        break
+                except OSError:
+                    if process.poll() is not None:
+                        raise RuntimeError("sshd exited before listening")
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("sshd did not start")
+            run("SSH / authenticated loopback command", ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes",
+                "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "IdentitiesOnly=yes",
+                "-o", f"IdentityFile={private}", "-o", "ConnectTimeout=5", "-p", str(port),
+                f"{account.pw_name}@127.0.0.1", "printf CZ_SSH_OK"])
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+    finally:
+        subprocess.run(prefix + ["userdel", username], check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 TESTS = {"python": python_test, "javascript": javascript_test, "typescript": typescript_test,
          "rust": rust_test, "cpp": cpp_test, "git": git_test, "ssh": ssh_test}
