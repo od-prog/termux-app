@@ -7,6 +7,8 @@ on:
       - 'scripts/ci/verify_apk_signing_continuity.py'
       - 'scripts/ci/tests/test_verify_apk_signing_continuity.py'
       - 'docs/g7-release-signing-continuity.md'
+      - 'tools/recovery/**'
+      - 'scripts/ci/tests/test_backup_restore.py'
       - '.github/workflows/g7-release-signing-continuity.yml'
   push:
     branches: ["**"]
@@ -14,6 +16,8 @@ on:
       - 'scripts/ci/verify_apk_signing_continuity.py'
       - 'scripts/ci/tests/test_verify_apk_signing_continuity.py'
       - 'docs/g7-release-signing-continuity.md'
+      - 'tools/recovery/**'
+      - 'scripts/ci/tests/test_backup_restore.py'
       - '.github/workflows/g7-release-signing-continuity.yml'
 
 permissions:
@@ -29,6 +33,8 @@ jobs:
           python-version: '3.12'
       - name: Run verifier unit tests
         run: python3 -m unittest discover -s scripts/ci/tests -p 'test_verify_apk_signing_continuity.py' -v
+      - name: Test safe backup and restore staging
+        run: python3 -m unittest discover -s scripts/ci/tests -p 'test_backup_restore.py' -v
       - name: Install Android APK inspection tools
         run: |
           sudo apt-get update
