@@ -578,7 +578,10 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools;build-tools;36.0.0;platforms;android-36
+          packages: |
+            platform-tools
+            build-tools;36.0.0
+            platforms;android-36
 
       - name: Install Android SDK and NDK
         run: |
