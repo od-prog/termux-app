@@ -76,6 +76,14 @@ class TestRoot:
                   "--output",str(dist/"InRelease"),str(dist/"Release")])
         return dist
 
+    def clear_apt_lists(self):
+        lists=self.root/"var/lib/apt/lists"
+        for entry in lists.iterdir():
+            if entry.name in ("partial","lock"):
+                continue
+            if entry.is_dir(): shutil.rmtree(entry)
+            else: entry.unlink()
+
     def apt(self,*args,check=True,log=None):
         opts=["-o",f"Dir::State::status={self.root}/var/lib/dpkg/status",
               "-o",f"Dir::State::lists={self.root}/var/lib/apt/lists",
@@ -141,13 +149,16 @@ class TestRoot:
         original=packages.read_bytes(); original_gz=compressed.read_bytes()
         packages.write_bytes(original+b"\n# tampered\n")
         compressed.write_bytes(gzip.compress(packages.read_bytes(),mtime=0))
+        self.clear_apt_lists()
         bad_index=self.apt("update",check=False,log="reject-tampered-packages")
         self.result("reject_tampered_packages_metadata",bad_index.returncode!=0,f"apt_exit={bad_index.returncode}")
         packages.write_bytes(original); compressed.write_bytes(original_gz)
         (dist/"InRelease").unlink(missing_ok=True)
+        self.clear_apt_lists()
         unsigned=self.apt("update",check=False,log="reject-unsigned-release")
         self.result("reject_unsigned_release_metadata",unsigned.returncode!=0,f"apt_exit={unsigned.returncode}")
         self.sign_repo(wrong=True)
+        self.clear_apt_lists()
         invalid=self.apt("update",check=False,log="reject-invalid-signature")
         self.result("reject_invalid_signature",invalid.returncode!=0,f"apt_exit={invalid.returncode}")
 
