@@ -201,7 +201,7 @@ def check_proot():
     marker = rootfs / "tmp" / f"cz-g4-proot-{os.getpid()}"
     before = (rootfs / "etc/debian_version").read_bytes()
     try:
-        result = subprocess.run([proot, "-r", str(rootfs), "/bin/sh", "-c",
+        result = subprocess.run([proot, "-r", str(rootfs), "-w", "/", "/bin/sh", "-c",
             "test -f /etc/debian_version && printf CZ_G4_DEBIAN_OK"],
             check=False, capture_output=True, text=True, timeout=30)
         if result.returncode != 0:
