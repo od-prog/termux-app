@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CZ APT Repository</title>
+  <meta name="description" content="Signed ARM64 package repository for the CZ Android application (com.termux.dev).">
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 52rem; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.6; }
+    code { overflow-wrap: anywhere; }
+    a { color: #268bd2; }
+    .links { display: flex; flex-wrap: wrap; gap: 1rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>CZ APT Repository</h1>
+    <p>This is the signed ARM64 package repository for the CZ Android application,
+       whose Android package ID is <code>com.termux.dev</code>.</p>
+    <h2>Repository status files</h2>
+    <ul>
+      <li><a href="dists/stable/InRelease">Signed InRelease metadata</a></li>
+      <li><a href="dists/stable/Release">Release metadata</a></li>
+      <li><a href="dists/stable/main/binary-aarch64/Packages">ARM64 package index</a></li>
+      <li><a href="custom-prefix-archive-keyring.gpg">Archive signing keyring</a></li>
+      <li><a href="manifest.json">Published repository manifest</a></li>
+    </ul>
+    <h2>APT source</h2>
+    <p><code>deb https://od-prog.github.io/termux-app/apt stable main</code></p>
+    <p>Use this repository only with a CZ build configured for the matching
+       custom prefix. Keep signature verification enabled; do not use
+       <code>[trusted=yes]</code>.</p>
+    <p>Package availability and successful installation should be validated
+       against the signed metadata and the actual HTTPS endpoints before release.</p>
+  </main>
+</body>
+</html>
