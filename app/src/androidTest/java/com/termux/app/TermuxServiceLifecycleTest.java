@@ -20,6 +20,7 @@ import org.junit.runner.RunWith;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Exercises a disposable failsafe shell while the terminal service outlives its activity client. */
 @RunWith(AndroidJUnit4.class)
@@ -58,8 +59,23 @@ public class TermuxServiceLifecycleTest {
             TermuxService service = firstConnection.service;
             assertNotNull(service);
 
-            TermuxSession session = service.createTermuxSession(null,
-                new String[]{"-c", "/system/bin/toybox sleep 60"}, null, "/", true, "g5-background-probe");
+            // TerminalSession constructs a Handler and therefore must be created on the
+            // Android main thread (the instrumentation runner thread has no Looper).
+            AtomicReference<TermuxSession> createdSession = new AtomicReference<>();
+            AtomicReference<Throwable> creationFailure = new AtomicReference<>();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                try {
+                    createdSession.set(service.createTermuxSession(null,
+                        new String[]{"-c", "/system/bin/toybox sleep 60"}, null, "/", true,
+                        "g5-background-probe"));
+                } catch (Throwable failure) {
+                    creationFailure.set(failure);
+                }
+            });
+            if (creationFailure.get() != null) {
+                throw new AssertionError("Failsafe shell creation failed on the main thread", creationFailure.get());
+            }
+            TermuxSession session = createdSession.get();
             assertNotNull("Disposable failsafe shell should start", session);
             long processStartDeadline = System.currentTimeMillis() + 5000L;
             while (!session.getTerminalSession().isRunning()
