@@ -137,44 +137,48 @@ def restore_backup(archive: Path, destination: Path, expected_sha256: str | None
     if destination.exists() and any(destination.iterdir()):
         raise ValueError("restore destination must be absent or empty")
     destination.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive, "r:gz") as tar:
-        members = safe_members(tar)
-        meta_member = tar.extractfile("metadata.json")
-        manifest_member = tar.extractfile(MANIFEST)
-        if meta_member is None or manifest_member is None:
-            raise ValueError("backup metadata or manifest cannot be read")
-        metadata = json.loads(meta_member.read())
-        manifest = json.loads(manifest_member.read())
-        if metadata.get("application_id") != APP_ID or metadata.get("prefix") != PREFIX:
-            raise ValueError("backup belongs to a different application or prefix")
-        if manifest.get("schema") != 1 or manifest.get("application_id") != APP_ID or manifest.get("prefix") != PREFIX:
-            raise ValueError("backup manifest identity or schema is invalid")
-        for member in sorted(members, key=lambda m: (len(PurePosixPath(m.name.rstrip("/")).parts), m.name)):
-            name = member.name.rstrip("/")
-            target = destination / name
-            if member.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-                os.chmod(target, member.mode & 0o777)
-            elif member.issym():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                os.symlink(member.linkname, target)
-            elif member.isfile():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                stream = tar.extractfile(member)
-                if stream is None:
-                    raise ValueError(f"cannot read archive member: {name}")
-                with target.open("xb") as output:
-                    shutil.copyfileobj(stream, output)
-                os.chmod(target, member.mode & 0o777)
-    expected_entries = manifest.get("entries")
-    actual_entries = inventory(destination)
-    if actual_entries != expected_entries:
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            members = safe_members(tar)
+            meta_member = tar.extractfile("metadata.json")
+            manifest_member = tar.extractfile(MANIFEST)
+            if meta_member is None or manifest_member is None:
+                raise ValueError("backup metadata or manifest cannot be read")
+            metadata = json.loads(meta_member.read())
+            manifest = json.loads(manifest_member.read())
+            if metadata.get("application_id") != APP_ID or metadata.get("prefix") != PREFIX:
+                raise ValueError("backup belongs to a different application or prefix")
+            if manifest.get("schema") != 1 or manifest.get("application_id") != APP_ID or manifest.get("prefix") != PREFIX:
+                raise ValueError("backup manifest identity or schema is invalid")
+            for member in sorted(members, key=lambda m: (len(PurePosixPath(m.name.rstrip("/")).parts), m.name)):
+                name = member.name.rstrip("/")
+                target = destination / name
+                if member.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    os.chmod(target, member.mode & 0o777)
+                elif member.issym():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.symlink(member.linkname, target)
+                elif member.isfile():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    stream = tar.extractfile(member)
+                    if stream is None:
+                        raise ValueError(f"cannot read archive member: {name}")
+                    with target.open("xb") as output:
+                        shutil.copyfileobj(stream, output)
+                    os.chmod(target, member.mode & 0o777)
+        expected_entries = manifest.get("entries")
+        actual_entries = inventory(destination)
+        if actual_entries != expected_entries:
+            shutil.rmtree(destination, ignore_errors=True)
+            raise ValueError("restored snapshot does not match its backup manifest")
+        validate_snapshot(destination)
+        return {"result": "PASS", "application_id": APP_ID, "prefix": PREFIX,
+                "archive_sha256": archive_hash, "restored_entries": len(actual_entries),
+                "destination": str(destination), "device_touched": False}
+    except Exception:
         shutil.rmtree(destination, ignore_errors=True)
-        raise ValueError("restored snapshot does not match its backup manifest")
-    validate_snapshot(destination)
-    return {"result": "PASS", "application_id": APP_ID, "prefix": PREFIX,
-            "archive_sha256": archive_hash, "restored_entries": len(actual_entries),
-            "destination": str(destination), "device_touched": False}
+        raise
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
