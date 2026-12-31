@@ -1,0 +1,195 @@
+name: Verify published CZ APT HTTPS endpoints
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/verify_published_cz_apt_https.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  https-audit:
+    name: Hosted HTTPS and signed package integrity audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out audit scripts and trusted archive key
+        uses: actions/checkout@v6
+
+      - name: Install signature verifier
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnupg
+
+      - name: Audit live GitHub Pages endpoints and every package
+        env:
+          REPOSITORY_URL: https://od-prog.github.io/termux-app/apt
+        run: |
+          set -euo pipefail
+          mkdir -p https-audit
+          python3 - <<'PY'
+          import gzip
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          import tempfile
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+          from urllib.parse import quote
+
+          base = os.environ["REPOSITORY_URL"].rstrip("/")
+          keyring = "scripts/ci/apt/custom-prefix-archive-keyring.gpg"
+          report = {"repository_url": base, "checked_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "endpoints": [], "indexes": [], "packages": [], "errors": []}
+
+          def get(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "CZ-APT-HTTPS-Audit/1.0", "Accept-Encoding": "identity"})
+              try:
+                  with urllib.request.urlopen(req, timeout=45) as response:
+                      chunks, size, digest = [], 0, hashlib.sha256()
+                      while True:
+                          chunk = response.read(1024 * 1024)
+                          if not chunk:
+                              break
+                          chunks.append(chunk); size += len(chunk); digest.update(chunk)
+                      return {"url": url, "status": response.status, "size": size,
+                              "sha256": digest.hexdigest(), "body": b"".join(chunks),
+                              "content_type": response.headers.get("Content-Type")}
+              except urllib.error.HTTPError as exc:
+                  return {"url": url, "status": exc.code, "size": 0, "sha256": None, "body": b"",
+                          "error": str(exc)}
+              except Exception as exc:
+                  return {"url": url, "status": None, "size": 0, "sha256": None, "body": b"",
+                          "error": repr(exc)}
+
+          def record_endpoint(url, required=True):
+              item = get(url)
+              clean = {k:v for k,v in item.items() if k != "body"}
+              report["endpoints"].append(clean)
+              if item["status"] != 200 and required:
+                  report["errors"].append(f"HTTP {item['status']} for {url}: {item.get('error','')}")
+              return item
+
+          landing = record_endpoint("https://od-prog.github.io/termux-app/apt/")
+          inrelease = record_endpoint(base + "/dists/stable/InRelease")
+          if inrelease["status"] != 200:
+              raise SystemExit("Cannot continue: InRelease was not served with HTTP 200")
+
+          with tempfile.TemporaryDirectory() as td:
+              signed = Path(td) / "InRelease"
+              plain = Path(td) / "Release"
+              signed.write_bytes(inrelease["body"])
+              check = subprocess.run(["gpgv", "--keyring", keyring, "--output", str(plain), str(signed)],
+                                     text=True, capture_output=True)
+              report["signature_verification"] = {"returncode": check.returncode,
+                  "stdout": check.stdout, "stderr": check.stderr}
+              if check.returncode:
+                  report["errors"].append("InRelease signature verification failed")
+                  raise SystemExit("InRelease signature verification failed")
+              release = plain.read_text(encoding="utf-8", errors="strict")
+
+          sha_section = release.split("\nSHA256:\n", 1)
+          if len(sha_section) != 2:
+              raise SystemExit("Signed Release has no SHA256 section")
+          expected = {}
+          for line in sha_section[1].splitlines():
+              if not line.strip():
+                  break
+              parts = line.split()
+              if len(parts) == 3:
+                  digest, size, path = parts
+                  expected[path] = (digest.lower(), int(size))
+
+          index_paths = [
+              "main/binary-aarch64/Packages",
+              "main/binary-aarch64/Packages.gz",
+          ]
+          downloaded_indexes = {}
+          for path in index_paths:
+              url = base + "/dists/stable/" + path
+              item = record_endpoint(url)
+              exp = expected.get(path)
+              ok = item["status"] == 200 and exp is not None and item["size"] == exp[1] and item["sha256"] == exp[0]
+              report["indexes"].append({"path": path, "http_status": item["status"], "actual_size": item["size"],
+                  "actual_sha256": item["sha256"], "expected_size": exp[1] if exp else None,
+                  "expected_sha256": exp[0] if exp else None, "matches_signed_release": ok})
+              if not ok:
+                  report["errors"].append(f"Index missing, HTTP failure, or signed size/hash mismatch: {path}")
+              if item["status"] == 200":
+                  downloaded_indexes[path] = item["body"]
+
+          if "main/binary-aarch64/Packages" not in downloaded_indexes:
+              raise SystemExit("Uncompressed Packages index could not be downloaded")
+          packages = downloaded_indexes["main/binary-aarch64/Packages"]
+          if "main/binary-aarch64/Packages.gz" in downloaded_indexes:
+              try:
+                  if gzip.decompress(downloaded_indexes["main/binary-aarch64/Packages.gz"]) != packages:
+                      report["errors"].append("Packages.gz does not decompress to the exact Packages index")
+              except Exception as exc:
+                  report["errors"].append(f"Packages.gz decompression failed: {exc!r}")
+
+          records = []
+          for block in re.split(rb"\n\s*\n", packages.strip()):
+              fields = {}
+              for line in block.splitlines():
+                  if line.startswith(b" ") and fields:
+                      continue
+                  if b": " in line:
+                      k, v = line.split(b": ", 1)
+                      fields[k.decode("ascii", "replace")] = v.decode("utf-8", "replace")
+              if "Filename" in fields:
+                  records.append(fields)
+
+          for number, fields in enumerate(records, 1):
+              rel = fields["Filename"].lstrip("/")
+              safe = not rel.startswith("../") and "/../" not in rel and not rel.startswith("/")
+              url = base + "/" + quote(rel, safe="/")
+              item = get(url) if safe else {"status": None, "size": 0, "sha256": None, "error": "unsafe Filename path"}
+              expected_hash = fields.get("SHA256", "").lower()
+              expected_size = int(fields["Size"]) if fields.get("Size", "").isdigit() else None
+              ok = safe and item["status"] == 200 and item["size"] == expected_size and item["sha256"] == expected_hash
+              report["packages"].append({"package": fields.get("Package"), "version": fields.get("Version"),
+                  "architecture": fields.get("Architecture"), "filename": rel, "url": url,
+                  "http_status": item["status"], "actual_size": item["size"], "expected_size": expected_size,
+                  "actual_sha256": item["sha256"], "expected_sha256": expected_hash, "verified": ok,
+                  "error": item.get("error")})
+              if not ok:
+                  report["errors"].append(f"Package verification failed: {fields.get('Package')} {rel} HTTP={item['status']}")
+
+          report["summary"] = {"package_count": len(records),
+              "package_passed": sum(1 for x in report["packages"] if x["verified"]),
+              "package_failed": sum(1 for x in report["packages"] if not x["verified"]),
+              "index_count": len(index_paths),
+              "index_passed": sum(1 for x in report["indexes"] if x["matches_signed_release"]),
+              "error_count": len(report["errors"])}
+          Path("https-audit/report.json").write_text(json.dumps(report, indent=2) + "\n")
+          lines = ["# CZ published APT HTTPS audit", "", f"Checked: {report['checked_at_utc']}", "",
+                   f"- Package files: {report['summary']['package_passed']}/{report['summary']['package_count']} verified",
+                   f"- Package indexes: {report['summary']['index_passed']}/{report['summary']['index_count']} verified",
+                   f"- Errors: {report['summary']['error_count']}", "",
+                   "| URL | HTTP | Bytes | SHA-256 |", "|---|---:|---:|---|"]
+          for e in report["endpoints"]:
+              lines.append(f"| {e['url']} | {e['status']} | {e['size']} | {e.get('sha256')} |")
+          lines += ["", "## Failures"]
+          lines += [f"- {e}" for e in report["errors"]] or ["None."]
+          Path("https-audit/report.md").write_text("\n".join(lines) + "\n")
+          print(json.dumps(report["summary"], indent=2))
+          if report["errors"]:
+              raise SystemExit(f"HTTPS audit failed with {len(report['errors'])} error(s)")
+          PY
+
+      - name: Upload full HTTPS audit report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cz-published-apt-https-audit-${{ github.sha }}
+          path: https-audit/
+          if-no-files-found: warn
+          retention-days: 90
