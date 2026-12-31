@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - scratch/g5-tcg-emulator-probe-26
+      - scratch/g5-tcg-emulator-probe-xcode27
   workflow_dispatch:
 
 permissions:
@@ -11,13 +12,13 @@ permissions:
   actions: read
 
 concurrency:
-  group: g5-tcg-emulator-probe-26
+  group: g5-tcg-emulator-probe-xcode27
   cancel-in-progress: true
 
 jobs:
   probe:
     name: Probe API 35 ARM64 ATD under software TCG
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     steps:
       - name: Checkout probe revision
