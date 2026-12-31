@@ -91,6 +91,8 @@ class TestRoot:
               "-o","Dir::Etc::trustedparts=-","-o","Acquire::Languages=none",
               "-o",f"DPkg::Options::=--root={self.root}","-o",f"DPkg::Options::=--log={self.root}/var/log/dpkg.log",
               "-o","DPkg::Options::=--force-script-chrootless"]
+        if args and args[0] == "update":
+            opts += ["--error-on=any"]
         return self.cmd(["apt-get",*opts,*args],check=check,log=log)
 
     def version(self,pkg):
