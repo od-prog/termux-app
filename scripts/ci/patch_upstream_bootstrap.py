@@ -173,7 +173,30 @@ def patch_termux_exec_prefix(source: str) -> str:
     return patched
 
 
+
+def patch_libmd_source(source: str) -> str:
+    old = 'TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"'
+    new = 'TERMUX_PKG_SRCURL="https://libbsd.freedesktop.org/releases/libmd-${TERMUX_PKG_VERSION}.tar.xz"'
+    if source.count(old) != 1:
+        raise SystemExit("Expected exactly one pinned libmd 1.3.0 source URL; upstream drift or an already-applied mirror patch was detected.")
+    if "TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706" not in source:
+        raise SystemExit("Pinned libmd SHA256 changed; refusing to alter source mirror.")
+    patched = source.replace(old, new, 1)
+    if patched.count(new) != 1 or patched.count("TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706") != 1:
+        raise SystemExit("Mirrored libmd source URL or pinned SHA256 validation failed.")
+    return patched
+
+
 def main() -> None:
+    if len(sys.argv) == 3 and sys.argv[1] == "--libmd-source":
+        path = Path(sys.argv[2])
+        source = path.read_text(encoding="utf-8")
+        patched = patch_libmd_source(source)
+        path.write_text(patched, encoding="utf-8")
+        print(f"Patched libmd source mirror: {path}")
+        print(f"SHA256: {hashlib.sha256(patched.encode('utf-8')).hexdigest()}")
+        return
+
     if len(sys.argv) == 3 and sys.argv[1] == "--nano-source":
         path = Path(sys.argv[2])
         source = path.read_text(encoding="utf-8")
@@ -205,7 +228,7 @@ def main() -> None:
         raise SystemExit(
             "Usage: patch_upstream_bootstrap.py [path-to-build-bootstraps.sh] | "
             "--nano-source <nano/build.sh> | --termux-tools-env <termux-tools/build.sh> | "
-            "--termux-exec-prefix <termux-exec/build.sh>"
+            "--termux-exec-prefix <termux-exec/build.sh> | --libmd-source <libmd/build.sh>"
         )
     path = Path(sys.argv[1]) if len(sys.argv) == 2 else TARGET
     source = path.read_text(encoding="utf-8")
