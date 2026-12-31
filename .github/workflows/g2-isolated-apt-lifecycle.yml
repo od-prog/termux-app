@@ -1,0 +1,57 @@
+name: G2 isolated APT lifecycle and repository security
+
+on:
+  pull_request:
+    paths:
+      - "scripts/ci/run_custom_prefix_apt_lifecycle_harness.py"
+      - "scripts/ci/build_custom_prefix_package_support_catalogue.py"
+      - "scripts/ci/tests/test_build_custom_prefix_package_support_catalogue.py"
+      - "docs/custom-prefix-package-support-policy.md"
+      - ".github/workflows/g2-isolated-apt-lifecycle.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - "scripts/ci/run_custom_prefix_apt_lifecycle_harness.py"
+      - "scripts/ci/build_custom_prefix_package_support_catalogue.py"
+      - "scripts/ci/tests/test_build_custom_prefix_package_support_catalogue.py"
+      - "docs/custom-prefix-package-support-policy.md"
+      - ".github/workflows/g2-isolated-apt-lifecycle.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: g2-apt-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-lifecycle-security:
+    name: Disposable APT root and signed fixture repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils dpkg-dev gnupg python3
+
+      - name: Test evidence-based package support catalogue
+        run: python3 -m unittest discover -s scripts/ci/tests -p 'test_build_custom_prefix_package_support_catalogue.py' -v
+
+      - name: Run isolated lifecycle and repository security tests
+        run: |
+          sudo python3 scripts/ci/run_custom_prefix_apt_lifecycle_harness.py \
+            --report "$RUNNER_TEMP/g2-lifecycle-report.json"
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g2-isolated-apt-lifecycle-${{ github.run_id }}
+          path: ${{ runner.temp }}/g2-lifecycle-report.json
+          if-no-files-found: warn
+          retention-days: 30
