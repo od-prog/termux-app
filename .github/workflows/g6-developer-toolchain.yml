@@ -1,4 +1,4 @@
-name: G6 developer toolchain validation
+name: G3 developer toolchain validation
 
 on:
   pull_request:
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: g6-toolchain-${{ github.ref }}
+  group: g3-toolchain-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
