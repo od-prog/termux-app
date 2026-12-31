@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PurePosixPath
 import posixpath
 import shutil
+import stat
 import sys
 import tarfile
 
@@ -35,15 +36,15 @@ def inventory(root: Path) -> list[dict]:
         rel = path.relative_to(root).as_posix()
         if rel == MANIFEST:
             continue
-        mode = path.lstat().st_mode
+        mode = stat.S_IMODE(path.lstat().st_mode)
         if path.is_symlink():
             target = os.readlink(path)
             validate_link(rel, target)
             entries.append({"path": rel, "type": "symlink", "target": target})
         elif path.is_dir():
-            entries.append({"path": rel, "type": "directory"})
+            entries.append({"path": rel, "type": "directory", "mode": mode})
         elif path.is_file():
-            entries.append({"path": rel, "type": "file", "size": path.stat().st_size, "sha256": sha256(path)})
+            entries.append({"path": rel, "type": "file", "mode": mode, "size": path.stat().st_size, "sha256": sha256(path)})
         else:
             raise ValueError(f"unsupported special file in backup: {rel}")
     return entries
