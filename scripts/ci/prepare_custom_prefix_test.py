@@ -32,8 +32,8 @@ def replace_expected(path: Path, old: str, new: str, expected: int) -> None:
 gradle = APP / "build.gradle"
 replace_once(
     gradle,
-    '    defaultConfig {\n        minSdkVersion',
-    '    defaultConfig {\n        applicationId "com.termux.dev"\n        minSdkVersion',
+    '    defaultConfig {\n        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"\n        minSdkVersion',
+    '    defaultConfig {\n        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"\n        applicationId "com.termux.dev"\n        minSdkVersion',
 )
 replace_once(
     gradle,
@@ -43,7 +43,7 @@ replace_once(
 replace_once(
     gradle,
     'manifestPlaceholders.TERMUX_APP_NAME = "Termux"',
-    'manifestPlaceholders.TERMUX_APP_NAME = "Termux Dev Test"',
+    'manifestPlaceholders.TERMUX_APP_NAME = "CZ"',
 )
 replace_once(
     gradle,
@@ -82,7 +82,7 @@ replace_once(
 # Resource entities drive manifest labels and runtime diagnostics.
 app_strings = APP / "src/main/res/values/strings.xml"
 replace_once(app_strings, '<!ENTITY TERMUX_PACKAGE_NAME "com.termux">', '<!ENTITY TERMUX_PACKAGE_NAME "com.termux.dev">')
-replace_once(app_strings, '<!ENTITY TERMUX_APP_NAME "Termux">', '<!ENTITY TERMUX_APP_NAME "Termux Dev Test">')
+replace_once(app_strings, '<!ENTITY TERMUX_APP_NAME "Termux">', '<!ENTITY TERMUX_APP_NAME "CZ">')
 
 shared_strings = ROOT / "termux-shared/src/main/res/values/strings.xml"
 replace_once(shared_strings, '<!ENTITY TERMUX_PACKAGE_NAME "com.termux">', '<!ENTITY TERMUX_PACKAGE_NAME "com.termux.dev">')
