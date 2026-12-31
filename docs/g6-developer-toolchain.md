@@ -13,7 +13,7 @@ Rust, C/C++, Git and SSH. Version banners alone are not acceptance evidence.
 | JavaScript | samples/javascript | Node built-in test runner |
 | TypeScript | samples/typescript | Strict tsc no-emit compilation |
 | Rust | samples/rust | Cargo tests with locked dependencies |
-| C/C++ | samples/cpp | CMake configure/build and CTest |
+| C/C++ | samples/cpp | C11 and C++17 CMake builds plus CTest |
 | Git | generated temporary repositories | init, commit, local push, clone and content verification |
 | SSH | generated temporary Ed25519 keys | public-key derivation, fingerprint, client config parse and authenticated loopback when sshd is available |
 
