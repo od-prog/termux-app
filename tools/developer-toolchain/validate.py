@@ -79,10 +79,10 @@ def ssh_test():
         config.write_text(f"Host cz-toolchain-local\n  HostName 127.0.0.1\n  User nobody\n  IdentityFile {private}\n  IdentitiesOnly yes\n  BatchMode yes\n", encoding="utf-8")
         run("SSH / parse isolated client config", ["ssh", "-G", "-F", str(config), "cz-toolchain-local"])
         sshd = shutil.which("sshd")
-        if sshd and hasattr(os, "geteuid") and os.geteuid() == 0:
+        if sshd and (os.geteuid() == 0 or shutil.which("sudo")):
             ssh_loopback_test(root, private, sshd)
         else:
-            print("SSH server round-trip: SKIPPED (sshd/root unavailable)")
+            print("SSH server round-trip: SKIPPED (sshd or privilege escalation unavailable)")
 
 def ssh_loopback_test(root, private, sshd):
     import pwd
@@ -111,7 +111,10 @@ def ssh_loopback_test(root, private, sshd):
         f"PasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\n"
         f"StrictModes no\nAllowUsers {account.pw_name}\nLogLevel ERROR\n", encoding="utf-8")
     run("SSH / validate server config", [sshd, "-t", "-f", str(server_config)])
-    process = subprocess.Popen([sshd, "-D", "-e", "-f", str(server_config)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server_command = [sshd, "-D", "-e", "-f", str(server_config)]
+    if os.geteuid() != 0:
+        server_command = ["sudo", "-n", *server_command]
+    process = subprocess.Popen(server_command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
