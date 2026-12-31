@@ -37,3 +37,5 @@ python3 tools/recovery/backup_restore.py restore \
 ```
 
 This tool operates only on a staged directory and a host-side archive. It does not connect to Android, read the live app sandbox, uninstall or overwrite an app, or perform a device restore. The final Android backup/restore and rollback acceptance must be performed by the authorised device-validation workflow against a disposable or explicitly approved test target; the user's existing `com.termux.dev` data must never be used as a destructive test fixture.
+
+**Backup confidentiality:** the archive may contain private user files and SSH keys from the staged home directory. The tool does not encrypt backups. Store the archive only in access-controlled, encrypted storage; never commit it to Git or upload it as a public CI artifact.
