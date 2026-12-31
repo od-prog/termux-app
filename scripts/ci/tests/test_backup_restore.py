@@ -2,6 +2,8 @@ import hashlib
 import json
 import sys
 import tempfile
+import tarfile
+import io
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "recovery"))
@@ -58,6 +60,18 @@ class BackupRestoreTests(unittest.TestCase):
             (source/"usr/bin/escape").symlink_to("../../../../outside")
             with self.assertRaisesRegex(ValueError,"escapes"):
                 create_backup(source,root/"backup.tar.gz")
+
+    def test_rejects_archive_path_traversal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); archive=root/"malicious.tar.gz"; dest=root/"restore"
+            with tarfile.open(archive,"w:gz") as tar:
+                member=tarfile.TarInfo("../outside")
+                payload=b"must-not-escape"
+                member.size=len(payload)
+                tar.addfile(member,io.BytesIO(payload))
+            with self.assertRaisesRegex(ValueError,"unsafe archive path"):
+                restore_backup(archive,dest)
+            self.assertFalse((root/"outside").exists())
 
 if __name__=="__main__":
     unittest.main()
