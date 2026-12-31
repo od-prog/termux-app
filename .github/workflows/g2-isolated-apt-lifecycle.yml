@@ -4,11 +4,17 @@ on:
   pull_request:
     paths:
       - "scripts/ci/run_custom_prefix_apt_lifecycle_harness.py"
+      - "scripts/ci/build_custom_prefix_package_support_catalogue.py"
+      - "scripts/ci/tests/test_build_custom_prefix_package_support_catalogue.py"
+      - "docs/custom-prefix-package-support-policy.md"
       - ".github/workflows/g2-isolated-apt-lifecycle.yml"
   push:
     branches: ["**"]
     paths:
       - "scripts/ci/run_custom_prefix_apt_lifecycle_harness.py"
+      - "scripts/ci/build_custom_prefix_package_support_catalogue.py"
+      - "scripts/ci/tests/test_build_custom_prefix_package_support_catalogue.py"
+      - "docs/custom-prefix-package-support-policy.md"
       - ".github/workflows/g2-isolated-apt-lifecycle.yml"
   workflow_dispatch:
 
@@ -28,6 +34,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends apt-utils dpkg-dev gnupg python3
+
+      - name: Test evidence-based package support catalogue
+        run: python3 -m unittest scripts/ci/tests/test_build_custom_prefix_package_support_catalogue.py -v
 
       - name: Run isolated lifecycle and repository security tests
         run: |
