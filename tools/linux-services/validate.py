@@ -187,7 +187,7 @@ def check_postgresql():
         record("postgresql", "PASS", "temporary initdb cluster, loopback start, SQL CRUD, stop/restart persistence and cleanup")
 
 def check_proot():
-    proot = shutil.which("proot")
+    proot = os.environ.get("CZ_G4_PROOT_BIN") or shutil.which("proot")
     rootfs_value = os.environ.get("CZ_G4_DEBIAN_ROOTFS")
     if not proot:
         record("debian_proot", "SKIP", "proot executable unavailable")
@@ -200,7 +200,7 @@ def check_proot():
         raise RuntimeError("CZ_G4_DEBIAN_ROOTFS is not a prepared Debian root filesystem")
     marker = rootfs / "tmp" / f"cz-g4-proot-{os.getpid()}"
     before = (rootfs / "etc/debian_version").read_bytes()
-    proot_command = (["sudo", "-n", proot] if os.environ.get("CZ_G4_PROOT_SUDO") == "1" else [proot])
+    proot_command = [proot]
     try:
         result = subprocess.run([*proot_command, "-v", "9", "-r", str(rootfs), "-w", "/", "/bin/sh", "-c",
             "test -f /etc/debian_version && printf CZ_G4_DEBIAN_OK"],
