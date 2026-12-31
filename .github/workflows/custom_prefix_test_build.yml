@@ -621,6 +621,11 @@ jobs:
           emulator-boot-timeout: 1200
           script: |
             set -euo pipefail
+            trap 'adb logcat -d -v threadtime > "$RUNNER_TEMP/cz-logcat.txt" 2>&1 || true' EXIT
+            adb shell getprop ro.build.version.sdk | tr -d '\r' | tee "$RUNNER_TEMP/cz-emulator-api.txt"
+            grep -qx '35' "$RUNNER_TEMP/cz-emulator-api.txt"
+            adb shell getprop ro.product.cpu.abi | tr -d '\r' | tee "$RUNNER_TEMP/cz-emulator-abi.txt"
+            grep -qx 'arm64-v8a' "$RUNNER_TEMP/cz-emulator-abi.txt"
             APK="$(find custom-prefix-artifact/termux-app -maxdepth 1 -type f -name '*arm64-v8a.apk' -print -quit)"
             test -n "$APK"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/cz-apk-badging.txt"
@@ -640,13 +645,13 @@ jobs:
             adb shell pm grant com.termux.dev android.permission.WRITE_EXTERNAL_STORAGE || true
             adb shell am start -n com.termux.dev/com.termux.app.TermuxActivity
             for attempt in $(seq 1 180); do
-              if adb shell run-as com.termux.dev sh -c 'test -x files/usr/bin/sh' >/dev/null 2>&1; then break; fi
+              if adb shell "run-as com.termux.dev sh -c 'test -x files/usr/bin/sh'" >/dev/null 2>&1; then break; fi
               sleep 2
             done
-            adb shell run-as com.termux.dev sh -c 'test -x files/usr/bin/sh && printf "prefix=/data/data/com.termux.dev/files/usr\\n"' | tee "$RUNNER_TEMP/cz-prefix-check.txt"
+            adb shell "run-as com.termux.dev sh -c 'test -x files/usr/bin/sh && printf \"prefix=/data/data/com.termux.dev/files/usr\\n\"'" | tee "$RUNNER_TEMP/cz-prefix-check.txt"
             grep -qF 'prefix=/data/data/com.termux.dev/files/usr' "$RUNNER_TEMP/cz-prefix-check.txt"
-            ./gradlew --no-daemon :terminal-emulator:connectedDebugAndroidTest :app:connectedDebugAndroidTest
-            adb shell run-as com.termux.dev sh -c 'test -d files && printf "private_data_dir=%s\\n" "$PWD"' | tee "$RUNNER_TEMP/cz-private-data.txt"
+            ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true :terminal-emulator:connectedDebugAndroidTest :app:connectedDebugAndroidTest
+            adb shell "run-as com.termux.dev sh -c 'test -d files && printf \"private_data_dir=%s\\n\" \"\$PWD\"'" | tee "$RUNNER_TEMP/cz-private-data.txt"
             grep -q 'com.termux.dev' "$RUNNER_TEMP/cz-private-data.txt"
 
       - name: Upload G5 custom-prefix emulator acceptance report
@@ -661,6 +666,10 @@ jobs:
             ${{ runner.temp }}/installed-apk-path.txt
             ${{ runner.temp }}/cz-package-dump.txt
             ${{ runner.temp }}/cz-storage-appop.txt
+            ${{ runner.temp }}/cz-prefix-check.txt
+            ${{ runner.temp }}/cz-emulator-api.txt
+            ${{ runner.temp }}/cz-emulator-abi.txt
             ${{ runner.temp }}/cz-private-data.txt
+            ${{ runner.temp }}/cz-logcat.txt
           if-no-files-found: warn
           retention-days: 14
