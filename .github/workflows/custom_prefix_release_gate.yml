@@ -191,7 +191,8 @@ jobs:
             exit 1
           fi
           python3 scripts/ci/verify_apk_signing_continuity.py \
-            --apk "${aps[0]}" --expected-sha256 "$EXPECTED_SIGNER_SHA256"
+            --apk "${aps[0]}" --expected-sha256 "$EXPECTED_SIGNER_SHA256" \\
+            --report release-gate/signing-continuity.json
 
       - name: Run release gate
         env:
