@@ -6,22 +6,22 @@ Run the disposable harness from the repository root:
 python3 tools/linux-services/validate.py --all
 ```
 
-The harness uses only temporary directories and loopback networking. It does not install packages, download root filesystems, modify the Termux prefix, alter service configuration, or touch user databases.
+The harness uses temporary directories, isolated database clusters and loopback networking. It does not install packages, modify the Termux prefix, alter host service configuration, or touch user databases.
 
 ## Coverage
 
 - SQLite: create/read/update, integrity check and close/reopen persistence.
-- Local API: a standard-library HTTP service bound only to `127.0.0.1`; health and CRUD endpoints; graceful stop, restart and persisted state.
-- Lifecycle: readiness, process exit and restart checks.
-- Networking: loopback binding and occupied-port conflict detection.
+- Local API: standard-library HTTP service bound only to `127.0.0.1`; health and CRUD endpoints; graceful stop, restart and persisted state.
+- Lifecycle/networking: readiness, process exit, loopback binding and occupied-port conflict detection.
 - Resource/isolation: temporary-only writes and filesystem capacity readings.
-- Debian/PRoot: optional. Supply an already prepared Debian root filesystem with `CZ_G4_DEBIAN_ROOTFS=/path/to/rootfs`; `proot` must be installed. The harness never downloads or creates a rootfs.
-- PostgreSQL: detected separately; a real isolated PostgreSQL cluster is not yet covered by this first harness.
+- PostgreSQL: when server binaries are installed and the harness runs unprivileged, create a fresh cluster under a temporary directory, start it on loopback and a dynamically allocated port, execute SQL CRUD, stop/restart and verify persistence, then stop and remove the cluster. If binaries are unavailable or execution is as root, the test reports SKIP rather than touching a system cluster.
+- Debian/PRoot: supply a prepared Debian root filesystem with `CZ_G4_DEBIAN_ROOTFS=/path/to/rootfs`; `proot` must be installed. The harness checks Debian identity, command execution, exit-code propagation and release metadata integrity. It does not download or create a rootfs.
+- CI provisions PostgreSQL tools, PRoot and a temporary Debian Bookworm minbase rootfs using debootstrap. The rootfs is isolated under the runner temporary directory and is discarded with the job.
 
 ## Result interpretation
 
-`PASS` means the exact local test ran successfully. `SKIP` means a dependency or prepared rootfs was absent; it is not a support claim. Hosted Linux results do not establish Android/arm64 support. Android acceptance requires explicit approval and a separate non-destructive run inside the actual CZ prefix.
+`PASS` means the exact local test ran successfully. `SKIP` means a required dependency or safe execution context was absent; it is not a support claim. Hosted Linux results do not establish Android/arm64 support. Android acceptance requires explicit approval and a separate non-destructive run inside the actual CZ prefix.
 
 ## Safety
 
-The API binds only to loopback. Database files, service processes and test state are temporary. No package manager or service manager is invoked. Existing projects, databases, SSH keys, package state, app identity and both Termux installations are outside the test scope.
+The API and PostgreSQL test bind only to loopback. PostgreSQL data, service processes and test state are temporary. CI provisions its disposable Debian rootfs under the runner's temporary directory. No host package database, system service manager, existing user database, project, SSH key, package state, app identity or Termux installation is modified by the validator itself.
