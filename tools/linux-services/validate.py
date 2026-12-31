@@ -152,7 +152,7 @@ def check_postgresql():
         initdb = str(bindir / "initdb")
         pg_ctl = str(bindir / "pg_ctl")
         psql = str(bindir / "psql")
-        subprocess.run([initdb, "-D", str(data), "--auth-local=trust", "--auth-host=reject",
+        subprocess.run([initdb, "-D", str(data), "--auth-local=trust", "--auth-host=trust",
                         "--no-locale", "--encoding=UTF8"], check=True, capture_output=True, text=True, timeout=60)
         options = f"-h 127.0.0.1 -p {port} -k {root}"
         def start():
