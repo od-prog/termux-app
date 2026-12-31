@@ -241,10 +241,20 @@ jobs:
           adb install -r "$apk"
           echo "APK install took $(( $(date +%s) - install_start ))s"
           adb shell pm path com.termux.dev
+
+          adb shell svc power stayon true || true
+          adb shell input keyevent KEYCODE_WAKEUP || true
+          adb shell wm dismiss-keyguard || true
+          adb shell input keyevent 82 || true
+          sleep 5
+          adb shell dumpsys power > "$RUNNER_TEMP/probe-power.txt" 2>&1 || true
+          adb shell dumpsys activity activities | grep -E 'ResumedActivity|mAwake|isSleeping|mSleeping|mWakefulness' \
+            > "$RUNNER_TEMP/probe-screen.txt" 2>&1 || true
+
           adb shell am start -W -n com.termux.dev/com.termux.app.TermuxActivity | tee "$RUNNER_TEMP/probe-launch.txt" || true
 
           prefix_ready=0
-          for attempt in $(seq 1 60); do
+          for attempt in $(seq 1 90); do
             if adb shell "run-as com.termux.dev sh -c 'test -x files/usr/bin/sh'" >/dev/null 2>&1; then
               prefix_ready=1
               break
@@ -270,6 +280,8 @@ jobs:
             ${{ runner.temp }}/probe-props.txt
             ${{ runner.temp }}/probe-activities.txt
             ${{ runner.temp }}/probe-boot-info.txt
+            ${{ runner.temp }}/probe-power.txt
+            ${{ runner.temp }}/probe-screen.txt
             ${{ runner.temp }}/probe-launch.txt
             ${{ runner.temp }}/probe-prefix.txt
           if-no-files-found: warn
