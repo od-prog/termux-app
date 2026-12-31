@@ -20,6 +20,10 @@ on:
         description: App commit the APK was built from
         required: true
         type: string
+      expected_signer_sha256:
+        description: SHA-256 fingerprint of the established CZ signing certificate
+        required: true
+        type: string
       source_ref:
         description: Pinned termux-packages revision
         required: true
@@ -95,10 +99,16 @@ jobs:
         with:
           ref: ${{ inputs.scripts_ref || github.ref }}
 
-      - name: Install APK and signature inspection tools
+      - name: Install signature inspection tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends aapt gnupg
+          sudo apt-get install -y --no-install-recommends gnupg
+      - name: Install Android APK inspection tools
+        uses: android-actions/setup-android@v3
+      - name: Install pinned Android build tools
+        run: |
+          sdkmanager --install "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
 
       - name: Verify APK source run
         env:
@@ -167,6 +177,19 @@ jobs:
           pattern: custom-prefix-apt-device-*
           merge-multiple: true
           path: device-evidence
+
+      - name: Verify established APK signing certificate
+        env:
+          EXPECTED_SIGNER_SHA256: ${{ inputs.expected_signer_sha256 }}
+        run: |
+          set -euo pipefail
+          mapfile -t aps < <(find apk-artifact -type f -name '*.apk' -print)
+          if [[ ${#aps[@]} -ne 1 ]]; then
+            echo "Expected exactly one APK, found ${#aps[@]}" >&2
+            exit 1
+          fi
+          python3 scripts/ci/verify_apk_signing_continuity.py \
+            --apk "${aps[0]}" --expected-sha256 "$EXPECTED_SIGNER_SHA256"
 
       - name: Run release gate
         env:
