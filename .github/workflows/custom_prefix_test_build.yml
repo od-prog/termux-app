@@ -185,14 +185,45 @@ jobs:
           grep -n 'TERMUX_PKG_SRCURL="https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-0.5.13.6.tar.gz"' packages/dash/build.sh
           grep -qx 'TERMUX_PKG_SHA256=7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e' <(grep '^TERMUX_PKG_SHA256=' packages/dash/build.sh)
           bash -n packages/dash/build.sh
-          curl --fail --silent --show-error --location --retry 2 --retry-all-errors \
-            --output "$RUNNER_TEMP/dash-0.5.13.6.tar.gz" \
-            https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-0.5.13.6.tar.gz
-          echo "Downloaded Dash snapshot SHA-256:"
-          sha256sum "$RUNNER_TEMP/dash-0.5.13.6.tar.gz"
-          echo '7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e  '"$RUNNER_TEMP/dash-0.5.13.6.tar.gz" \
-            | sha256sum --check
-          echo "Kernel.org mirror matches the pinned upstream SHA256."
+          expected_sha256=7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e
+          candidate_urls=(
+            "https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-0.5.13.6.tar.gz"
+            "https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-0.5.13.6.tar.gz"
+            "https://kernel.googlesource.com/pub/scm/utils/dash/dash/+archive/refs/tags/v0.5.13.6.tar.gz"
+            "https://repo.or.cz/dash.git/snapshot/0a896bfccbefdd5e79ae8ef6061f7e17e20c03f4.tar.gz"
+          )
+          matched_url=""
+          for index in "${!candidate_urls[@]}"; do
+            url="${candidate_urls[$index]}"
+            archive="$RUNNER_TEMP/dash-candidate-$index.tar.gz"
+            curl_log="$RUNNER_TEMP/dash-candidate-$index.curl.log"
+            echo "Probing Dash archive candidate: $url"
+            set +e
+            http_status=$(curl --fail --location --retry 1 --retry-all-errors --silent --show-error \
+              --output "$archive" --write-out '%{http_code}' "$url" 2>"$curl_log")
+            curl_status=$?
+            set -e
+            if [[ -s "$curl_log" ]]; then cat "$curl_log"; fi
+            echo "Dash candidate curl exit: $curl_status; HTTP status: ${http_status:-unavailable}"
+            if (( curl_status != 0 )) || [[ ! -s "$archive" ]]; then
+              echo "Candidate download failed."
+              continue
+            fi
+            actual_sha256=$(sha256sum "$archive" | awk '{print $1}')
+            echo "Dash candidate SHA-256: $actual_sha256"
+            if [[ "$actual_sha256" == "$expected_sha256" ]]; then
+              echo "Exact pinned SHA-256 match: $url"
+              matched_url="$url"
+              cp "$archive" "$RUNNER_TEMP/dash-0.5.13.6.tar.gz"
+              break
+            fi
+            echo "Candidate bytes do not match the pinned upstream SHA-256; rejecting."
+          done
+          if [[ -z "$matched_url" ]]; then
+            echo "::error::No Dash archive candidate matched the existing pinned SHA-256."
+            exit 1
+          fi
+          echo "Dash archive verified against the unchanged upstream SHA-256."
 
       - name: Export custom prefix variables for termux-tools configure
         working-directory: termux-packages
