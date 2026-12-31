@@ -27,7 +27,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: custom-prefix-test-${{ github.ref }}
+  # Keep each acceptance attempt isolated: a newer PR update must not cancel
+  # an emulator boot/test run whose diagnostics are still needed.
+  group: cz-g5-emulator-${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
   cancel-in-progress: false
 
 jobs:
@@ -654,6 +656,35 @@ jobs:
             adb shell "run-as com.termux.dev sh -c 'test -d files && printf \"private_data_dir=%s\\n\" \"\$PWD\"'" | tee "$RUNNER_TEMP/cz-private-data.txt"
             grep -q 'com.termux.dev' "$RUNNER_TEMP/cz-private-data.txt"
 
+      - name: Capture emulator state and failure diagnostics
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/cz-emulator-diagnostics"
+          out="$RUNNER_TEMP/cz-emulator-diagnostics"
+          {
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "job=$GITHUB_JOB"
+            echo "runner_name=$RUNNER_NAME"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "uname=$(uname -a)"
+            echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$out/runner-and-run-metadata.txt"
+          adb devices -l > "$out/adb-devices.txt" 2>&1
+          adb get-state > "$out/adb-state.txt" 2>&1
+          adb shell getprop > "$out/emulator-getprop.txt" 2>&1
+          adb logcat -d -v threadtime > "$out/emulator-logcat.txt" 2>&1
+          adb shell dumpsys activity > "$out/activity-dump.txt" 2>&1
+          adb shell dumpsys package com.termux.dev > "$out/package-dump.txt" 2>&1
+          adb shell appops get com.termux.dev MANAGE_EXTERNAL_STORAGE > "$out/storage-appop.txt" 2>&1
+          ps -ef > "$out/host-processes.txt" 2>&1
+          pgrep -alf 'emulator|qemu|adb' > "$out/emulator-processes.txt" 2>&1
+          df -h > "$out/host-disk.txt" 2>&1
+          echo "Diagnostic collection completed (individual commands may be unavailable if emulator never booted)."
+
       - name: Upload G5 custom-prefix emulator acceptance report
         if: always()
         uses: actions/upload-artifact@v4
@@ -671,5 +702,6 @@ jobs:
             ${{ runner.temp }}/cz-emulator-abi.txt
             ${{ runner.temp }}/cz-private-data.txt
             ${{ runner.temp }}/cz-logcat.txt
+            ${{ runner.temp }}/cz-emulator-diagnostics/**
           if-no-files-found: warn
           retention-days: 14
