@@ -159,6 +159,20 @@ jobs:
           grep -n 'TERMUX_PKG_SRCURL="https://ftp.gnu.org/gnu/nano/nano-' packages/nano/build.sh
           bash -n packages/nano/build.sh
 
+      - name: Pin libmd source to verified libbsd.freedesktop.org mirror
+        working-directory: termux-packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f packages/libmd/build.sh
+          python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py --libmd-source packages/libmd/build.sh
+          grep -n 'TERMUX_PKG_SRCURL="https://libbsd.freedesktop.org/releases/libmd-' packages/libmd/build.sh
+          grep -qx 'TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706' <(grep '^TERMUX_PKG_SHA256=' packages/libmd/build.sh)
+          bash -n packages/libmd/build.sh
+          curl --fail --silent --show-error --location --retry 2 --retry-all-errors --output /dev/null \
+            https://libbsd.freedesktop.org/releases/libmd-1.3.0.tar.xz
+          echo "Verified libmd 1.3.0 mirror reachable; upstream SHA256 remains pinned."
+
       - name: Export custom prefix variables for termux-tools configure
         working-directory: termux-packages
         shell: bash
