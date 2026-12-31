@@ -30,7 +30,7 @@ class TestRoot:
                      files={"usr/bin/demo-fixture":"#!/bin/sh\necho 1.0\n"}, executable=True)
         self.package("interrupted-fixture","1.0",postinst="#!/bin/sh\nexit 42\n")
 
-    def cmd(self, args, *, check=True, log=None, input_text=None):
+    def cmd(self, args, *, check=True, log=None, input_text=None, cwd=None):
         env=os.environ.copy(); env["DEBIAN_FRONTEND"]="noninteractive"
         p=subprocess.run(args,input=input_text,text=True,stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT,env=env)
@@ -62,7 +62,7 @@ class TestRoot:
 
     def sign_repo(self, wrong=False):
         dist=self.repo/"dists/stable"; idx=dist/"main/binary-amd64"; idx.mkdir(parents=True,exist_ok=True)
-        packages=self.cmd(["dpkg-scanpackages","--multiversion","pool","/dev/null"]).stdout.encode()
+        packages=self.cmd(["dpkg-scanpackages","--multiversion","pool","/dev/null"],cwd=self.repo).stdout.encode()
         (idx/"Packages").write_bytes(packages); (idx/"Packages.gz").write_bytes(gzip.compress(packages,mtime=0))
         date=datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S UTC")
         lines=["Origin: CZ G2 test","Label: CZ G2 test","Suite: stable","Codename: stable",
