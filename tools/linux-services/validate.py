@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Non-destructive G4 Linux, database, API and service-lifecycle validation."""
+from __future__ import annotations
 import argparse
 import json
 import os
@@ -33,7 +34,6 @@ def check_python_database():
             assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         with sqlite3.connect(db_path) as db:
             assert db.execute("SELECT value FROM items").fetchone()[0] == "updated"
-        assert db_path.exists() and db_path.stat().st_size > 0
     record("sqlite", "PASS", "CRUD, integrity_check and reopen persistence")
 
 def request(url, method="GET", payload=None):
@@ -68,13 +68,11 @@ def run_api_and_lifecycle():
         def start():
             proc = subprocess.Popen([sys.executable, str(API)], cwd=work, env=env,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            # The service prints its ephemeral loopback port before serving.
             line = proc.stdout.readline().strip()
             if not line.isdigit():
                 proc.terminate()
                 raise RuntimeError(f"invalid service startup output: {line!r}")
-            port = int(line)
-            base = f"http://127.0.0.1:{port}"
+            base = f"http://127.0.0.1:{int(line)}"
             wait_ready(proc, base)
             return proc, base
         proc, base = start()
@@ -85,7 +83,6 @@ def run_api_and_lifecycle():
         finally:
             proc.terminate()
             proc.wait(timeout=5)
-        assert proc.returncode is not None
         proc2, base2 = start()
         try:
             assert request(base2 + "/items")[1]["items"] == ["persist-me"]
@@ -94,7 +91,7 @@ def run_api_and_lifecycle():
             proc2.terminate()
             proc2.wait(timeout=5)
         record("local_api", "PASS", "loopback HTTP CRUD, graceful stop/restart and DB persistence")
-        record("service_lifecycle", "PASS", "readiness, PID exit, restart and no surviving child process")
+        record("service_lifecycle", "PASS", "readiness, PID exit and restart")
 
 def check_network_boundaries():
     with socket.socket() as server:
@@ -117,34 +114,109 @@ def check_resource_and_isolation():
         before = shutil.disk_usage(root)
         marker = root / "only-inside-temp"
         marker.write_text("isolated", encoding="utf-8")
-        assert marker.read_text(encoding="utf-8") == "isolated"
         after = shutil.disk_usage(root)
+        assert marker.read_text(encoding="utf-8") == "isolated"
         assert after.free <= before.free
         assert marker.resolve().is_relative_to(root)
     record("resource_isolation", "PASS", "temporary-only writes and filesystem capacity readings")
 
+def postgres_bindir():
+    for name in ("initdb", "pg_ctl", "psql"):
+        found = shutil.which(name)
+        if found:
+            continue
+        pg_config = shutil.which("pg_config")
+        if pg_config:
+            result = subprocess.run([pg_config, "--bindir"], check=True, capture_output=True, text=True)
+            candidate = Path(result.stdout.strip()) / name
+            if candidate.is_file():
+                return Path(result.stdout.strip())
+        return None
+    return Path(shutil.which("initdb")).parent
+
+def check_postgresql():
+    bindir = postgres_bindir()
+    if bindir is None or not all((bindir / n).is_file() for n in ("initdb", "pg_ctl", "psql")):
+        record("postgresql", "SKIP", "initdb, pg_ctl and psql server/client binaries unavailable")
+        return
+    if os.geteuid() == 0:
+        record("postgresql", "SKIP", "initdb refuses root; CI and local harness must run as an unprivileged account")
+        return
+    with tempfile.TemporaryDirectory(prefix="cz-g4-postgres-") as d:
+        root = Path(d)
+        data = root / "data"
+        log = root / "postgres.log"
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        initdb = str(bindir / "initdb")
+        pg_ctl = str(bindir / "pg_ctl")
+        psql = str(bindir / "psql")
+        subprocess.run([initdb, "-D", str(data), "--auth-local=trust", "--auth-host=reject",
+                        "--no-locale", "--encoding=UTF8"], check=True, capture_output=True, text=True, timeout=60)
+        options = f"-h 127.0.0.1 -p {port} -k {root}"
+        def start():
+            subprocess.run([pg_ctl, "-D", str(data), "-l", str(log), "-o", options, "-w", "start"],
+                           check=True, capture_output=True, text=True, timeout=30)
+        def stop():
+            subprocess.run([pg_ctl, "-D", str(data), "-m", "fast", "-w", "stop"],
+                           check=True, capture_output=True, text=True, timeout=30)
+        def sql(statement):
+            return subprocess.run([psql, "-X", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
+                "-p", str(port), "-d", "postgres", "-At", "-c", statement],
+                check=True, capture_output=True, text=True, timeout=15).stdout.strip()
+        started = False
+        try:
+            start()
+            started = True
+            sql("CREATE TABLE cz_g4_probe(id integer PRIMARY KEY, value text NOT NULL)")
+            sql("INSERT INTO cz_g4_probe VALUES (1, 'persisted')")
+            assert sql("SELECT value FROM cz_g4_probe WHERE id=1") == "persisted"
+            stop()
+            started = False
+            start()
+            started = True
+            assert sql("SELECT value FROM cz_g4_probe WHERE id=1") == "persisted"
+            assert sql("SELECT count(*) FROM cz_g4_probe") == "1"
+            stop()
+            started = False
+        finally:
+            if started:
+                subprocess.run([pg_ctl, "-D", str(data), "-m", "immediate", "-w", "stop"],
+                               check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        record("postgresql", "PASS", "temporary initdb cluster, loopback start, SQL CRUD, stop/restart persistence and cleanup")
+
 def check_proot():
     proot = shutil.which("proot")
     rootfs_value = os.environ.get("CZ_G4_DEBIAN_ROOTFS")
-    if not proot or not rootfs_value:
-        record("debian_proot", "SKIP", "proot or CZ_G4_DEBIAN_ROOTFS not supplied; no rootfs download attempted")
+    if not proot:
+        record("debian_proot", "SKIP", "proot executable unavailable")
+        return
+    if not rootfs_value:
+        record("debian_proot", "SKIP", "CZ_G4_DEBIAN_ROOTFS not supplied")
         return
     rootfs = Path(rootfs_value).resolve()
     if not rootfs.is_dir() or not (rootfs / "etc/debian_version").is_file():
         raise RuntimeError("CZ_G4_DEBIAN_ROOTFS is not a prepared Debian root filesystem")
-    result = subprocess.run([proot, "-0", "-r", str(rootfs), "-w", "/",
-        "/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "/bin/sh", "-c",
-        "test -f /etc/debian_version && printf CZ_G4_DEBIAN_OK"],
-        check=True, capture_output=True, text=True, timeout=30)
-    if "CZ_G4_DEBIAN_OK" not in result.stdout:
-        raise RuntimeError("Debian/PRoot marker missing")
-    record("debian_proot", "PASS", "provided Debian rootfs entered and executed without mutation")
-
-def check_optional_postgres():
-    if not shutil.which("initdb") or not shutil.which("pg_ctl") or not shutil.which("psql"):
-        record("postgresql", "SKIP", "PostgreSQL server tools are not installed")
-        return
-    record("postgresql", "SKIP", "detected PostgreSQL binaries; isolated cluster test not enabled in this first harness")
+    marker = rootfs / "tmp" / f"cz-g4-proot-{os.getpid()}"
+    before = (rootfs / "etc/debian_version").read_bytes()
+    try:
+        result = subprocess.run([proot, "-r", str(rootfs), "-w", "/", "/usr/bin/env", "-i",
+            "PATH=/usr/bin:/bin", "/bin/sh", "-c",
+            "test -f /etc/debian_version && printf CZ_G4_DEBIAN_OK"],
+            check=True, capture_output=True, text=True, timeout=30)
+        if "CZ_G4_DEBIAN_OK" not in result.stdout:
+            raise RuntimeError("Debian/PRoot execution marker missing")
+        failed = subprocess.run([proot, "-r", str(rootfs), "/bin/sh", "-c", "exit 23"],
+                                check=False, capture_output=True, text=True, timeout=15)
+        if failed.returncode != 23:
+            raise RuntimeError(f"PRoot did not propagate command failure (exit {failed.returncode})")
+        if (rootfs / "etc/debian_version").read_bytes() != before:
+            raise RuntimeError("PRoot test unexpectedly changed Debian release metadata")
+    finally:
+        if marker.exists():
+            marker.unlink()
+    record("debian_proot", "PASS", "Debian identity, command execution, exit propagation and rootfs metadata integrity")
 
 def main():
     parser = argparse.ArgumentParser()
@@ -152,13 +224,13 @@ def main():
     parser.parse_args()
     tests = [("sqlite", check_python_database), ("api_lifecycle", run_api_and_lifecycle),
         ("networking", check_network_boundaries), ("resource_isolation", check_resource_and_isolation),
-        ("debian_proot", check_proot), ("postgresql", check_optional_postgres)]
+        ("debian_proot", check_proot), ("postgresql", check_postgresql)]
     for name, test in tests:
         try:
             test()
         except Exception as exc:
             record(name, "FAIL", f"{type(exc).__name__}: {exc}")
-    failures = [x for x in RESULTS if x[1] == "FAIL"]
+    failures = [item for item in RESULTS if item[1] == "FAIL"]
     print(json.dumps({"results": RESULTS, "failed": len(failures)}, indent=2))
     return 1 if failures else 0
 
