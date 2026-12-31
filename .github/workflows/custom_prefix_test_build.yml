@@ -235,7 +235,7 @@ jobs:
 
           build_file = pathlib.Path("packages/dash/build.sh")
           source = build_file.read_text()
-          old_url = "https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-0.5.13.6.tar.gz"
+          old_url = "https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"
           new_url = sys.argv[1]
           if source.count(old_url) != 1:
               raise SystemExit("Expected exactly one patched Dash source URL; refusing URL rewrite")
