@@ -565,7 +565,9 @@ jobs:
           set -euo pipefail
           test -s custom-prefix-artifact/termux-packages/output/bootstrap-aarch64.zip
           install -D custom-prefix-artifact/termux-packages/output/bootstrap-aarch64.zip app/src/main/cpp/bootstrap-aarch64.zip
-          sha256sum -c custom-prefix-artifact/termux-app/bootstrap-aarch64.sha256 --ignore-missing || true
+          expected="$(awk '{print $1}' custom-prefix-artifact/termux-app/bootstrap-aarch64.sha256)"
+          actual="$(shasum -a 256 app/src/main/cpp/bootstrap-aarch64.zip | awk '{print $1}')"
+          test -n "$expected" && test "$expected" = "$actual"
           test -s app/src/main/cpp/bootstrap-aarch64.zip
 
       - name: Set up Java 17
@@ -587,7 +589,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          uname -m
+          test "$(uname -m)" = arm64
           grep -qx 'application_id=com.termux.dev' custom-prefix-build-info.txt
           grep -qx 'termux_prefix=/data/data/com.termux.dev/files/usr' custom-prefix-build-info.txt
           grep -qx 'bootstrap_arch=aarch64' custom-prefix-build-info.txt
@@ -609,6 +611,8 @@ jobs:
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/cz-apk-badging.txt"
             grep -q "package: name='com.termux.dev'" "$RUNNER_TEMP/cz-apk-badging.txt"
             grep -q "application-label:'CZ'" "$RUNNER_TEMP/cz-apk-badging.txt"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump resources "$APK" > "$RUNNER_TEMP/cz-apk-resources.txt"
+            grep -qF '/data/data/com.termux.dev/files/usr' "$RUNNER_TEMP/cz-apk-resources.txt"
             adb install "$APK"
             adb shell pm path com.termux.dev | tee "$RUNNER_TEMP/installed-apk-path.txt"
             grep -q 'package:/data/app/' "$RUNNER_TEMP/installed-apk-path.txt"
@@ -619,6 +623,13 @@ jobs:
             grep -qi 'allow' "$RUNNER_TEMP/cz-storage-appop.txt"
             adb shell pm grant com.termux.dev android.permission.READ_EXTERNAL_STORAGE || true
             adb shell pm grant com.termux.dev android.permission.WRITE_EXTERNAL_STORAGE || true
+            adb shell am start -n com.termux.dev/com.termux.app.TermuxActivity
+            for attempt in $(seq 1 180); do
+              if adb shell run-as com.termux.dev sh -c 'test -x files/usr/bin/sh' >/dev/null 2>&1; then break; fi
+              sleep 2
+            done
+            adb shell run-as com.termux.dev sh -c 'test -x files/usr/bin/sh && printf "prefix=/data/data/com.termux.dev/files/usr\\n"' | tee "$RUNNER_TEMP/cz-prefix-check.txt"
+            grep -qF 'prefix=/data/data/com.termux.dev/files/usr' "$RUNNER_TEMP/cz-prefix-check.txt"
             ./gradlew --no-daemon :terminal-emulator:connectedDebugAndroidTest :app:connectedDebugAndroidTest
             adb shell run-as com.termux.dev sh -c 'test -d files && printf "private_data_dir=%s\\n" "$PWD"' | tee "$RUNNER_TEMP/cz-private-data.txt"
             grep -q 'com.termux.dev' "$RUNNER_TEMP/cz-private-data.txt"
