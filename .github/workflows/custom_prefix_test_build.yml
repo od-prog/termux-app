@@ -182,12 +182,12 @@ jobs:
           set -euo pipefail
           test -f packages/dash/build.sh
           python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py --dash-source packages/dash/build.sh
-          grep -n 'TERMUX_PKG_SRCURL="https://repo.or.cz/dash.git/snapshot/0a896bfccbefdd5e79ae8ef6061f7e17e20c03f4.tar.gz"' packages/dash/build.sh
+          grep -n 'TERMUX_PKG_SRCURL="https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"' packages/dash/build.sh
           grep -qx 'TERMUX_PKG_SHA256=7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e' <(grep '^TERMUX_PKG_SHA256=' packages/dash/build.sh)
           bash -n packages/dash/build.sh
           curl --fail --silent --show-error --location --retry 2 --retry-all-errors \
             --output "$RUNNER_TEMP/dash-0.5.13.6.tar.gz" \
-            https://repo.or.cz/dash.git/snapshot/0a896bfccbefdd5e79ae8ef6061f7e17e20c03f4.tar.gz
+            https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz
           echo '7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e  '"$RUNNER_TEMP/dash-0.5.13.6.tar.gz" \
             | sha256sum --check --status
           echo "Mirrored Dash snapshot matches the pinned upstream SHA256."
