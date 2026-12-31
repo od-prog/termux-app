@@ -5,6 +5,11 @@ on:
     paths:
       - "scripts/ci/run_custom_prefix_apt_lifecycle_harness.py"
       - ".github/workflows/g2-isolated-apt-lifecycle.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - "scripts/ci/run_custom_prefix_apt_lifecycle_harness.py"
+      - ".github/workflows/g2-isolated-apt-lifecycle.yml"
   workflow_dispatch:
 
 permissions:
