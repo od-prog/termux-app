@@ -97,7 +97,8 @@ def safe_members(tar: tarfile.TarFile) -> list[tarfile.TarInfo]:
     for member in members:
         name = member.name.rstrip("/")
         path = PurePosixPath(name)
-        if not name or path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raw_parts = name.split("/")
+        if not name or path.is_absolute() or any(part in ("", ".", "..") for part in raw_parts):
             raise ValueError(f"unsafe archive path: {member.name!r}")
         if path.parts[0] not in ("usr", "home", "metadata.json", MANIFEST):
             raise ValueError(f"unexpected top-level archive path: {member.name!r}")
