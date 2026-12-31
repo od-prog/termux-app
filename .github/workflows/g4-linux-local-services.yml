@@ -1,0 +1,60 @@
+name: G4 Linux and local services validation
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'tools/linux-services/**'
+      - 'docs/g4-linux-local-services.md'
+      - '.github/workflows/g4-linux-local-services.yml'
+  push:
+    branches: ["**"]
+    paths:
+      - 'tools/linux-services/**'
+      - 'docs/g4-linux-local-services.md'
+      - '.github/workflows/g4-linux-local-services.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: g4-services-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux-services:
+    name: Disposable Linux and local services
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install isolated test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql postgresql-client libpq-dev debootstrap build-essential libarchive-dev libtalloc-dev pkg-config git
+      - name: Build pinned upstream PRoot
+        run: |
+          source_dir="$RUNNER_TEMP/proot-src"
+          git clone --depth 1 --branch v5.5.0 https://github.com/proot-me/proot.git "$source_dir"
+          actual="$(git -C "$source_dir" rev-parse HEAD)"
+          expected="25dc6a3134891f98a79f57ce1c2c1b23ff15cad1"
+          test "$actual" = "$expected"
+          make -C "$source_dir/src" loader.elf build.h
+          make -C "$source_dir/src" proot
+          test -x "$source_dir/src/proot"
+          "$source_dir/src/proot" --version
+          echo "CZ_G4_PROOT_BIN=$source_dir/src/proot" >> "$GITHUB_ENV"
+
+      - name: Prepare disposable Debian root filesystem
+        run: |
+          rootfs="$RUNNER_TEMP/cz-g4-debian-rootfs"
+          sudo debootstrap --variant=minbase bookworm "$rootfs" http://deb.debian.org/debian
+          sudo chown -R "$USER":"$USER" "$rootfs"
+          echo "CZ_G4_DEBIAN_ROOTFS=$rootfs" >> "$GITHUB_ENV"
+      - name: Run isolated service, PostgreSQL and Debian/PRoot tests
+        run: python3 tools/linux-services/validate.py --all
