@@ -3,8 +3,7 @@ name: G5 TCG emulator probe
 on:
   push:
     branches:
-      - scratch/g5-tcg-emulator-probe
-  workflow_dispatch:
+      - scratch/g5-tcg-emulator-probe-26\r\n  workflow_dispatch:
 
 permissions:
   contents: read
