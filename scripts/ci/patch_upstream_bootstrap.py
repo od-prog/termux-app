@@ -176,7 +176,7 @@ def patch_termux_exec_prefix(source: str) -> str:
 
 def patch_dash_source(source: str) -> str:
     old = 'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"'
-    new = 'TERMUX_PKG_SRCURL="https://repo.or.cz/dash.git/snapshot/0a896bfccbefdd5e79ae8ef6061f7e17e20c03f4.tar.gz"'
+    new = 'TERMUX_PKG_SRCURL="https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"'
     expected_sha = "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
     if source.count(old) != 1:
         raise SystemExit("Expected exactly one pinned Dash kernel.org snapshot URL; upstream drift or an already-applied mirror patch was detected.")
