@@ -51,7 +51,10 @@ jobs:
 
   emulator-tests:
     name: Disposable Android API 35 integration tests
-    runs-on: ubuntu-latest
+    # The previous Linux VM exposed no KVM device, so the emulator runner
+    # silently fell back to software acceleration and never booted. Use an
+    # Intel macOS runner, where Android Emulator can use Hypervisor.framework.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
@@ -77,6 +80,6 @@ jobs:
         with:
           name: g5-android-emulator-test-reports
           path: |
-            **/build/outputs/androidTest-results/connected/**
-            **/build/reports/androidTests/connected/**
+            **/build/outputs/androidTest-results/**
+            **/build/reports/androidTests/**
           if-no-files-found: warn
