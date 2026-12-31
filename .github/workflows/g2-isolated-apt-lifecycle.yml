@@ -18,6 +18,10 @@ on:
       - ".github/workflows/g2-isolated-apt-lifecycle.yml"
   workflow_dispatch:
 
+concurrency:
+  group: g2-apt-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
