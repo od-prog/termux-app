@@ -122,7 +122,7 @@ jobs:
                   "expected_sha256": exp[0] if exp else None, "matches_signed_release": ok})
               if not ok:
                   report["errors"].append(f"Index missing, HTTP failure, or signed size/hash mismatch: {path}")
-              if item["status"] == 200":
+              if item["status"] == 200:
                   downloaded_indexes[path] = item["body"]
 
           if "main/binary-aarch64/Packages" not in downloaded_indexes:
