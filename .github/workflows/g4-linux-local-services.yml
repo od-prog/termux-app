@@ -26,12 +26,22 @@ jobs:
   linux-services:
     name: Disposable Linux and local services
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Run isolated service and database tests
+      - name: Install isolated test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql postgresql-client libpq-dev proot debootstrap
+      - name: Prepare disposable Debian root filesystem
+        run: |
+          rootfs="$RUNNER_TEMP/cz-g4-debian-rootfs"
+          sudo debootstrap --variant=minbase bookworm "$rootfs" http://deb.debian.org/debian
+          sudo chown -R "$USER":"$USER" "$rootfs"
+          echo "CZ_G4_DEBIAN_ROOTFS=$rootfs" >> "$GITHUB_ENV"
+      - name: Run isolated service, PostgreSQL and Debian/PRoot tests
         run: python3 tools/linux-services/validate.py --all
