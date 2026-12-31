@@ -9,7 +9,7 @@ class EndpointPolicyTests(unittest.TestCase):
         self.assertEqual(endpoint_url("127.0.0.1:11434", 11434), "http://127.0.0.1:11434")
 
     def test_ipv6_loopback(self):
-        self.assertEqual(endpoint_url("[::1]:11434", 11434), "http://::1:11434")
+        self.assertEqual(endpoint_url("[::1]:11434", 11434), "http://[::1]:11434")
 
     def test_localhost(self):
         self.assertEqual(endpoint_url("localhost", 11434), "http://localhost:11434")
