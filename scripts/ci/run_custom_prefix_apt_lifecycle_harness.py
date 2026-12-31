@@ -137,10 +137,13 @@ class TestRoot:
                     broken.returncode!=0 and unpacked and repair.returncode==0 and configured,
                     f"initial_exit={broken.returncode}; unpacked={unpacked}; repair_exit={repair.returncode}; configured={configured}")
         dist=self.sign_repo(); packages=dist/"main/binary-amd64/Packages"
-        original=packages.read_bytes(); packages.write_bytes(original+b"\n# tampered\n")
+        compressed=packages.with_name("Packages.gz")
+        original=packages.read_bytes(); original_gz=compressed.read_bytes()
+        packages.write_bytes(original+b"\n# tampered\n")
+        compressed.write_bytes(gzip.compress(packages.read_bytes(),mtime=0))
         bad_index=self.apt("update",check=False,log="reject-tampered-packages")
         self.result("reject_tampered_packages_metadata",bad_index.returncode!=0,f"apt_exit={bad_index.returncode}")
-        packages.write_bytes(original)
+        packages.write_bytes(original); compressed.write_bytes(original_gz)
         (dist/"InRelease").unlink(missing_ok=True)
         unsigned=self.apt("update",check=False,log="reject-unsigned-release")
         self.result("reject_unsigned_release_metadata",unsigned.returncode!=0,f"apt_exit={unsigned.returncode}")
