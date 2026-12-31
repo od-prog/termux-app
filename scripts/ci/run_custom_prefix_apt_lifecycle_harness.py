@@ -33,7 +33,7 @@ class TestRoot:
     def cmd(self, args, *, check=True, log=None, input_text=None, cwd=None):
         env=os.environ.copy(); env["DEBIAN_FRONTEND"]="noninteractive"
         p=subprocess.run(args,input=input_text,text=True,stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT,env=env)
+                         stderr=subprocess.STDOUT,env=env,cwd=cwd)
         if log: (self.logs/(log+".log")).write_text(p.stdout)
         if check and p.returncode: raise Failure(f"{args}: exit {p.returncode}\n{p.stdout}")
         return p
