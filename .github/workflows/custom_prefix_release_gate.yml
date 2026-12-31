@@ -24,6 +24,10 @@ on:
         description: SHA-256 fingerprint of the established CZ signing certificate
         required: true
         type: string
+      expected_signer_sha256:
+        description: SHA-256 fingerprint of the established CZ signing certificate
+        required: true
+        type: string
       source_ref:
         description: Pinned termux-packages revision
         required: true
