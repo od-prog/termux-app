@@ -208,7 +208,7 @@ def check_proot():
             raise RuntimeError(f"PRoot Debian command failed ({result.returncode}): {result.stderr.strip()}")
         if "CZ_G4_DEBIAN_OK" not in result.stdout:
             raise RuntimeError("Debian/PRoot execution marker missing")
-        failed = subprocess.run([proot, "-r", str(rootfs), "/bin/sh", "-c", "exit 23"],
+        failed = subprocess.run([proot, "-r", str(rootfs), "-w", "/", "/bin/sh", "-c", "exit 23"],
                                 check=False, capture_output=True, text=True, timeout=15)
         if failed.returncode != 23:
             raise RuntimeError(f"PRoot did not propagate command failure (exit {failed.returncode})")
