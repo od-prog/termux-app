@@ -42,13 +42,15 @@ class TestRoot:
         params=f"Key-Type: RSA\nKey-Length: 2048\nName-Real: {name}\nExpire-Date: 0\n%no-protection\n%commit\n"
         self.cmd(["gpg","--batch","--homedir",str(home),"--generate-key"],input_text=params)
 
-    def package(self,name,version,depends="",files=None,executable=False,postinst=None):
+    def package(self,name,version,depends="",files=None,executable=False,postinst=None,preinst=None):
         build=self.base/f"build-{name}-{version}"; shutil.rmtree(build,ignore_errors=True)
         (build/"DEBIAN").mkdir(parents=True)
         control=f"Package: {name}\nVersion: {version}\nArchitecture: all\nMaintainer: CZ G2 <test@example.invalid>\n"
         if depends: control+=f"Depends: {depends}\n"
         control+="Description: Disposable G2 test fixture\n"
         (build/"DEBIAN/control").write_text(control)
+        if preinst:
+            (build/"DEBIAN/preinst").write_text(preinst); (build/"DEBIAN/preinst").chmod(0o755)
         if postinst:
             (build/"DEBIAN/postinst").write_text(postinst); (build/"DEBIAN/postinst").chmod(0o755)
         for name_,content in (files or {}).items():
@@ -142,6 +144,40 @@ class TestRoot:
         self.sign_repo(wrong=True)
         invalid=self.apt("update",check=False,log="reject-invalid-signature")
         self.result("reject_invalid_signature",invalid.returncode!=0,f"apt_exit={invalid.returncode}")
+
+        # A validly signed index must not make altered archive bytes acceptable.
+        self.package("tamper-fixture","1.0",files={"usr/share/g2/tamper-fixture":"original\\n"})
+        self.sign_repo(); self.apt("update",log="update-tamper-archive")
+        archive=self.repo/"pool/main/tamper-fixture_1.0_all.deb"
+        archive_bytes=archive.read_bytes()
+        archive.write_bytes(archive_bytes[:-1] + bytes([archive_bytes[-1] ^ 0x01]))
+        tampered=self.apt("install","-y","tamper-fixture=1.0",check=False,log="reject-tampered-archive")
+        not_installed=self.version("tamper-fixture")==""
+        self.result("reject_tampered_archive_bytes",tampered.returncode!=0 and not_installed,
+                    f"apt_exit={tampered.returncode}; package_absent={not_installed}")
+        archive.write_bytes(archive_bytes)
+
+        # Exercise a failure during dpkg's unpack phase, then recover with a
+        # corrected fixture archive in the same disposable dpkg database.
+        self.package("unpack-fixture","1.0",preinst="#!/bin/sh\\nexit 42\\n")
+        broken_archive=self.repo/"pool/main/unpack-fixture_1.0_all.deb"
+        first_unpack=self.cmd(["dpkg","--root",str(self.root),"--admindir",str(self.root/"var/lib/dpkg"),
+            "--log",str(self.root/"var/log/dpkg.log"),"--force-script-chrootless","--unpack",str(broken_archive)],
+            check=False,log="interrupted-unpack")
+        failed_state=self.cmd(["dpkg-query","--admindir",str(self.root/"var/lib/dpkg"),"-W",
+            "-f=$"+"{Status}","unpack-fixture"],check=False).stdout.strip()
+        self.package("unpack-fixture","1.0",files={"usr/share/g2/unpack-fixture":"recovered\\n"})
+        repaired_archive=self.repo/"pool/main/unpack-fixture_1.0_all.deb"
+        second_unpack=self.cmd(["dpkg","--root",str(self.root),"--admindir",str(self.root/"var/lib/dpkg"),
+            "--log",str(self.root/"var/log/dpkg.log"),"--force-script-chrootless","--unpack",str(repaired_archive)],
+            check=False,log="retry-unpack")
+        configure=self.cmd(["dpkg","--root",str(self.root),"--admindir",str(self.root/"var/lib/dpkg"),
+            "--log",str(self.root/"var/log/dpkg.log"),"--force-script-chrootless","--configure","unpack-fixture"],
+            check=False,log="configure-after-unpack")
+        recovered=self.version("unpack-fixture")=="1.0" and (self.root/"usr/share/g2/unpack-fixture").is_file()
+        self.result("interrupted_unpack_recovery",first_unpack.returncode!=0 and second_unpack.returncode==0
+                    and configure.returncode==0 and recovered,
+                    f"initial_exit={first_unpack.returncode}; initial_status={failed_state}; retry_exit={second_unpack.returncode}; configure_exit={configure.returncode}; recovered={recovered}")
 
     def write_report(self):
         report={"schema":1,"result":"PASS" if self.results and all(x["result"]=="PASS" for x in self.results) else "FAIL",
