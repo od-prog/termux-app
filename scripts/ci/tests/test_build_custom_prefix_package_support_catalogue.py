@@ -51,7 +51,7 @@ class CatalogueTests(unittest.TestCase):
         result=build_catalogue(INDEX,evidence(),target_arch="aarch64")
         alpha=next(x for x in result["packages"] if x["package"]=="alpha")
         self.assertEqual(alpha["status"],"supported")
-        self.assertEqual(alpha["device_report_sha256"],"b"*64)
+        self.assertEqual(alpha["device_report_sha256"],evidence()["packages"]["alpha"]["device_report_sha256"])
 
     def test_incomplete_lifecycle_evidence_is_unverified(self):
         data=evidence()
