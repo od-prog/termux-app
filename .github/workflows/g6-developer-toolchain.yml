@@ -49,7 +49,7 @@ jobs:
           sudo apt-get install --yes build-essential cmake openssh-server
           sudo mkdir -p /run/sshd
       - name: Run all reproducible sample projects
-        run: sudo --preserve-env=PATH,USER,SUDO_USER python3 tools/developer-toolchain/validate.py --all
+        run: python3 tools/developer-toolchain/validate.py --all
       - name: Record toolchain versions
         if: always()
         run: |
