@@ -20,3 +20,20 @@ python3 scripts/ci/verify_apk_signing_continuity.py \
 The expected fingerprint must come from the already-established signing certificate. Never generate a replacement key to satisfy this check. A mismatch is a hard release blocker, not a reason to rotate signing keys.
 
 Hosted tests use only disposable fixture keys. They prove the verifier works, not that the user's established key is present. No device installation, upgrade, rollback or data migration is performed by this gate.
+
+## Backup and restore staging
+
+The host-side staging tool validates a snapshot before it is used for recovery. It requires the custom application identity, custom prefix, dpkg executable, dpkg status database and home directory. It records a SHA-256 inventory, preserves file modes and relative symlinks, rejects special files and path traversal, and verifies the restored tree against the manifest.
+
+```sh
+python3 tools/recovery/backup_restore.py backup \
+  --source path/to/staged-snapshot \
+  --archive cz-prefix-backup.tar.gz
+
+python3 tools/recovery/backup_restore.py restore \
+  --archive cz-prefix-backup.tar.gz \
+  --expected-sha256 BACKUP_SHA256 \
+  --destination path/to/empty-restore-test
+```
+
+This tool operates only on a staged directory and a host-side archive. It does not connect to Android, read the live app sandbox, uninstall or overwrite an app, or perform a device restore. The final Android backup/restore and rollback acceptance must be performed by the authorised device-validation workflow against a disposable or explicitly approved test target; the user's existing `com.termux.dev` data must never be used as a destructive test fixture.
