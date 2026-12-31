@@ -1,4 +1,6 @@
 import sys
+import json
+import hashlib
 from pathlib import Path
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -21,11 +23,21 @@ Filename: pool/main/x/x86-only.deb
 """
 
 def evidence():
+    commit="a"*40
+    report={
+        "result":"PASS","app_package":APP_PACKAGE,"prefix":PREFIX,"commit":commit,
+        "device":{"ro.product.cpu.abilist":"arm64-v8a,armeabi-v7a"},
+        "checks":{"apt_update":True,"apt_check":True,"installed_packages":True,
+            "binaries_executed":True,"upgrade_attempted":True,"paths_in_custom_prefix":True,
+            "no_official_repository":True,"device_test_pass":True}
+    }
+    report_hash=hashlib.sha256(json.dumps(report,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     return {
         "target":{"app_package":APP_PACKAGE,"prefix":PREFIX,"architecture":"aarch64","abi":"arm64-v8a"},
-        "repository":{"signature_verified":True,"source_commit":"a"*40},
+        "repository":{"signature_verified":True,"source_commit":commit},
         "packages":{"alpha":{"result":"PASS","checks":{name:True for name in REQUIRED_CHECKS},
-            "device_report_sha256":"b"*64,"test_run":"https://github.com/example/actions/runs/123"}}
+            "device_report":report,"device_report_sha256":report_hash,
+            "test_run":"https://github.com/od-prog/termux-app/actions/runs/123"}}
     }
 
 class CatalogueTests(unittest.TestCase):
