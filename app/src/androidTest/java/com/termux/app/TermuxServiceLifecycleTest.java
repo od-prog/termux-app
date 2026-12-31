@@ -100,8 +100,10 @@ public class TermuxServiceLifecycleTest {
         } finally {
             if (secondBound) context.unbindService(secondConnection);
             if (firstBound) context.unbindService(firstConnection);
-            // Stopping the disposable test service also terminates the short-lived failsafe shell.
-            context.stopService(intent);
+            // Do not stop the started service here. Its production onDestroy() path performs
+            // process-wide shell cleanup and can terminate the instrumentation target process.
+            // This test runs only in a disposable, wiped CI emulator, so the started service and
+            // its short-lived failsafe shell are reclaimed when the emulator job ends.
         }
     }
 }
