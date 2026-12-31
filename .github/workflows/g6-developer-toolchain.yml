@@ -39,6 +39,8 @@ jobs:
           node-version: '22'
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+      - name: Select stable Rust toolchain explicitly
+        run: rustup default stable
       - name: Set up TypeScript compiler
         run: npm install --global typescript@5.8.3
       - name: Install C/C++ build tools and OpenSSH server
