@@ -4,8 +4,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.recovery.backup_restore import create_backup, restore_backup, APP_ID, PREFIX
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "recovery"))
+from backup_restore import create_backup, restore_backup, APP_ID, PREFIX
 
 def fixture(root):
     (root/"usr/bin").mkdir(parents=True)
