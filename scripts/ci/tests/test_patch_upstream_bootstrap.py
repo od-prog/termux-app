@@ -15,6 +15,7 @@ from patch_upstream_bootstrap import (
     PATCH,
     TERMUX_EXEC_INSTALL_LICENSE_ANCHOR,
     TERMUX_TOOLS_PRE_CONFIGURE_ANCHOR,
+    patch_dash_source,
     patch_nano_source,
     patch_termux_exec_prefix,
     patch_termux_tools_env,
@@ -105,6 +106,28 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
                                      capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Refusing symlinked built-packages cleanup directory", result.stderr)
+
+    def test_patch_dash_source_uses_repo_or_cz_mirror_and_preserves_pinned_hash(self):
+        expected = "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
+        source = (
+            'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"\n'
+            f"TERMUX_PKG_SHA256={expected}\n"
+        )
+        result = patch_dash_source(source)
+        self.assertIn("https://repo.or.cz/dash.git/snapshot/0a896bfccbefdd5e79ae8ef6061f7e17e20c03f4.tar.gz", result)
+        self.assertIn(f"TERMUX_PKG_SHA256={expected}", result)
+
+    def test_patch_dash_source_refuses_checksum_drift(self):
+        source = (
+            'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"\n'
+            "TERMUX_PKG_SHA256=" + "0" * 64 + "\n"
+        )
+        with self.assertRaises(SystemExit):
+            patch_dash_source(source)
+
+    def test_patch_dash_source_refuses_unexpected_source(self):
+        with self.assertRaises(SystemExit):
+            patch_dash_source('TERMUX_PKG_SRCURL="https://example.com/dash.tar.gz"\n')
 
     def test_patch_nano_source_uses_canonical_gnu_ftp(self):
         for host in ("nano-editor.org", "www.nano-editor.org"):
