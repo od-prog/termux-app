@@ -188,9 +188,11 @@ jobs:
           curl --fail --silent --show-error --location --retry 2 --retry-all-errors \
             --output "$RUNNER_TEMP/dash-0.5.13.6.tar.gz" \
             https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz
+          echo "Downloaded Dash snapshot SHA-256:"
+          sha256sum "$RUNNER_TEMP/dash-0.5.13.6.tar.gz"
           echo '7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e  '"$RUNNER_TEMP/dash-0.5.13.6.tar.gz" \
-            | sha256sum --check --status
-          echo "Mirrored Dash snapshot matches the pinned upstream SHA256."
+            | sha256sum --check
+          echo "Kernel.org mirror matches the pinned upstream SHA256."
 
       - name: Export custom prefix variables for termux-tools configure
         working-directory: termux-packages
