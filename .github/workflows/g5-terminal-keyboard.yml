@@ -73,7 +73,14 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: ./gradlew --no-daemon :terminal-emulator:connectedDebugAndroidTest :app:connectedDebugAndroidTest
+          script: |
+            # Install the target app first, then pre-grant its legacy storage
+            # permissions. The first-run permission UI otherwise steals focus
+            # from ActivityScenario and pauses the dashboard under test.
+            ./gradlew --no-daemon :app:installDebug
+            adb shell pm grant com.termux android.permission.READ_EXTERNAL_STORAGE
+            adb shell pm grant com.termux android.permission.WRITE_EXTERNAL_STORAGE
+            ./gradlew --no-daemon :terminal-emulator:connectedDebugAndroidTest :app:connectedDebugAndroidTest
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
