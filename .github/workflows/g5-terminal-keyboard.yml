@@ -48,4 +48,3 @@ jobs:
           cache: gradle
       - name: Run terminal emulator unit tests
         run: ./gradlew --no-daemon :terminal-emulator:testDebugUnitTest :app:testDebugUnitTest
-
