@@ -174,6 +174,20 @@ def patch_termux_exec_prefix(source: str) -> str:
 
 
 
+def patch_dash_source(source: str) -> str:
+    old = 'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"'
+    new = 'TERMUX_PKG_SRCURL="https://repo.or.cz/dash.git/snapshot/0a896bfccbefdd5e79ae8ef6061f7e17e20c03f4.tar.gz"'
+    expected_sha = "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
+    if source.count(old) != 1:
+        raise SystemExit("Expected exactly one pinned Dash kernel.org snapshot URL; upstream drift or an already-applied mirror patch was detected.")
+    if source.count(f"TERMUX_PKG_SHA256={expected_sha}") != 1:
+        raise SystemExit("Pinned Dash SHA256 changed; refusing to alter the source mirror.")
+    patched = source.replace(old, new, 1)
+    if patched.count(new) != 1 or patched.count(f"TERMUX_PKG_SHA256={expected_sha}") != 1:
+        raise SystemExit("Mirrored Dash source URL or pinned SHA256 validation failed.")
+    return patched
+
+
 def patch_libmd_source(source: str) -> str:
     old = 'TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"'
     new = 'TERMUX_PKG_SRCURL="https://libbsd.freedesktop.org/releases/libmd-${TERMUX_PKG_VERSION}.tar.xz"'
@@ -188,6 +202,15 @@ def patch_libmd_source(source: str) -> str:
 
 
 def main() -> None:
+    if len(sys.argv) == 3 and sys.argv[1] == "--dash-source":
+        path = Path(sys.argv[2])
+        source = path.read_text(encoding="utf-8")
+        patched = patch_dash_source(source)
+        path.write_text(patched, encoding="utf-8")
+        print(f"Patched Dash source mirror: {path}")
+        print(f"SHA256: {hashlib.sha256(patched.encode('utf-8')).hexdigest()}")
+        return
+
     if len(sys.argv) == 3 and sys.argv[1] == "--libmd-source":
         path = Path(sys.argv[2])
         source = path.read_text(encoding="utf-8")
@@ -228,7 +251,7 @@ def main() -> None:
         raise SystemExit(
             "Usage: patch_upstream_bootstrap.py [path-to-build-bootstraps.sh] | "
             "--nano-source <nano/build.sh> | --termux-tools-env <termux-tools/build.sh> | "
-            "--termux-exec-prefix <termux-exec/build.sh> | --libmd-source <libmd/build.sh>"
+            "--termux-exec-prefix <termux-exec/build.sh> | --libmd-source <libmd/build.sh> | --dash-source <dash/build.sh>"
         )
     path = Path(sys.argv[1]) if len(sys.argv) == 2 else TARGET
     source = path.read_text(encoding="utf-8")
