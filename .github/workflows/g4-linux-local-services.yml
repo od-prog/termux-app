@@ -36,7 +36,20 @@ jobs:
       - name: Install isolated test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes postgresql postgresql-client libpq-dev proot debootstrap
+          sudo apt-get install --yes postgresql postgresql-client libpq-dev debootstrap build-essential libarchive-dev libtalloc-dev pkg-config git
+      - name: Build pinned upstream PRoot
+        run: |
+          source_dir="$RUNNER_TEMP/proot-src"
+          git clone --depth 1 --branch v5.5.0 https://github.com/proot-me/proot.git "$source_dir"
+          actual="$(git -C "$source_dir" rev-parse HEAD)"
+          expected="25dc6a3134891f98a79f57ce1c2c1b23ff15cad1"
+          test "$actual" = "$expected"
+          make -C "$source_dir/src" loader.elf build.h
+          make -C "$source_dir/src" proot
+          test -x "$source_dir/src/proot"
+          "$source_dir/src/proot" --version
+          echo "CZ_G4_PROOT_BIN=$source_dir/src/proot" >> "$GITHUB_ENV"
+
       - name: Prepare disposable Debian root filesystem
         run: |
           rootfs="$RUNNER_TEMP/cz-g4-debian-rootfs"
@@ -44,6 +57,4 @@ jobs:
           sudo chown -R "$USER":"$USER" "$rootfs"
           echo "CZ_G4_DEBIAN_ROOTFS=$rootfs" >> "$GITHUB_ENV"
       - name: Run isolated service, PostgreSQL and Debian/PRoot tests
-        env:
-          CZ_G4_PROOT_SUDO: '1'
         run: python3 tools/linux-services/validate.py --all
