@@ -11,13 +11,13 @@ permissions:
   actions: read
 
 concurrency:
-  group: g5-tcg-emulator-probe
+  group: g5-tcg-emulator-probe-26
   cancel-in-progress: true
 
 jobs:
   probe:
     name: Probe API 35 ARM64 ATD under software TCG
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       - name: Checkout probe revision
