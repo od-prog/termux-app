@@ -23,6 +23,8 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 def build_catalogue(packages_index: bytes, evidence: dict | None, *, target_arch: str) -> dict:
+    if target_arch != "aarch64":
+        raise ValueError("CZ device support catalogue currently accepts only aarch64")
     stanzas = parse_packages_index(packages_index)
     if not stanzas:
         raise ValueError("signed Packages index is empty")
@@ -59,16 +61,34 @@ def build_catalogue(packages_index: bytes, evidence: dict | None, *, target_arch
         elif item is not None:
             checks = item.get("checks") or {}
             checks_pass = all(checks.get(check) is True for check in REQUIRED_CHECKS)
-            report_hash = str(item.get("device_report_sha256", "")).lower()
-            hash_valid = bool(re.fullmatch(r"[0-9a-f]{64}", report_hash))
-            if target_valid and item.get("result") == "PASS" and checks_pass and hash_valid:
+            report = item.get("device_report") or {}
+            canonical_report = json.dumps(report, sort_keys=True, separators=(",", ":")).encode()
+            report_hash = hashlib.sha256(canonical_report).hexdigest()
+            supplied_hash = str(item.get("device_report_sha256", "")).lower()
+            device = report.get("device") or {}
+            abis = {value.strip().lower() for value in str(device.get("ro.product.cpu.abilist", "")).split(",") if value.strip()}
+            report_checks = report.get("checks") or {}
+            required_report_checks = ("apt_update", "apt_check", "installed_packages",
+                "binaries_executed", "upgrade_attempted", "paths_in_custom_prefix",
+                "no_official_repository", "device_test_pass")
+            report_valid = (
+                report.get("result") == "PASS"
+                and report.get("app_package") == APP_PACKAGE
+                and report.get("prefix") == PREFIX
+                and report.get("commit") == repo.get("source_commit")
+                and bool(abis.intersection({"arm64-v8a", "arm64", "aarch64"}))
+                and all(report_checks.get(check) is True for check in required_report_checks)
+            )
+            run_url = str(item.get("test_run", ""))
+            run_valid = run_url.startswith("https://github.com/od-prog/termux-app/actions/runs/")
+            if target_valid and report_valid and checks_pass and supplied_hash == report_hash and run_valid:
                 status = "supported"
-                reason = "All required package lifecycle checks passed on the declared CZ target"
+                reason = "Package lifecycle checks and the referenced CZ device report passed validation"
                 evidence_hash = report_hash
-                test_run = item.get("test_run")
+                test_run = run_url
             else:
                 status = "unverified"
-                reason = "Device evidence is incomplete, failed, or does not match the required CZ target"
+                reason = "Device report, package checks, provenance, or CZ target validation is incomplete"
         entries.append({
             "package": name,
             "version": version,
