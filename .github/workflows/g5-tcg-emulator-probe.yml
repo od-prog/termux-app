@@ -1,0 +1,276 @@
+name: G5 TCG emulator probe
+
+on:
+  push:
+    branches:
+      - scratch/g5-tcg-emulator-probe
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: g5-tcg-emulator-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Probe API 35 ARM64 ATD under software TCG
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Checkout probe revision
+        uses: actions/checkout@v6
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install classic emulator and API 35 AOSP ATD image
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "platform-tools" "emulator" "system-images;android-35;aosp_atd;arm64-v8a"
+          "$ANDROID_HOME/emulator/emulator" -version | head -n 5
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+
+      - name: Create disposable AVD
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd --force --name g5_tcg_api35 \
+            --package "system-images;android-35;aosp_atd;arm64-v8a" \
+            --device pixel_2
+          config="$HOME/.android/avd/g5_tcg_api35.avd/config.ini"
+          test -f "$config"
+          python3 - "$config" <<'PY'
+          from pathlib import Path
+          import sys
+
+          path = Path(sys.argv[1])
+          overrides = {
+              "hw.gpu.enabled": "yes",
+              "hw.gpu.mode": "swangle",
+              "hw.ramSize": "3072",
+              "hw.cpu.ncore": "3",
+              "disk.dataPartition.size": "6G",
+              "hw.keyboard": "yes",
+              "showDeviceFrame": "no",
+          }
+          lines = path.read_text().splitlines()
+          kept = [line for line in lines if line.split("=", 1)[0] not in overrides]
+          kept.extend(f"{key}={value}" for key, value in overrides.items())
+          path.write_text("\n".join(kept) + "\n")
+          PY
+          cat "$config"
+
+      - name: Boot API 35 ARM64 without HVF and smoke-test the APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_I_WANT_MY_TCG=yes
+
+          log="$RUNNER_TEMP/emulator.log"
+          touch "$log"
+          start_epoch="$(date +%s)"
+          emulator_pid=""
+
+          cleanup() {
+            rc=$?
+            adb logcat -d -v threadtime > "$RUNNER_TEMP/probe-logcat.txt" 2>&1 || true
+            adb shell getprop > "$RUNNER_TEMP/probe-props.txt" 2>&1 || true
+            adb shell dumpsys activity activities > "$RUNNER_TEMP/probe-activities.txt" 2>&1 || true
+            adb emu kill >/dev/null 2>&1 || true
+            if [ -n "$emulator_pid" ]; then
+              kill "$emulator_pid" >/dev/null 2>&1 || true
+            fi
+            echo "=== emulator.log tail ==="
+            tail -n 160 "$log" || true
+            exit "$rc"
+          }
+          trap cleanup EXIT
+
+          "$ANDROID_HOME/emulator/emulator" -avd g5_tcg_api35 \
+            -accel off -feature -HVF -gpu swangle \
+            -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
+            -no-metrics -camera-back none -cores 3 -memory 3072 -verbose \
+            </dev/null >"$log" 2>&1 &
+          emulator_pid=$!
+          echo "emulator_pid=$emulator_pid"
+          sleep 5
+          if ! kill -0 "$emulator_pid" 2>/dev/null; then
+            echo "Emulator exited immediately."
+            exit 1
+          fi
+
+          adb_online=0
+          for attempt in $(seq 1 120); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Emulator process exited while waiting for adb."
+              exit 1
+            fi
+            state="$(adb get-state 2>/dev/null | tr -d '\r' || true)"
+            if [ "$state" = "device" ]; then
+              adb_online=1
+              break
+            fi
+            elapsed=$(( $(date +%s) - start_epoch ))
+            if [ $((attempt % 6)) -eq 1 ]; then
+              echo "t=${elapsed}s adb_state='${state}'"
+            fi
+            sleep 5
+          done
+          if [ "$adb_online" -ne 1 ]; then
+            echo "Timed out waiting for adb."
+            exit 1
+          fi
+          echo "adb online after $(( $(date +%s) - start_epoch ))s"
+
+          abi="$(adb shell getprop ro.product.cpu.abi | tr -d '\r' || true)"
+          sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r' || true)"
+          echo "early sdk='${sdk}' abi='${abi}'"
+
+          adb root >/dev/null 2>&1 || true
+          adb wait-for-device || true
+          rooted=0
+          for attempt in $(seq 1 30); do
+            if adb shell id 2>/dev/null | grep -q 'uid=0'; then
+              rooted=1
+              break
+            fi
+            sleep 2
+          done
+          echo "rooted=${rooted}"
+          adb shell id || true
+
+          mult_before="$(adb shell getprop ro.hw_timeout_multiplier 2>/dev/null | tr -d '\r' || true)"
+          pid_before="$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)"
+          echo "before timeout multiplier='${mult_before}' system_server='${pid_before}'"
+          adb shell 'setprop ro.hw_timeout_multiplier 10' || true
+          mult_after="$(adb shell getprop ro.hw_timeout_multiplier 2>/dev/null | tr -d '\r' || true)"
+          pid_after="$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)"
+          echo "after timeout multiplier='${mult_after}' system_server='${pid_after}'"
+          if [ -n "$pid_after" ] && [ "$pid_after" = "$pid_before" ] && [ "$mult_before" != "$mult_after" ]; then
+            echo "Restarting framework so it reads the new timeout multiplier."
+            adb shell 'stop; setprop sys.boot_completed 0; start' || true
+          fi
+
+          if [ "$rooted" -eq 1 ]; then
+            adb unroot >/dev/null 2>&1 || true
+            adb wait-for-device || true
+            for attempt in $(seq 1 30); do
+              if adb shell id 2>/dev/null | grep -q 'uid=2000'; then break; fi
+              sleep 2
+            done
+            adb shell id || true
+          fi
+
+          booted=0
+          stable_checks=0
+          last_pid=""
+          for attempt in $(seq 1 240); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Emulator process exited during boot."
+              exit 1
+            fi
+            boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            ss_pid="$(adb shell pidof system_server 2>/dev/null | tr -d '\r' || true)"
+            elapsed=$(( $(date +%s) - start_epoch ))
+            if [ $((attempt % 3)) -eq 1 ]; then
+              echo "t=${elapsed}s boot='${boot}' system_server='${ss_pid}' stable=${stable_checks}"
+            fi
+            if [ "$boot" = "1" ] && [ -n "$ss_pid" ]; then
+              if [ "$ss_pid" = "$last_pid" ]; then
+                stable_checks=$((stable_checks + 1))
+              else
+                stable_checks=1
+                last_pid="$ss_pid"
+              fi
+              if [ "$stable_checks" -ge 6 ]; then
+                if adb shell pm path android 2>/dev/null | grep -q '^package:'; then
+                  booted=1
+                  break
+                fi
+              fi
+            else
+              stable_checks=0
+            fi
+            sleep 10
+          done
+          if [ "$booted" -ne 1 ]; then
+            echo "API 35 emulator did not reach a stable booted state."
+            exit 1
+          fi
+          echo "Stable boot completed after $(( $(date +%s) - start_epoch ))s"
+
+          {
+            echo "api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+            echo "abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+            echo "flavor=$(adb shell getprop ro.build.flavor | tr -d '\r')"
+            echo "build_type=$(adb shell getprop ro.build.type | tr -d '\r')"
+            echo "timeout_multiplier=$(adb shell getprop ro.hw_timeout_multiplier | tr -d '\r')"
+            echo "system_server_pid=$(adb shell pidof system_server | tr -d '\r')"
+            echo "boot_completed=$(adb shell getprop sys.boot_completed | tr -d '\r')"
+            echo "shell_id=$(adb shell id)"
+          } | tee "$RUNNER_TEMP/probe-boot-info.txt"
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "35"
+          test "$(adb shell getprop ro.product.cpu.abi | tr -d '\r')" = "arm64-v8a"
+
+          artifact_name="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/52940570603/artifacts" \
+            --jq '.artifacts[] | select(.name | startswith("termux-custom-prefix-arm64-")) | .name' | head -n 1)"
+          test -n "$artifact_name"
+          echo "Downloading artifact $artifact_name"
+          rm -rf probe-artifact
+          gh run download 52940570603 --repo "$GITHUB_REPOSITORY" --name "$artifact_name" --dir probe-artifact
+          apk="$(find probe-artifact -type f -name '*arm64-v8a.apk' -print -quit)"
+          test -n "$apk"
+          ls -lh "$apk"
+          install_start="$(date +%s)"
+          adb install -r "$apk"
+          echo "APK install took $(( $(date +%s) - install_start ))s"
+          adb shell pm path com.termux.dev
+          adb shell am start -W -n com.termux.dev/com.termux.app.TermuxActivity | tee "$RUNNER_TEMP/probe-launch.txt" || true
+
+          prefix_ready=0
+          for attempt in $(seq 1 60); do
+            if adb shell "run-as com.termux.dev sh -c 'test -x files/usr/bin/sh'" >/dev/null 2>&1; then
+              prefix_ready=1
+              break
+            fi
+            sleep 10
+          done
+          if [ "$prefix_ready" -ne 1 ]; then
+            echo "Termux bootstrap prefix did not become ready."
+            exit 1
+          fi
+          adb shell "run-as com.termux.dev sh -c 'test -x files/usr/bin/sh && printf \"prefix=%s\\n\" \"\$PWD\"'" \
+            | tee "$RUNNER_TEMP/probe-prefix.txt"
+          echo "TCG emulator probe succeeded after $(( $(date +%s) - start_epoch ))s total."
+
+      - name: Upload probe diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g5-tcg-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/probe-logcat.txt
+            ${{ runner.temp }}/probe-props.txt
+            ${{ runner.temp }}/probe-activities.txt
+            ${{ runner.temp }}/probe-boot-info.txt
+            ${{ runner.temp }}/probe-launch.txt
+            ${{ runner.temp }}/probe-prefix.txt
+          if-no-files-found: warn
+          retention-days: 7
