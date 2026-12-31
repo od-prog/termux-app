@@ -30,11 +30,9 @@ jobs:
       - name: Run verifier unit tests
         run: python3 -m unittest discover -s scripts/ci/tests -p 'test_verify_apk_signing_continuity.py' -v
       - name: Install Android APK inspection tools
-        uses: android-actions/setup-android@v3
-      - name: Install pinned Android build tools
         run: |
-          sdkmanager --install "build-tools;35.0.0"
-          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends apksigner aapt zip default-jdk-headless
       - name: Create disposable signed APK fixture
         run: |
           mkdir -p "$RUNNER_TEMP/apk-fixture"
