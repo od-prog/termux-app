@@ -33,7 +33,8 @@ def endpoint_url(value: str, default_port: int) -> str:
     port = parsed.port or default_port
     if not 1 <= port <= 65535:
         raise ValueError("invalid endpoint port")
-    return f"http://{host}:{port}"
+    display_host = f"[{host}]" if ":" in host else host
+    return f"http://{display_host}:{port}"
 
 def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     request = urllib.request.Request(url.rstrip("/") + path, headers={"Accept": "application/json"})
