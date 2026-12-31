@@ -1,4 +1,4 @@
-# G6 — Developer toolchain validation
+# G3 — Developer toolchain validation
 
 ## Objective
 
@@ -46,14 +46,14 @@ After CI passes, a separate non-destructive CZ device run must:
 
 ## Acceptance gates
 
-- [ ] G6.1 Python sample tests pass.
-- [ ] G6.2 JavaScript and strict TypeScript sample tests pass.
-- [ ] G6.3 Rust sample builds and tests pass.
-- [ ] G6.4 C/C++ sample builds and CTest passes.
-- [ ] G6.5 Git init/commit/push/clone workflow passes.
-- [ ] G6.6 SSH key/client checks and authenticated loopback server pass.
-- [ ] G6.7 All seven suites pass in clean Linux CI.
-- [ ] G6.8 All seven suites pass inside CZ on Android/arm64 with evidence.
+- [ ] G3.1 Python sample tests pass.
+- [ ] G3.2 JavaScript and strict TypeScript sample tests pass.
+- [ ] G3.3 Rust sample builds and tests pass.
+- [ ] G3.4 C/C++ sample builds and CTest passes.
+- [ ] G3.5 Git init/commit/push/clone workflow passes.
+- [ ] G3.6 SSH key/client checks and authenticated loopback server pass.
+- [ ] G3.7 All seven suites pass in clean Linux CI.
+- [ ] G3.8 All seven suites pass inside CZ on Android/arm64 with evidence.
 
-G6 remains IN PROGRESS until G6.8 is complete. CI success alone does not
+G6 remains IN PROGRESS until G3.8 is complete. CI success alone does not
 establish an Android/Termux support claim.
