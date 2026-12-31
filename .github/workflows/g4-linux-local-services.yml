@@ -1,0 +1,37 @@
+name: G4 Linux and local services validation
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'tools/linux-services/**'
+      - 'docs/g4-linux-local-services.md'
+      - '.github/workflows/g4-linux-local-services.yml'
+  push:
+    branches: ["**"]
+    paths:
+      - 'tools/linux-services/**'
+      - 'docs/g4-linux-local-services.md'
+      - '.github/workflows/g4-linux-local-services.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: g4-services-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux-services:
+    name: Disposable Linux and local services
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Run isolated service and database tests
+        run: python3 tools/linux-services/validate.py --all
