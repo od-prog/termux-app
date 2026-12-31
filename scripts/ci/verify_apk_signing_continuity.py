@@ -2,6 +2,8 @@
 """Verify APK v1/v2/v3 signatures and enforce signer-certificate continuity."""
 from __future__ import annotations
 import argparse
+import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -32,6 +34,7 @@ def main() -> int:
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--expected-sha256", required=True,
         help="SHA-256 fingerprint of the established CZ signing certificate (hex, colons optional)")
+    parser.add_argument("--report", type=Path, help="Optional JSON report destination")
     args = parser.parse_args()
     expected = args.expected_sha256.replace(":", "").lower()
     if not re.fullmatch(r"[0-9a-f]{64}", expected):
@@ -44,7 +47,17 @@ def main() -> int:
     if actual != expected:
         print(f"ERROR: APK signer changed: actual={actual}; expected={expected}", file=sys.stderr)
         return 1
-    print(f"PASS: APK signature valid; established signer SHA-256={actual}")
+    report = {
+        "schema": 1,
+        "result": "PASS",
+        "apk": str(args.apk),
+        "apk_sha256": hashlib.sha256(args.apk.read_bytes()).hexdigest(),
+        "signer_certificate_sha256": actual,
+    }
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
     return 0
 
 if __name__ == "__main__":
