@@ -92,9 +92,13 @@ def ssh_loopback_test(root, private, sshd):
     except KeyError:
         print("SSH server round-trip: SKIPPED (no local account)")
         return
+    # sshd drops privileges before reading AuthorizedKeysFile. The temporary
+    # directory and public-key file must therefore be traversable/readable by
+    # the selected test account; the private key remains mode 0600.
+    root.chmod(0o755)
     authorized = root / "authorized_keys"
     authorized.write_text(private.with_name(private.name + ".pub").read_text(encoding="utf-8"), encoding="utf-8")
-    authorized.chmod(0o600)
+    authorized.chmod(0o644)
     host_key = root / "host_ed25519"
     run("SSH / create disposable host key", ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(host_key)])
     with socket.socket() as probe:
