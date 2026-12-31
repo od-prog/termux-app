@@ -1,0 +1,1 @@
+Run all seven isolated sample suites from the repository root with:\n\n    python3 tools/developer-toolchain/validate.py --all\n\nAll generated build output, Git repositories, SSH keys and SSH server configuration are temporary. See docs/g6-developer-toolchain.md for scope and Android acceptance requirements.\n
