@@ -41,7 +41,7 @@ jobs:
           keytool -genkeypair -keystore "$RUNNER_TEMP/fixture.jks" -storepass changeit \
             -keypass changeit -alias fixture -keyalg RSA -keysize 2048 -validity 2 \
             -dname "CN=CZ Disposable CI Fixture"
-          apksigner sign --ks "$RUNNER_TEMP/fixture.jks" --ks-pass pass:changeit \
+          apksigner sign --min-sdk-version 21 --ks "$RUNNER_TEMP/fixture.jks" --ks-pass pass:changeit \
             --key-pass pass:changeit --out "$RUNNER_TEMP/cz-fixture-signed.apk" "$RUNNER_TEMP/cz-fixture.apk"
       - name: Verify matching and mismatched fingerprints
         run: |
