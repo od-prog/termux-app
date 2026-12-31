@@ -41,19 +41,7 @@ jobs:
             <application android:hasCode="false" />
           </manifest>
           XML
-          framework="$(dpkg -L android-framework-res | grep '/framework-res.apk
-      - name: Verify matching and mismatched fingerprints
-        run: |
-          digest="$(apksigner verify --print-certs "$RUNNER_TEMP/cz-fixture-signed.apk" | \
-            sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr -d ':')"
-          python3 scripts/ci/verify_apk_signing_continuity.py \
-            --apk "$RUNNER_TEMP/cz-fixture-signed.apk" --expected-sha256 "$digest"
-          if python3 scripts/ci/verify_apk_signing_continuity.py \
-            --apk "$RUNNER_TEMP/cz-fixture-signed.apk" --expected-sha256 "$(printf '0%.0s' {1..64})"; then
-            echo "Verifier accepted a mismatched signing certificate" >&2
-            exit 1
-          fi
- | head -n1)"
+          framework="$(dpkg -L android-framework-res | grep -E '/framework-res\.apk$' | head -n1)"
           test -n "$framework"
           aapt package -f -M "$RUNNER_TEMP/AndroidManifest.xml" -I "$framework" -F "$RUNNER_TEMP/cz-fixture.apk"
           keytool -genkeypair -keystore "$RUNNER_TEMP/fixture.jks" -storepass changeit \
