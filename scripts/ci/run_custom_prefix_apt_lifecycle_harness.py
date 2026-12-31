@@ -67,7 +67,7 @@ class TestRoot:
         (idx/"Packages").write_bytes(packages); (idx/"Packages.gz").write_bytes(gzip.compress(packages,mtime=0))
         date=datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S UTC")
         lines=["Origin: CZ G2 test","Label: CZ G2 test","Suite: stable","Codename: stable",
-               "Architectures: amd64 all","Components: main",f"Date: {date}","Acquire-By-Hash: yes","SHA256:"]
+               "Architectures: amd64 all","Components: main",f"Date: {date}","SHA256:"]
         for rel in ("main/binary-amd64/Packages","main/binary-amd64/Packages.gz"):
             data=(dist/rel).read_bytes(); lines.append(f" {hashlib.sha256(data).hexdigest()} {len(data)} {rel}")
         (dist/"Release").write_text("\n".join(lines)+"\n")
