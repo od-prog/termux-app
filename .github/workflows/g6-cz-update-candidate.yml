@@ -1,5 +1,6 @@
 # Dedicated build lane for the isolated com.termux.dev candidate; no device deployment.
 name: G6 CZ update candidate APK
+# SDK packages are installed as separate sdkmanager arguments for reliable parsing.
 
 on:
   pull_request:
@@ -34,20 +35,35 @@ jobs:
         working-directory: llama.cpp
         run: test "$(git rev-parse HEAD)" = "f1abd29bce8675f9c57a8d970e8a520b37f87b2a"
 
+      - name: Apply Android API 21 compatibility patch to pinned llama.cpp
+        working-directory: llama.cpp
+        run: |
+          set -euo pipefail
+          git apply --check --unidiff-zero "$GITHUB_WORKSPACE/ai-native/patches/llama-android-api21-posix-madvise.patch"
+          git apply --unidiff-zero "$GITHUB_WORKSPACE/ai-native/patches/llama-android-api21-posix-madvise.patch"
+          git diff --check
+          grep -q "cz_android_posix_madvise" src/llama-mmap.cpp
+          grep -q "MADV_WILLNEED" src/llama-mmap.cpp
+          grep -q "MADV_RANDOM" src/llama-mmap.cpp
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK command-line tools
-        uses: android-actions/setup-android@v3
-
       - name: Install pinned Android SDK and NDK packages
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install \
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0" \
@@ -55,18 +71,21 @@ jobs:
             "cmake;3.31.6"
 
       - name: Add pinned CMake to PATH
-        run: echo "$ANDROID_HOME/cmake/3.31.6/bin" >> "$GITHUB_PATH"
+        run: |
+          echo "$ANDROID_HOME/cmake/3.31.6/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
 
       - name: Build signed ARM64-enabled CZ candidate
         env:
-          TERMUX_APP_VERSION_NAME: "0.118.0+g6-cz-candidate.67a1a477"
+          TERMUX_APP_VERSION_NAME: "0.118.0+g6-cz-candidate.packagefix.1"
         run: |
           set -euo pipefail
           ./gradlew --no-daemon \
             -PczAiPoc=true \
             -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
             -PtermuxPackageName=com.termux.dev \
-            -PtermuxVersionCode=119 \
+            -PtermuxVersionCode=120 \
             assembleDebug
 
       - name: Verify candidate package, SDK levels, version and signing certificate
@@ -78,7 +97,7 @@ jobs:
           apkanalyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           test "$("$apkanalyzer" manifest application-id "$apk")" = "com.termux.dev"
-          test "$("$apkanalyzer" manifest version-code "$apk")" = "119"
+          test "$("$apkanalyzer" manifest version-code "$apk")" = "120"
           test "$("$apkanalyzer" manifest min-sdk "$apk")" = "21"
           test "$("$apkanalyzer" manifest target-sdk "$apk")" = "28"
           "$apksigner" verify --verbose --print-certs "$apk" > candidate-signature.txt
@@ -86,10 +105,61 @@ jobs:
           mkdir -p candidate-artifacts
           cp "$apk" candidate-artifacts/cz-g6-update-candidate.apk
           cp candidate-signature.txt candidate-artifacts/
+          "$apkanalyzer" manifest print "$apk" > candidate-artifacts/AndroidManifest.xml
+          python3 - "$apk" candidate-artifacts/AndroidManifest.xml candidate-artifacts/package-identity-report.txt <<'PY'
+          import sys, zipfile, xml.etree.ElementTree as ET
+          apk_path, manifest_path, report_path = sys.argv[1:]
+          android = "{http://schemas.android.com/apk/res/android}"
+          root = ET.parse(manifest_path).getroot()
+          assert root.attrib.get("package") == "com.termux.dev", root.attrib.get("package")
+          assert root.attrib.get(android + "sharedUserId") == "com.termux.dev", root.attrib.get(android + "sharedUserId")
+          providers = {p.attrib.get(android + "authorities") for p in root.findall(".//provider")}
+          assert {"com.termux.dev.documents", "com.termux.dev.files"} <= providers, providers
+          run_service = None
+          for service in root.findall(".//service"):
+              for action in service.findall(".//action"):
+                  if action.attrib.get(android + "name") == "com.termux.dev.RUN_COMMAND":
+                      run_service = service
+          assert run_service is not None, "CZ RUN_COMMAND service action missing"
+          assert run_service.attrib.get(android + "permission") == "com.termux.dev.permission.RUN_COMMAND"
+          with zipfile.ZipFile(apk_path) as z:
+              dex_names = sorted(n for n in z.namelist() if n.startswith("classes") and n.endswith(".dex"))
+              assert dex_names, "No DEX files found"
+              dex = b"".join(z.read(n) for n in dex_names)
+          required = [
+              b"/data/data/com.termux.dev/files/usr",
+              b"com.termux.dev.permission.RUN_COMMAND",
+              b"com.termux.dev.RUN_COMMAND",
+              b"com.termux.dev.files",
+              b"com.termux.BuildConfig",
+              b"Lcom/termux/app/TermuxActivity;",
+              b"Lcom/termux/app/RunCommandService;",
+          ]
+          forbidden = [
+              b"/data/data/com.termux/files",
+              b"com.termux.permission.RUN_COMMAND",
+              b"com.termux.RUN_COMMAND",
+              b"com.termux.files",
+              b"com.termux.documents",
+          ]
+          missing = [x.decode() for x in required if x not in dex]
+          stale = [x.decode() for x in forbidden if x in dex]
+          assert not missing, "Missing expected CZ identity/Java namespace markers: " + repr(missing)
+          assert not stale, "Stale upstream package identity markers remain in DEX: " + repr(stale)
+          with open(report_path, "w") as out:
+              out.write("applicationId=com.termux.dev\nsharedUserId=com.termux.dev\n")
+              out.write("providers=" + ",".join(sorted(providers)) + "\n")
+              out.write("runCommandAction=com.termux.dev.RUN_COMMAND\n")
+              out.write("runCommandPermission=com.termux.dev.permission.RUN_COMMAND\n")
+              out.write("javaNamespace=com.termux\n")
+              out.write("dexFiles=" + ",".join(dex_names) + "\n")
+              out.write("stalePackageMarkers=none\n")
+          print("CZ package identity and Java namespace checks passed")
+          PY
           {
             echo "applicationId=com.termux.dev"
-            echo "versionCode=119"
-            echo "versionName=0.118.0+g6-cz-candidate.67a1a477"
+            echo "versionCode=120"
+            echo "versionName=0.118.0+g6-cz-candidate.packagefix.1"
             echo "minSdk=21"
             echo "targetSdk=28"
             echo "abi=universal (includes arm64-v8a)"
