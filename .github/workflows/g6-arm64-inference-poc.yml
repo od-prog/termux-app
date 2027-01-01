@@ -27,6 +27,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 120
     steps:
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = "arm64"
+
       - name: Checkout CZ app
         uses: actions/checkout@v6
 
@@ -80,8 +83,12 @@ jobs:
           script: |
             set +e
             mkdir -p artifacts
-            adb shell getprop ro.product.cpu.abi | tee artifacts/emulator-abi.txt
-            adb shell getprop ro.build.version.sdk | tee artifacts/emulator-api.txt
+            abi="$(adb shell getprop ro.product.cpu.abi | tr -d "\r")"
+            api="$(adb shell getprop ro.build.version.sdk | tr -d "\r")"
+            echo "$abi" | tee artifacts/emulator-abi.txt
+            echo "$api" | tee artifacts/emulator-api.txt
+            test "$abi" = "arm64-v8a"
+            test "$api" = "35"
             ./gradlew --no-daemon \
               -PczAiPoc=true \
               -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
