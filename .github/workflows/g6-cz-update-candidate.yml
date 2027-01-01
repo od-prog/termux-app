@@ -1,5 +1,6 @@
 # Dedicated build lane for the isolated com.termux.dev candidate; no device deployment.
 name: G6 CZ update candidate APK
+# SDK packages are installed as separate sdkmanager arguments for reliable parsing.
 
 on:
   pull_request:
