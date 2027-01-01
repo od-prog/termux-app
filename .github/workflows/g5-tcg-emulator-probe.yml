@@ -18,7 +18,7 @@ jobs:
   probe:
     name: Probe API 35 ARM64 ATD under software TCG
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - name: Checkout probe revision
         uses: actions/checkout@v6
@@ -106,6 +106,7 @@ jobs:
             -accel off -feature -HVF -gpu swangle \
             -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
             -no-metrics -camera-back none -cores 3 -memory 3072 -verbose \
+            -qemu -cpu max -accel tcg,thread=multi,tb-size=512 \
             </dev/null >"$log" 2>&1 &
           emulator_pid=$!
           echo "emulator_pid=$emulator_pid"
@@ -246,6 +247,9 @@ jobs:
           adb shell input keyevent KEYCODE_WAKEUP || true
           adb shell wm dismiss-keyguard || true
           adb shell input keyevent 82 || true
+          adb shell settings put global window_animation_scale 0 || true
+          adb shell settings put global transition_animation_scale 0 || true
+          adb shell settings put global animator_duration_scale 0 || true
           sleep 5
           adb shell dumpsys power > "$RUNNER_TEMP/probe-power.txt" 2>&1 || true
           adb shell dumpsys activity activities | grep -E 'ResumedActivity|mAwake|isSleeping|mSleeping|mWakefulness' \
@@ -254,10 +258,18 @@ jobs:
           adb shell am start -W -n com.termux.dev/com.termux.app.TermuxActivity | tee "$RUNNER_TEMP/probe-launch.txt" || true
 
           prefix_ready=0
-          for attempt in $(seq 1 90); do
+          near_end_logged=0
+          for attempt in $(seq 1 240); do
+            if [ "$near_end_logged" -eq 0 ] && adb shell "run-as com.termux.dev test -e files/usr-staging/var/lib/dpkg/info/coreutils.md5sums" >/dev/null 2>&1; then
+              echo "Near-end staging marker present at t=$(( $(date +%s) - start_epoch ))s"
+              near_end_logged=1
+            fi
             if adb shell "run-as com.termux.dev sh -c 'test -x files/usr/bin/sh'" >/dev/null 2>&1; then
               prefix_ready=1
               break
+            fi
+            if [ $((attempt % 5)) -eq 0 ]; then
+              echo "prefix poll t=$(( $(date +%s) - start_epoch ))s attempt=${attempt} near_end_marker=${near_end_logged}"
             fi
             sleep 10
           done
