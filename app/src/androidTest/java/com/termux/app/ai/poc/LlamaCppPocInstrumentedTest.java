@@ -90,6 +90,7 @@ public class LlamaCppPocInstrumentedTest {
             assertFalse("Generated text must not be empty", streamed.toString().trim().isEmpty());
             report.put("streamed_token_callbacks", streamedTokens.get());
             report.put("streamed_text", streamed.toString());
+            snapshots.put(snapshot(context, "after-normal-generation-before-unload"));
         } finally {
             normal.close();
         }
@@ -119,6 +120,7 @@ public class LlamaCppPocInstrumentedTest {
             assertTrue(cancellationTokenCount.get() > 0);
             report.put("cancel_result", cancelResult);
             report.put("tokens_before_cancel", cancellationTokenCount.get());
+            snapshots.put(snapshot(context, "after-cancel-before-unload"));
         } finally {
             cancellable.cancel();
             executor.shutdownNow();
