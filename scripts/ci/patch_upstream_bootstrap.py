@@ -175,16 +175,21 @@ def patch_termux_exec_prefix(source: str) -> str:
 
 
 def patch_dash_source(source: str) -> str:
-    old = 'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"'
-    new = 'TERMUX_PKG_SRCURL="https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"'
-    expected_sha = "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
-    if source.count(old) != 1:
-        raise SystemExit("Expected exactly one pinned Dash kernel.org snapshot URL; upstream drift or an already-applied mirror patch was detected.")
-    if source.count(f"TERMUX_PKG_SHA256={expected_sha}") != 1:
-        raise SystemExit("Pinned Dash SHA256 changed; refusing to alter the source mirror.")
-    patched = source.replace(old, new, 1)
-    if patched.count(new) != 1 or patched.count(f"TERMUX_PKG_SHA256={expected_sha}") != 1:
-        raise SystemExit("Mirrored Dash source URL or pinned SHA256 validation failed.")
+    old_url = 'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"'
+    old_sha = "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
+    new_url = 'TERMUX_PKG_SRCURL="http://gondor.apana.org.au/~herbert/dash/files/dash-${TERMUX_PKG_VERSION}.tar.gz"'
+    new_sha = "26aac476f476cef391c600cb064417d82a5465d8fc7c4fd56158c276e86538c1"
+    if source.count(old_url) != 1:
+        raise SystemExit("Expected exactly one pinned Dash kernel.org snapshot URL; upstream drift or an already-applied source patch was detected.")
+    if source.count(f"TERMUX_PKG_SHA256={old_sha}") != 1:
+        raise SystemExit("Pinned Dash snapshot SHA256 changed; refusing to switch to the official release archive.")
+    patched = source.replace(old_url, new_url, 1).replace(
+        f"TERMUX_PKG_SHA256={old_sha}",
+        f"TERMUX_PKG_SHA256={new_sha}",
+        1,
+    )
+    if patched.count(new_url) != 1 or patched.count(f"TERMUX_PKG_SHA256={new_sha}") != 1:
+        raise SystemExit("Official Dash release URL or pinned SHA256 validation failed.")
     return patched
 
 
@@ -207,7 +212,7 @@ def main() -> None:
         source = path.read_text(encoding="utf-8")
         patched = patch_dash_source(source)
         path.write_text(patched, encoding="utf-8")
-        print(f"Patched Dash source mirror: {path}")
+        print(f"Patched Dash source to official signed release archive: {path}")
         print(f"SHA256: {hashlib.sha256(patched.encode('utf-8')).hexdigest()}")
         return
 

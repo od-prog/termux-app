@@ -107,15 +107,17 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Refusing symlinked built-packages cleanup directory", result.stderr)
 
-    def test_patch_dash_source_uses_kernel_org_mirror_and_preserves_pinned_hash(self):
-        expected = "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
+    def test_patch_dash_source_uses_official_release_archive_with_verified_hash(self):
+        snapshot_sha = "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
+        release_sha = "26aac476f476cef391c600cb064417d82a5465d8fc7c4fd56158c276e86538c1"
         source = (
             'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"\n'
-            f"TERMUX_PKG_SHA256={expected}\n"
+            f"TERMUX_PKG_SHA256={snapshot_sha}\n"
         )
         result = patch_dash_source(source)
-        self.assertIn("https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz", result)
-        self.assertIn(f"TERMUX_PKG_SHA256={expected}", result)
+        self.assertIn('TERMUX_PKG_SRCURL="http://gondor.apana.org.au/~herbert/dash/files/dash-${TERMUX_PKG_VERSION}.tar.gz"', result)
+        self.assertIn(f"TERMUX_PKG_SHA256={release_sha}", result)
+        self.assertNotIn(snapshot_sha, result)
 
     def test_patch_dash_source_refuses_checksum_drift(self):
         source = (

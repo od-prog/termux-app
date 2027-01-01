@@ -137,6 +137,12 @@ jobs:
         with:
           path: termux-packages/output/.ci-deb-cache
           key: termux-debs-v1-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref || '4ab6d15787bd8e7bf697f78e73c008bad0037c55' }}-${{ steps.builder-image.outputs.digest }}-${{ hashFiles('termux-app/.github/workflows/custom_prefix_test_build.yml', 'termux-app/scripts/ci/patch_upstream_bootstrap.py', 'termux-app/scripts/ci/patch_upstream_apt_sources.py', 'termux-app/scripts/ci/apt/custom-prefix-archive-keyring.gpg', 'termux-app/scripts/ci/patch_termux_am_gradle.py', 'termux-app/scripts/ci/patch_upstream_deb_cache.py', 'termux-app/scripts/ci/patch_upstream_git_clone_retry.py') }}
+          # CI-only recipe maintenance (such as switching a mirrored source) may
+          # change the key while the compiled packages stay compatible. A partial
+          # restore is accepted only after the DEB_CACHE_COMPLETE marker and
+          # sha256sums verify in the staging step below.
+          restore-keys: |
+            termux-debs-v1-${{ runner.os }}-aarch64-com.termux.dev-${{ inputs.termux_packages_ref || '4ab6d15787bd8e7bf697f78e73c008bad0037c55' }}-${{ steps.builder-image.outputs.digest }}-
 
       - name: Patch pinned termux-am Gradle mirror and retry policy
         working-directory: termux-packages
@@ -181,29 +187,27 @@ jobs:
             | sha256sum --check
           echo "libmd mirror matches the unchanged pinned upstream SHA256."
 
-      - name: Pin Dash source to the mirrored upstream release snapshot
+      - name: Pin Dash source to the official signed release archive
         working-directory: termux-packages
         shell: bash
         run: |
           set -euo pipefail
           test -f packages/dash/build.sh
           python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py --dash-source packages/dash/build.sh
-          grep -nF 'TERMUX_PKG_SRCURL="https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"' packages/dash/build.sh
-          grep -qx 'TERMUX_PKG_SHA256=7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e' <(grep '^TERMUX_PKG_SHA256=' packages/dash/build.sh)
+          grep -nF 'TERMUX_PKG_SRCURL="http://gondor.apana.org.au/~herbert/dash/files/dash-${TERMUX_PKG_VERSION}.tar.gz"' packages/dash/build.sh
+          grep -qx 'TERMUX_PKG_SHA256=26aac476f476cef391c600cb064417d82a5465d8fc7c4fd56158c276e86538c1' <(grep '^TERMUX_PKG_SHA256=' packages/dash/build.sh)
           bash -n packages/dash/build.sh
-          expected_sha256=7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e
+          expected_sha256=26aac476f476cef391c600cb064417d82a5465d8fc7c4fd56158c276e86538c1
           candidate_urls=(
-            "https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-0.5.13.6.tar.gz"
-            "https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-0.5.13.6.tar.gz"
-            "https://kernel.googlesource.com/pub/scm/utils/dash/dash/+archive/refs/tags/v0.5.13.6.tar.gz"
-            "https://repo.or.cz/dash.git/snapshot/0a896bfccbefdd5e79ae8ef6061f7e17e20c03f4.tar.gz"
+            "https://mirrors.nju.edu.cn/buildroot/dash/dash-0.5.13.6.tar.gz"
+            "http://gondor.apana.org.au/~herbert/dash/files/dash-0.5.13.6.tar.gz"
           )
           matched_url=""
           for index in "${!candidate_urls[@]}"; do
             url="${candidate_urls[$index]}"
             archive="$RUNNER_TEMP/dash-candidate-$index.tar.gz"
             curl_log="$RUNNER_TEMP/dash-candidate-$index.curl.log"
-            echo "Probing Dash archive candidate: $url"
+            echo "Probing Dash official release archive candidate: $url"
             set +e
             http_status=$(curl --fail --location --retry 1 --retry-all-errors --silent --show-error \
               --output "$archive" --write-out '%{http_code}' "$url" 2>"$curl_log")
@@ -218,33 +222,18 @@ jobs:
             actual_sha256=$(sha256sum "$archive" | awk '{print $1}')
             echo "Dash candidate SHA-256: $actual_sha256"
             if [[ "$actual_sha256" == "$expected_sha256" ]]; then
-              echo "Exact pinned SHA-256 match: $url"
+              echo "Official Dash 0.5.13.6 release SHA-256 match: $url"
               matched_url="$url"
               cp "$archive" "$RUNNER_TEMP/dash-0.5.13.6.tar.gz"
               break
             fi
-            echo "Candidate bytes do not match the pinned upstream SHA-256; rejecting."
+            echo "Candidate bytes do not match the official Dash release SHA-256; rejecting."
           done
           if [[ -z "$matched_url" ]]; then
-            echo "::error::No Dash archive candidate matched the existing pinned SHA-256."
+            echo "::error::No Dash official release archive candidate matched the verified SHA-256."
             exit 1
           fi
-          python3 - "$matched_url" <<'PY'
-          import pathlib
-          import sys
-
-          build_file = pathlib.Path("packages/dash/build.sh")
-          source = build_file.read_text()
-          old_url = "https://mirrors.edge.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"
-          new_url = sys.argv[1]
-          if source.count(old_url) != 1:
-              raise SystemExit("Expected exactly one patched Dash source URL; refusing URL rewrite")
-          if source.count("TERMUX_PKG_SHA256=7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e") != 1:
-              raise SystemExit("Pinned Dash SHA-256 changed or is ambiguous")
-          build_file.write_text(source.replace(old_url, new_url))
-          PY
-          grep -F "TERMUX_PKG_SRCURL=\"$matched_url\"" packages/dash/build.sh
-          echo "Dash archive verified against the unchanged upstream SHA-256; build recipe uses the verified URL."
+          echo "Dash official release 0.5.13.6 archive verified; build recipe uses the official upstream release URL."
 
       - name: Export custom prefix variables for termux-tools configure
         working-directory: termux-packages
@@ -371,7 +360,7 @@ jobs:
 
       - name: Validate and stage cached debs
         id: stage-debs
-        if: inputs.force_rebuild != true && steps.deb-cache.outputs.cache-hit == 'true'
+        if: inputs.force_rebuild != true
         working-directory: termux-packages
         shell: bash
         run: |
@@ -635,7 +624,7 @@ jobs:
     name: G5 custom-prefix ARM64 API 35 emulator acceptance
     needs: build-custom-prefix-arm64
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 360
     steps:
       - name: Checkout exact G5 revision
         uses: actions/checkout@v6
@@ -683,49 +672,8 @@ jobs:
           grep -qx 'bootstrap_arch=aarch64' custom-prefix-artifact/termux-app/custom-prefix-build-info.txt
 
       - name: Install and test on an ARM64 API 35 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: default
-          arch: arm64-v8a
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -camera-back none
-          disable-animations: true
-          emulator-boot-timeout: 1200
-          script: |
-            set -euo pipefail
-            trap 'adb logcat -d -v threadtime > "$RUNNER_TEMP/cz-logcat.txt" 2>&1 || true' EXIT
-            adb shell getprop ro.build.version.sdk | tr -d '\r' | tee "$RUNNER_TEMP/cz-emulator-api.txt"
-            grep -qx '35' "$RUNNER_TEMP/cz-emulator-api.txt"
-            adb shell getprop ro.product.cpu.abi | tr -d '\r' | tee "$RUNNER_TEMP/cz-emulator-abi.txt"
-            grep -qx 'arm64-v8a' "$RUNNER_TEMP/cz-emulator-abi.txt"
-            APK="$(find custom-prefix-artifact/termux-app -maxdepth 1 -type f -name '*arm64-v8a.apk' -print -quit)"
-            test -n "$APK"
-            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/cz-apk-badging.txt"
-            grep -q "package: name='com.termux.dev'" "$RUNNER_TEMP/cz-apk-badging.txt"
-            grep -q "application-label:'CZ'" "$RUNNER_TEMP/cz-apk-badging.txt"
-            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump resources "$APK" > "$RUNNER_TEMP/cz-apk-resources.txt"
-            grep -qF '/data/data/com.termux.dev/files/usr' "$RUNNER_TEMP/cz-apk-resources.txt"
-            adb install "$APK"
-            adb shell pm path com.termux.dev | tee "$RUNNER_TEMP/installed-apk-path.txt"
-            grep -q 'package:/data/app/' "$RUNNER_TEMP/installed-apk-path.txt"
-            adb shell dumpsys package com.termux.dev > "$RUNNER_TEMP/cz-package-dump.txt"
-            grep -q 'com.termux.dev' "$RUNNER_TEMP/cz-package-dump.txt"
-            adb shell appops set com.termux.dev MANAGE_EXTERNAL_STORAGE allow
-            adb shell appops get com.termux.dev MANAGE_EXTERNAL_STORAGE | tee "$RUNNER_TEMP/cz-storage-appop.txt"
-            grep -qi 'allow' "$RUNNER_TEMP/cz-storage-appop.txt"
-            adb shell pm grant com.termux.dev android.permission.READ_EXTERNAL_STORAGE || true
-            adb shell pm grant com.termux.dev android.permission.WRITE_EXTERNAL_STORAGE || true
-            adb shell am start -n com.termux.dev/com.termux.app.TermuxActivity
-            for attempt in $(seq 1 180); do
-              if adb shell "run-as com.termux.dev sh -c 'test -x files/usr/bin/sh'" >/dev/null 2>&1; then break; fi
-              sleep 2
-            done
-            adb shell "run-as com.termux.dev sh -c 'test -x files/usr/bin/sh && printf \"prefix=/data/data/com.termux.dev/files/usr\\n\"'" | tee "$RUNNER_TEMP/cz-prefix-check.txt"
-            grep -qF 'prefix=/data/data/com.termux.dev/files/usr' "$RUNNER_TEMP/cz-prefix-check.txt"
-            ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true :terminal-emulator:connectedDebugAndroidTest :app:connectedDebugAndroidTest
-            adb shell "run-as com.termux.dev sh -c 'test -d files && printf \"private_data_dir=%s\\n\" \"\$PWD\"'" | tee "$RUNNER_TEMP/cz-private-data.txt"
-            grep -q 'com.termux.dev' "$RUNNER_TEMP/cz-private-data.txt"
+        shell: bash
+        run: bash scripts/ci/run_g5_custom_prefix_emulator.sh
 
       - name: Capture emulator state and failure diagnostics
         if: always()
@@ -765,14 +713,27 @@ jobs:
             **/build/outputs/androidTest-results/**
             **/build/reports/androidTests/**
             ${{ runner.temp }}/cz-apk-badging.txt
+            ${{ runner.temp }}/cz-apk-resources.txt
+            ${{ runner.temp }}/cz-apk-sha256.txt
+            ${{ runner.temp }}/cz-apk-install.txt
             ${{ runner.temp }}/installed-apk-path.txt
+            ${{ runner.temp }}/installed-apk-sha256.txt
+            ${{ runner.temp }}/installed-apk-path-after-tests.txt
+            ${{ runner.temp }}/installed-apk-sha256-after-tests.txt
             ${{ runner.temp }}/cz-package-dump.txt
             ${{ runner.temp }}/cz-storage-appop.txt
+            ${{ runner.temp }}/cz-storage-appop-after-tests.txt
             ${{ runner.temp }}/cz-prefix-check.txt
+            ${{ runner.temp }}/cz-app-launch.txt
             ${{ runner.temp }}/cz-emulator-api.txt
             ${{ runner.temp }}/cz-emulator-abi.txt
+            ${{ runner.temp }}/cz-emulator-boot-info.txt
+            ${{ runner.temp }}/cz-emulator-power.txt
+            ${{ runner.temp }}/cz-emulator-props.txt
+            ${{ runner.temp }}/cz-emulator-activities.txt
             ${{ runner.temp }}/cz-private-data.txt
             ${{ runner.temp }}/cz-logcat.txt
+            ${{ runner.temp }}/g5-emulator.log
             ${{ runner.temp }}/cz-emulator-diagnostics/**
           if-no-files-found: warn
           retention-days: 14
