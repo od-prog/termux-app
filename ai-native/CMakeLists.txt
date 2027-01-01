@@ -5,9 +5,9 @@ if(NOT ANDROID)
     message(FATAL_ERROR "CZ G6 native proof of concept must be cross-compiled with the Android NDK")
 endif()
 if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
-    message(FATAL_ERROR "The first G6 inference proof supports only arm64-v8a; got \${ANDROID_ABI}")
+    message(FATAL_ERROR "The first G6 inference proof supports only arm64-v8a; got ${ANDROID_ABI}")
 endif()
-if(NOT DEFINED LLAMA_CPP_SOURCE_DIR OR NOT EXISTS "\${LLAMA_CPP_SOURCE_DIR}/CMakeLists.txt")
+if(NOT DEFINED LLAMA_CPP_SOURCE_DIR OR NOT EXISTS "${LLAMA_CPP_SOURCE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Set LLAMA_CPP_SOURCE_DIR to the pinned llama.cpp checkout")
 endif()
 if(NOT DEFINED CZAI_JNI_OUTPUT_DIR)
@@ -40,14 +40,14 @@ set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_APP OFF CACHE BOOL "" FORCE)
 
-add_subdirectory("\${LLAMA_CPP_SOURCE_DIR}" "\${CMAKE_CURRENT_BINARY_DIR}/llama.cpp")
+add_subdirectory("${LLAMA_CPP_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama.cpp")
 
 add_library(czai-poc SHARED src/czai_jni.cpp)
-target_include_directories(czai-poc PRIVATE "\${LLAMA_CPP_SOURCE_DIR}/include")
+target_include_directories(czai-poc PRIVATE "${LLAMA_CPP_SOURCE_DIR}/include")
 target_compile_options(czai-poc PRIVATE -Wall -Wextra -Werror=return-type)
 target_link_libraries(czai-poc PRIVATE llama android log)
 
 set_target_properties(czai-poc PROPERTIES
-    LIBRARY_OUTPUT_DIRECTORY "\${CZAI_JNI_OUTPUT_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY "\${CZAI_JNI_OUTPUT_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY "${CZAI_JNI_OUTPUT_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY "${CZAI_JNI_OUTPUT_DIR}"
 )
