@@ -35,6 +35,16 @@ jobs:
         working-directory: llama.cpp
         run: test "$(git rev-parse HEAD)" = "f1abd29bce8675f9c57a8d970e8a520b37f87b2a"
 
+      - name: Apply Android API 21 compatibility patch to pinned llama.cpp
+        working-directory: llama.cpp
+        run: |
+          set -euo pipefail
+          patch --batch --forward --fuzz=0 -p1 < "$GITHUB_WORKSPACE/ai-native/patches/llama-android-api21-posix-madvise.patch"
+          git diff --check
+          grep -q "cz_android_posix_madvise" src/llama-mmap.cpp
+          grep -q "MADV_WILLNEED" src/llama-mmap.cpp
+          grep -q "MADV_RANDOM" src/llama-mmap.cpp
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
