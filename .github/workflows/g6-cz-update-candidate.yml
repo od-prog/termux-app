@@ -40,15 +40,19 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK and NDK
+      - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-36
-            build-tools;36.0.0
-            ndk;29.0.14206865
-            cmake;3.31.6
+
+      - name: Install pinned Android SDK and NDK packages
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;29.0.14206865" \
+            "cmake;3.31.6"
 
       - name: Add pinned CMake to PATH
         run: echo "$ANDROID_HOME/cmake/3.31.6/bin" >> "$GITHUB_PATH"
