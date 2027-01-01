@@ -1,0 +1,99 @@
+name: G6 CZ update candidate APK
+
+on:
+  push:
+    branches: [g6-cz-update-candidate]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: g6-cz-update-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout CZ source
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: f1abd29bce8675f9c57a8d970e8a520b37f87b2a
+          path: llama.cpp
+
+      - name: Verify llama.cpp revision
+        working-directory: llama.cpp
+        run: test "$(git rev-parse HEAD)" = "f1abd29bce8675f9c57a8d970e8a520b37f87b2a"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
+            ndk;29.0.14206865
+            cmake;3.31.6
+
+      - name: Add pinned CMake to PATH
+        run: echo "$ANDROID_HOME/cmake/3.31.6/bin" >> "$GITHUB_PATH"
+
+      - name: Build signed ARM64-enabled CZ candidate
+        env:
+          TERMUX_APP_VERSION_NAME: "0.118.0+g6-cz-candidate.67a1a477"
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon \
+            -PczAiPoc=true \
+            -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
+            -PtermuxPackageName=com.termux.dev \
+            -PtermuxVersionCode=119 \
+            assembleDebug
+
+      - name: Verify candidate package, SDK levels, version and signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/debug -type f -name '*universal.apk' -print -quit)"
+          test -n "$apk"
+          apkanalyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test "$("$apkanalyzer" manifest application-id "$apk")" = "com.termux.dev"
+          test "$("$apkanalyzer" manifest version-code "$apk")" = "119"
+          test "$("$apkanalyzer" manifest min-sdk "$apk")" = "21"
+          test "$("$apkanalyzer" manifest target-sdk "$apk")" = "28"
+          "$apksigner" verify --verbose --print-certs "$apk" > candidate-signature.txt
+          grep -qi "Signer #1 certificate SHA-256 digest: b6da01480eefd5fbf2cd3771b8d1021ec791304bdd6c4bf41d3faabad48ee5e1" candidate-signature.txt
+          mkdir -p candidate-artifacts
+          cp "$apk" candidate-artifacts/cz-g6-update-candidate.apk
+          cp candidate-signature.txt candidate-artifacts/
+          {
+            echo "applicationId=com.termux.dev"
+            echo "versionCode=119"
+            echo "versionName=0.118.0+g6-cz-candidate.67a1a477"
+            echo "minSdk=21"
+            echo "targetSdk=28"
+            echo "abi=universal (includes arm64-v8a)"
+            echo "signingCertificateSha256=b6da01480eefd5fbf2cd3771b8d1021ec791304bdd6c4bf41d3faabad48ee5e1"
+            sha256sum candidate-artifacts/cz-g6-update-candidate.apk
+          } > candidate-artifacts/verification.txt
+
+      - name: Upload candidate APK and offline verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: cz-g6-update-candidate
+          path: candidate-artifacts/
+          if-no-files-found: error
+          retention-days: 30
