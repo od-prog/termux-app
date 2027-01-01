@@ -3,6 +3,18 @@ plugins {
 }
 
 def g6PocEnabled = providers.gradleProperty("czAiPoc").orNull == "true"
+def czDeviceBuildEnabled = providers.gradleProperty("czDeviceBuild").orNull == "true"
+def czDeviceApplicationId = providers.gradleProperty("czDeviceApplicationId").orNull ?: "com.termux"
+def czDeviceVersionCode = providers.gradleProperty("czDeviceVersionCode").orNull
+
+if (czDeviceBuildEnabled) {
+    if (!g6PocEnabled)
+        throw new GradleException("CZ device candidate requires -PczAiPoc=true")
+    if (czDeviceApplicationId != "com.termux.dev")
+        throw new GradleException("CZ device candidate application ID must be com.termux.dev")
+    if (czDeviceVersionCode == null || !(czDeviceVersionCode ==~ /[1-9][0-9]*/))
+        throw new GradleException("Pass -PczDeviceVersionCode=<integer greater than the installed CZ versionCode>")
+}
 
 ext {
     // The packageVariant defines the bootstrap variant that will be included in the app APK.
@@ -46,15 +58,16 @@ android {
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 118
-        versionName "0.118.0"
+        applicationId czDeviceBuildEnabled ? czDeviceApplicationId : "com.termux"
+        versionCode czDeviceBuildEnabled ? czDeviceVersionCode.toInteger() : 118
+        versionName czDeviceBuildEnabled ? "0.118.0-g6poc" : "0.118.0"
 
         if (appVersionName) versionName = appVersionName
         validateVersionName(versionName)
 
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
-        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
+        manifestPlaceholders.TERMUX_PACKAGE_NAME = czDeviceBuildEnabled ? czDeviceApplicationId : "com.termux"
         manifestPlaceholders.TERMUX_APP_NAME = "Termux"
         manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
         manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
