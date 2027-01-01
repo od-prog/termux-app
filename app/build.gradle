@@ -2,6 +2,8 @@ plugins {
     id "com.android.application"
 }
 
+def g6PocEnabled = providers.gradleProperty("czAiPoc").orNull == "true"
+
 ext {
     // The packageVariant defines the bootstrap variant that will be included in the app APK.
     // This must be supported by com.termux.shared.termux.TermuxBootstrap.PackageVariant or app will
@@ -115,8 +117,9 @@ android {
 
     sourceSets {
         main {
-            // Empty for normal builds; G6.1 CI stages its isolated JNI proof here.
-            jniLibs.srcDir "$buildDir/generated/czAiJniLibs"
+            // Include generated JNI only in explicit G6.1 proof builds. A stale build/
+            // directory must never cause normal APK builds to package the proof library.
+            if (g6PocEnabled) jniLibs.srcDir "$buildDir/generated/czAiJniLibs"
         }
     }
 
@@ -255,7 +258,6 @@ afterEvaluate {
 
 // G6.1 is deliberately opt-in. It builds llama.cpp separately from the existing
 // ndkBuild bootstrap library and stages only the ARM64 JNI proof into jniLibs.
-def g6PocEnabled = providers.gradleProperty("czAiPoc").orNull == "true"
 def g6LlamaSource = providers.gradleProperty("czAiLlamaSourceDir").orNull
 def g6NativeBuildDir = layout.buildDirectory.dir("g6-native-poc").get().asFile
 def g6JniOutputDir = layout.buildDirectory.dir("generated/czAiJniLibs/arm64-v8a").get().asFile
