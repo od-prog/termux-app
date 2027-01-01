@@ -261,7 +261,7 @@ afterEvaluate {
 def g6LlamaSource = providers.gradleProperty("czAiLlamaSourceDir").orNull
 def g6NativeBuildDir = layout.buildDirectory.dir("g6-native-poc").get().asFile
 def g6JniOutputDir = layout.buildDirectory.dir("generated/czAiJniLibs/arm64-v8a").get().asFile
-def g6NdkDir = System.getenv("ANDROID_NDK_HOME") ?: System.getenv("ANDROID_NDK_ROOT") ?: android.ndkDirectory.absolutePath
+def g6NdkDir = android.ndkDirectory.absolutePath
 
 tasks.register("configureG6NativePoc", Exec) {
     onlyIf { g6PocEnabled }
