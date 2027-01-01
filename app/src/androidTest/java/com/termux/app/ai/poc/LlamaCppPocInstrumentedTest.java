@@ -220,8 +220,13 @@ public class LlamaCppPocInstrumentedTest {
         if (power != null && Build.VERSION.SDK_INT >= 29) {
             item.put("thermal_status", power.getCurrentThermalStatus());
             if (Build.VERSION.SDK_INT >= 30) {
-                float headroom = power.getThermalHeadroom(10);
-                item.put("thermal_headroom_10s", Float.isNaN(headroom) ? JSONObject.NULL : headroom);
+                try {
+                    float headroom = power.getThermalHeadroom(10);
+                    item.put("thermal_headroom_10s", Float.isNaN(headroom) ? JSONObject.NULL : headroom);
+                } catch (RuntimeException unsupported) {
+                    item.put("thermal_headroom_10s", JSONObject.NULL);
+                    item.put("thermal_headroom_error", unsupported.getClass().getSimpleName());
+                }
             }
         } else {
             item.put("thermal_status", JSONObject.NULL);
