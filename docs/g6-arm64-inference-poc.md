@@ -58,6 +58,8 @@ RSS/PSS may not return immediately to the pre-load value because native allocato
 
 The dedicated workflow is `.github/workflows/g6-arm64-inference-poc.yml`. It builds and runs the instrumentation test on an ARM64 Android 35 emulator and uploads the report plus thermal/memory diagnostics.
 
+**Installation safety:** this proof workflow uses the repository's default `com.termux` application identity on a disposable emulator. Do not install its debug APK on a personal device that has the official Termux app. A physical CZ device test must first use the existing custom-prefix preparation/build path and verify `com.termux.dev` plus `/data/data/com.termux.dev/files/usr`; that is not claimed by this G6.1 emulator proof.
+
 ## Acceptance status
 
 This implementation is not considered proven until the dedicated workflow has a successful ARM64 emulator run and the uploaded report confirms:
