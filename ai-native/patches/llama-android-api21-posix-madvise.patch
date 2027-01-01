@@ -1,6 +1,6 @@
 --- a/src/llama-mmap.cpp
 +++ b/src/llama-mmap.cpp
-@@ -27,6 +27,18 @@
+@@ -26,4 +26,16 @@
  #endif
  #endif
  
