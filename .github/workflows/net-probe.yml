@@ -1,0 +1,25 @@
+﻿name: Network probe
+on: push
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Probe Dash release URLs
+        shell: bash
+        run: |
+          set -uo pipefail
+          for url in \
+            "http://gondor.apana.org.au/~herbert/dash/files/dash-0.5.13.6.tar.gz" \
+            "https://mirrors.nju.edu.cn/buildroot/dash/dash-0.5.13.6.tar.gz"; do
+            out="$RUNNER_TEMP/dash.tgz"
+            rm -f "$out"
+            echo "=== $url"
+            code=$(curl -L --retry 2 --max-time 90 -sS -o "$out" -w '%{http_code}' "$url" || true)
+            echo "code=$code size=$(stat -f%z "$out" 2>/dev/null || stat -c%s "$out" 2>/dev/null || echo missing)"
+            if [ -s "$out" ]; then sha256sum "$out"; fi
+          done
