@@ -2,6 +2,8 @@
 name: G6 CZ update candidate APK
 
 on:
+  pull_request:
+    branches: [master]
   push:
     branches: [g6-cz-update-candidate]
   workflow_dispatch:
