@@ -208,7 +208,8 @@ public class TermuxUtils {
                 Error error = TermuxFileUtils.isTermuxPrefixDirectoryAccessible(false, false);
                 if (error != null)
                     errmsg = currentPackageContext.getString(R.string.error_termux_prefix_dir_path_not_accessible,
-                        PackageUtils.getAppNameForPackage(currentPackageContext));
+                        PackageUtils.getAppNameForPackage(currentPackageContext),
+                        TermuxConstants.TERMUX_PREFIX_DIR_PATH);
             }
         }
 
