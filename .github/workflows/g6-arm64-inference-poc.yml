@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: g6-arm64-inference-poc-\${{ github.ref }}
+  group: g6-arm64-inference-poc-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
