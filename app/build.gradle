@@ -6,14 +6,21 @@ def g6PocEnabled = providers.gradleProperty("czAiPoc").orNull == "true"
 def czDeviceBuildEnabled = providers.gradleProperty("czDeviceBuild").orNull == "true"
 def czDeviceApplicationId = providers.gradleProperty("czDeviceApplicationId").orNull ?: "com.termux"
 def czDeviceVersionCode = providers.gradleProperty("czDeviceVersionCode").orNull
-
+def czInstalledVersionCode = providers.gradleProperty("czInstalledVersionCode").orNull
+def czAcknowledgeUntrustedSigningKey = providers.gradleProperty("czAcknowledgeUntrustedSigningKey").orNull == "true"
 if (czDeviceBuildEnabled) {
     if (!g6PocEnabled)
         throw new GradleException("CZ device candidate requires -PczAiPoc=true")
     if (czDeviceApplicationId != "com.termux.dev")
         throw new GradleException("CZ device candidate application ID must be com.termux.dev")
+    if (czInstalledVersionCode == null || !(czInstalledVersionCode ==~ /[0-9]+/))
+        throw new GradleException("Pass -PczInstalledVersionCode=<versionCode read from the installed com.termux.dev package>")
     if (czDeviceVersionCode == null || !(czDeviceVersionCode ==~ /[1-9][0-9]*/))
         throw new GradleException("Pass -PczDeviceVersionCode=<integer greater than the installed CZ versionCode>")
+    if (czDeviceVersionCode.toInteger() <= czInstalledVersionCode.toInteger())
+        throw new GradleException("CZ candidate versionCode must be greater than the installed com.termux.dev versionCode")
+    if (!czAcknowledgeUntrustedSigningKey)
+        throw new GradleException("The matching test signing key is committed to the public repository; this candidate is for offline verification only. Explicitly acknowledge with -PczAcknowledgeUntrustedSigningKey=true")
 }
 
 ext {
