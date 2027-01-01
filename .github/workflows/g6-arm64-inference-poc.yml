@@ -1,0 +1,103 @@
+name: G6 ARM64 native inference proof
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "ai-native/**"
+      - "app/build.gradle"
+      - "app/src/main/java/com/termux/app/ai/poc/**"
+      - "app/src/androidTest/java/com/termux/app/ai/poc/**"
+      - ".github/workflows/g6-arm64-inference-poc.yml"
+  push:
+    branches:
+      - milestone/g6-arm64-inference-poc
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: g6-arm64-inference-poc-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  arm64-android-inference:
+    name: ARM64 Android JNI model-load, streaming, cancel and unload
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Checkout CZ app
+        uses: actions/checkout@v6
+
+      - name: Checkout pinned llama.cpp release
+        uses: actions/checkout@v6
+        with:
+          repository: ggml-org/llama.cpp
+          ref: f1abd29bce8675f9c57a8d970e8a520b37f87b2a
+          path: llama.cpp
+
+      - name: Verify llama.cpp revision
+        working-directory: llama.cpp
+        run: |
+          test "$(git rev-parse HEAD)" = "f1abd29bce8675f9c57a8d970e8a520b37f87b2a"
+          git describe --tags --exact-match
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;29.0.14206865
+            cmake;3.31.6
+            system-images;android-35;google_apis;arm64-v8a
+
+      - name: Build ARM64 JNI library and instrumentation APK
+        run: |
+          ./gradlew --no-daemon \
+            -PczAiPoc=true \
+            -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
+            assembleDebug assembleDebugAndroidTest
+
+      - name: Run on ARM64 Android 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_2
+          force-avd-creation: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+          disable-animations: true
+          script: |
+            set +e
+            mkdir -p artifacts
+            adb shell getprop ro.product.cpu.abi | tee artifacts/emulator-abi.txt
+            adb shell getprop ro.build.version.sdk | tee artifacts/emulator-api.txt
+            ./gradlew --no-daemon \
+              -PczAiPoc=true \
+              -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
+              connectedDebugAndroidTest
+            test_exit=$?
+            adb shell run-as com.termux cat files/g6-inference-poc-report.json > artifacts/g6-inference-poc-report.json 2> artifacts/report-pull-error.txt
+            adb shell dumpsys thermalservice > artifacts/thermalservice.txt 2>&1
+            adb shell dumpsys meminfo com.termux > artifacts/meminfo-after-test.txt 2>&1
+            adb logcat -d -s CZ_G6_POC:I > artifacts/g6-poc-logcat.txt
+            exit "$test_exit"
+
+      - name: Upload G6.1 inference evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g6-arm64-inference-poc-evidence
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
