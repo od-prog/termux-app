@@ -85,7 +85,7 @@ jobs:
             -PczAiPoc=true \
             -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
             -PtermuxPackageName=com.termux.dev \
-            -PtermuxVersionCode=119 \
+            -PtermuxVersionCode=120 \
             assembleDebug
 
       - name: Verify candidate package, SDK levels, version and signing certificate
@@ -147,13 +147,13 @@ jobs:
           assert not missing, "Missing expected CZ identity/Java namespace markers: " + repr(missing)
           assert not stale, "Stale upstream package identity markers remain in DEX: " + repr(stale)
           with open(report_path, "w") as out:
-              out.write("applicationId=com.termux.dev\\nsharedUserId=com.termux.dev\\n")
-              out.write("providers=" + ",".join(sorted(providers)) + "\\n")
-              out.write("runCommandAction=com.termux.dev.RUN_COMMAND\\n")
-              out.write("runCommandPermission=com.termux.dev.permission.RUN_COMMAND\\n")
-              out.write("javaNamespace=com.termux\\n")
-              out.write("dexFiles=" + ",".join(dex_names) + "\\n")
-              out.write("stalePackageMarkers=none\\n")
+              out.write("applicationId=com.termux.dev\nsharedUserId=com.termux.dev\n")
+              out.write("providers=" + ",".join(sorted(providers)) + "\n")
+              out.write("runCommandAction=com.termux.dev.RUN_COMMAND\n")
+              out.write("runCommandPermission=com.termux.dev.permission.RUN_COMMAND\n")
+              out.write("javaNamespace=com.termux\n")
+              out.write("dexFiles=" + ",".join(dex_names) + "\n")
+              out.write("stalePackageMarkers=none\n")
           print("CZ package identity and Java namespace checks passed")
           PY
           {
