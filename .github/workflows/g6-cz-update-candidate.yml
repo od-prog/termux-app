@@ -1,3 +1,4 @@
+# Dedicated build lane for the isolated com.termux.dev candidate; no device deployment.
 name: G6 CZ update candidate APK
 
 on:
