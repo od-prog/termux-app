@@ -39,7 +39,8 @@ jobs:
         working-directory: llama.cpp
         run: |
           set -euo pipefail
-          patch --batch --forward --fuzz=0 -p1 < "$GITHUB_WORKSPACE/ai-native/patches/llama-android-api21-posix-madvise.patch"
+          git apply --check --unidiff-zero "$GITHUB_WORKSPACE/ai-native/patches/llama-android-api21-posix-madvise.patch"
+          git apply --unidiff-zero "$GITHUB_WORKSPACE/ai-native/patches/llama-android-api21-posix-madvise.patch"
           git diff --check
           grep -q "cz_android_posix_madvise" src/llama-mmap.cpp
           grep -q "MADV_WILLNEED" src/llama-mmap.cpp
