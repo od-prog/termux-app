@@ -1,6 +1,6 @@
 --- a/src/llama-mmap.cpp
 +++ b/src/llama-mmap.cpp
-@@ -26,0 +27,11 @@
+@@ -26,0 +27,10 @@
 +#if defined(__ANDROID__) && defined(_POSIX_MAPPED_FILES)
 +// Android API 21's bionic exposes madvise(), but not posix_madvise().
 +// Preserve llama.cpp's POSIX advice call sites using Android madvise().
@@ -11,4 +11,3 @@
 +}
 +#define posix_madvise cz_android_posix_madvise
 +#endif
-+
