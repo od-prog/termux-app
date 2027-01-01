@@ -682,6 +682,9 @@ jobs:
         shell: bash
         run: |
           set +e
+          run_bounded() {
+            perl -e 'alarm shift; exec @ARGV' "$@" 2>&1 || true
+          }
           mkdir -p "$RUNNER_TEMP/cz-emulator-diagnostics"
           out="$RUNNER_TEMP/cz-emulator-diagnostics"
           {
@@ -694,13 +697,13 @@ jobs:
             echo "uname=$(uname -a)"
             echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } > "$out/runner-and-run-metadata.txt"
-          adb devices -l > "$out/adb-devices.txt" 2>&1
-          adb get-state > "$out/adb-state.txt" 2>&1
-          adb shell getprop > "$out/emulator-getprop.txt" 2>&1
-          adb logcat -d -v threadtime > "$out/emulator-logcat.txt" 2>&1
-          adb shell dumpsys activity > "$out/activity-dump.txt" 2>&1
-          adb shell dumpsys package com.termux.dev > "$out/package-dump.txt" 2>&1
-          adb shell appops get com.termux.dev MANAGE_EXTERNAL_STORAGE > "$out/storage-appop.txt" 2>&1
+          run_bounded 30 adb devices -l > "$out/adb-devices.txt"
+          run_bounded 30 adb get-state > "$out/adb-state.txt"
+          run_bounded 30 adb shell getprop > "$out/emulator-getprop.txt"
+          run_bounded 60 adb logcat -d -v threadtime > "$out/emulator-logcat.txt"
+          run_bounded 30 adb shell dumpsys activity > "$out/activity-dump.txt"
+          run_bounded 30 adb shell dumpsys package com.termux.dev > "$out/package-dump.txt"
+          run_bounded 30 adb shell appops get com.termux.dev MANAGE_EXTERNAL_STORAGE > "$out/storage-appop.txt"
           ps -ef > "$out/host-processes.txt" 2>&1
           pgrep -alf 'emulator|qemu|adb' > "$out/emulator-processes.txt" 2>&1
           df -h > "$out/host-disk.txt" 2>&1

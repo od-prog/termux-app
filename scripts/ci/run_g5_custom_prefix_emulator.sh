@@ -12,14 +12,22 @@ touch "$log"
 start_epoch="$(date +%s)"
 emulator_pid=""
 
+adb_bounded() {
+  local seconds="$1"
+  shift
+  perl -e 'alarm shift; exec @ARGV' "$seconds" adb "$@" 2>/dev/null || true
+}
+
 cleanup() {
   rc=$?
-  adb logcat -d -v threadtime > "$RUNNER_TEMP/cz-logcat.txt" 2>&1 || true
-  adb shell getprop > "$RUNNER_TEMP/cz-emulator-props.txt" 2>&1 || true
-  adb shell dumpsys activity activities > "$RUNNER_TEMP/cz-emulator-activities.txt" 2>&1 || true
-  adb emu kill >/dev/null 2>&1 || true
+  adb_bounded 20 logcat -d -v threadtime > "$RUNNER_TEMP/cz-logcat.txt" 2>&1 || true
+  adb_bounded 20 shell getprop > "$RUNNER_TEMP/cz-emulator-props.txt" 2>&1 || true
+  adb_bounded 20 shell dumpsys activity activities > "$RUNNER_TEMP/cz-emulator-activities.txt" 2>&1 || true
+  adb_bounded 10 emu kill >/dev/null 2>&1 || true
   if [ -n "$emulator_pid" ]; then
     kill "$emulator_pid" >/dev/null 2>&1 || true
+    sleep 1
+    kill -9 "$emulator_pid" >/dev/null 2>&1 || true
   fi
   echo "=== G5 emulator log tail ==="
   tail -n 160 "$log" || true
@@ -81,7 +89,6 @@ echo "=== Launching API 35 ARM64 emulator with software TCG ==="
   -accel off -feature -HVF -gpu swangle \
   -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
   -no-metrics -camera-back none -cores 3 -memory 3072 -verbose \
-  -qemu -cpu max -accel tcg,thread=multi,tb-size=512 \
   </dev/null >"$log" 2>&1 &
 emulator_pid=$!
 echo "emulator_pid=$emulator_pid"
@@ -92,7 +99,7 @@ if ! kill -0 "$emulator_pid" 2>/dev/null; then
 fi
 
 adb_online=0
-for attempt in $(seq 1 120); do
+for attempt in $(seq 1 180); do
   if ! kill -0 "$emulator_pid" 2>/dev/null; then
     echo "Emulator process exited while waiting for adb." >&2
     exit 1
