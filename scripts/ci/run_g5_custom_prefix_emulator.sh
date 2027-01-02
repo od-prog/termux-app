@@ -5,7 +5,6 @@ set -euo pipefail
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
 
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-export ANDROID_I_WANT_MY_TCG=yes
 
 log="$RUNNER_TEMP/g5-emulator.log"
 touch "$log"
@@ -44,6 +43,7 @@ sdkmanager --install \
   "platforms;android-36" \
   "system-images;android-35;aosp_atd;arm64-v8a" </dev/null
 "$ANDROID_HOME/emulator/emulator" -version | head -n 5
+"$ANDROID_HOME/emulator/emulator" -accel-check | tee "$RUNNER_TEMP/emulator-accel-check.txt"
 
 APK="$(find custom-prefix-artifact/termux-app -maxdepth 1 -type f -name '*arm64-v8a.apk' -print -quit)"
 test -n "$APK"
@@ -57,7 +57,7 @@ grep -qF '/data/data/com.termux.dev/files/usr' "$RUNNER_TEMP/cz-apk-resources.tx
 APK_SHA256="$(shasum -a 256 "$APK" | awk '{print $1}')"
 echo "expected_apk_sha256=${APK_SHA256}" | tee "$RUNNER_TEMP/cz-apk-sha256.txt"
 
-avd_name="g5_tcg_api35"
+avd_name="g5_arm64_api35"
 echo no | avdmanager create avd --force --name "$avd_name" \
   --package "system-images;android-35;aosp_atd;arm64-v8a" \
   --device pixel_2
@@ -84,9 +84,9 @@ path.write_text("\n".join(kept) + "\n")
 PY
 cat "$config"
 
-echo "=== Launching API 35 ARM64 emulator with software TCG ==="
+echo "=== Launching API 35 ARM64 emulator with Hypervisor.Framework ==="
 "$ANDROID_HOME/emulator/emulator" -avd "$avd_name" \
-  -accel off -feature -HVF -gpu swiftshader_indirect \
+  -accel on -gpu swiftshader_indirect \
   -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
   -no-metrics -camera-back none -cores 3 -memory 3072 -verbose \
   </dev/null >"$log" 2>&1 &

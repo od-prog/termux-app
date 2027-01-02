@@ -720,6 +720,7 @@ jobs:
             ${{ runner.temp }}/cz-apk-badging.txt
             ${{ runner.temp }}/cz-apk-resources.txt
             ${{ runner.temp }}/cz-apk-sha256.txt
+            ${{ runner.temp }}/emulator-accel-check.txt
             ${{ runner.temp }}/cz-apk-install.txt
             ${{ runner.temp }}/installed-apk-path.txt
             ${{ runner.temp }}/installed-apk-sha256.txt
