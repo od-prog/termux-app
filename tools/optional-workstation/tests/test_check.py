@@ -246,6 +246,14 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(result["home_storage_status"], "unavailable")
         self.assertNotIn("home_storage_free_bytes", result)
 
+    def test_home_resolution_runtime_error_does_not_abort_resources(self):
+        with patch("check.Path.is_file", return_value=False), patch(
+            "check.Path.home", side_effect=RuntimeError("home unavailable")
+        ):
+            result = resources()
+        self.assertEqual(result["home_storage_status"], "unavailable")
+        self.assertEqual(result["cpu_count"], os.cpu_count() or 0)
+
 
 class SshConfigTests(unittest.TestCase):
     def test_simple_host_alias_is_parsed_without_ssh_execution(self):
@@ -283,6 +291,17 @@ class SshConfigTests(unittest.TestCase):
                 self.skipTest("symlinks are unavailable on this platform")
             result = parse_ssh_alias("work", config)
         self.assertEqual(result["config_status"], "symlink_refused")
+
+    def test_ssh_alias_rejects_option_like_leading_hyphen(self):
+        for alias in ("-F", "-oProxyCommand=touch", "--config"):
+            with self.subTest(alias=alias):
+                self.assertEqual(parse_ssh_alias(alias)["config_status"], "invalid_alias")
+
+    def test_unavailable_home_resolution_is_reported_for_ssh_config(self):
+        with patch("check.Path.home", side_effect=RuntimeError("home unavailable")):
+            result = parse_ssh_alias("work")
+        self.assertEqual(result["config_status"], "unreadable")
+        self.assertEqual(result["reason"], "RuntimeError")
 
     def test_ssh_alias_rejects_wildcards_and_unsupported_syntax(self):
         for alias in ("work*", "work?", "work[1]", "work,prod", "work/name"):
@@ -501,13 +520,12 @@ class SshConfigTests(unittest.TestCase):
             "http://127.0.0.1:11435",
         )
 
-    def test_command_version_bounds_output_and_terminates_noisy_process(self):
+    def test_command_version_bounds_combined_stdout_and_stderr(self):
         from check import command_version
+        # Each stream is below 64 KiB, but their combined output exceeds the shared cap.
+        code = "import sys; sys.stdout.write('o' * 40000); sys.stderr.write('e' * 40000)"
         with patch("check.shutil.which", return_value=sys.executable):
-            result = command_version(
-                "ollama",
-                ["-c", "import sys; sys.stdout.write('x' * 2000000)"],
-            )
+            result = command_version("ollama", ["-c", code])
         self.assertEqual(result, {"available": True, "error": "_OutputLimitExceeded"})
 
     def test_ollama_version_command_receives_validated_loopback_environment(self):

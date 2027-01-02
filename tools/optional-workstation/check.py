@@ -304,11 +304,12 @@ def resources() -> dict:
     except (OSError, UnicodeError, ValueError, IndexError):
         pass
     try:
-        usage = shutil.disk_usage(Path.home())
+        home = Path.home()
+        usage = shutil.disk_usage(home)
         data["home_storage_total_bytes"] = usage.total
         data["home_storage_free_bytes"] = usage.free
         data["home_storage_status"] = "available"
-    except (OSError, ValueError):
+    except (OSError, RuntimeError, ValueError):
         pass
     return data
 
@@ -329,10 +330,11 @@ def _host_patterns_match(patterns: list[str], alias: str) -> bool:
 
 def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
     """Parse a deliberately small SSH config subset; refuse unknown directives."""
-    if not alias or not re.fullmatch(r"[A-Za-z0-9_.-]+", alias):
+    if (not alias or alias.startswith("-")
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+", alias)):
         return {"config_status": "invalid_alias"}
-    path = config_path if config_path is not None else Path.home() / ".ssh" / "config"
     try:
+        path = config_path if config_path is not None else Path.home() / ".ssh" / "config"
         # SSH config is untrusted input. Refuse symlinks so a config path
         # cannot redirect this parser into a private key or another file.
         if path.is_symlink():
@@ -347,7 +349,7 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
             lines = text.splitlines()
     except FileNotFoundError:
         return {"config_status": "not_found", "target_config": {"hostname": alias}}
-    except (OSError, UnicodeError) as exc:
+    except (OSError, RuntimeError, UnicodeError) as exc:
         return {"config_status": "unreadable", "reason": type(exc).__name__}
 
     def tokenize(line: str) -> list[str]:
