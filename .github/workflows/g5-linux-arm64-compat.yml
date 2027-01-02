@@ -1,0 +1,139 @@
+name: G5 Ubuntu ARM64 emulator compatibility experiment
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/g5-linux-arm64-compat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: g5-linux-arm64-compat-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  android-arm64-emulator-preflight:
+    name: Ubuntu ARM64 Android 35 emulator preflight
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - name: Checkout experiment
+        uses: actions/checkout@v6
+
+      - name: Verify hosted runner architecture and virtualization
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/g5-linux-arm64"
+          out="$RUNNER_TEMP/g5-linux-arm64"
+          {
+            echo "date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "uname=$(uname -a)"
+            echo "machine=$(uname -m)"
+            echo "cpu_info:"
+            lscpu
+            echo "kvm_device:"
+            ls -l /dev/kvm || true
+            echo "kvm_modules:"
+            lsmod | grep -i kvm || true
+          } | tee "$out/host-preflight.txt"
+          test "$(uname -m)" = "aarch64"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android 35 ARM64 emulator packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/g5-linux-arm64"
+          set +e
+          yes | sdkmanager --licenses > "$RUNNER_TEMP/g5-linux-arm64/sdk-licenses.txt" 2>&1
+          license_rc=$?
+          sdkmanager --install \
+            "platform-tools" \
+            "emulator" \
+            "build-tools;36.0.0" \
+            "platforms;android-35" \
+            "system-images;android-35;aosp_atd;arm64-v8a" \
+            2>&1 | tee "$RUNNER_TEMP/g5-linux-arm64/sdk-install.txt"
+          install_rc=${PIPESTATUS[0]}
+          set -e
+          echo "license_exit=$license_rc" | tee -a "$RUNNER_TEMP/g5-linux-arm64/sdk-install-result.txt"
+          echo "sdk_install_exit=$install_rc" | tee -a "$RUNNER_TEMP/g5-linux-arm64/sdk-install-result.txt"
+          sdkmanager --list_installed > "$RUNNER_TEMP/g5-linux-arm64/sdk-installed.txt" 2>&1 || true
+          test "$install_rc" -eq 0
+
+      - name: Verify emulator host binary architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g5-linux-arm64"
+          emulator_bin="$ANDROID_HOME/emulator/emulator"
+          test -x "$emulator_bin"
+          file "$emulator_bin" | tee "$out/emulator-binary-file.txt"
+          readelf -h "$emulator_bin" | tee "$out/emulator-binary-elf.txt"
+          if ! readelf -h "$emulator_bin" | grep -Eq 'Machine:.*AArch64'; then
+            echo "::error::The Android SDK emulator host executable is not an AArch64 binary; cannot run natively on ubuntu-24.04-arm."
+            exit 1
+          fi
+          "$emulator_bin" -version | tee "$out/emulator-version.txt"
+          "$emulator_bin" -accel-check 2>&1 | tee "$out/emulator-accel-check.txt" || true
+
+      - name: Boot Android 35 ARM64 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g5-linux-arm64"
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo no | avdmanager create avd --force --name g5_linux_arm64_api35 \
+            --package "system-images;android-35;aosp_atd;arm64-v8a" \
+            --device pixel_2
+          emulator -avd g5_linux_arm64_api35 \
+            -accel auto -gpu swiftshader_indirect \
+            -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
+            -no-metrics > "$out/emulator.log" 2>&1 &
+          emulator_pid=$!
+          echo "$emulator_pid" > "$out/emulator.pid"
+          cleanup() {
+            adb emu kill >/dev/null 2>&1 || true
+            kill "$emulator_pid" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          adb start-server
+          adb wait-for-device
+          booted=0
+          for attempt in $(seq 1 120); do
+            boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$boot" = "1" ]; then booted=1; break; fi
+            sleep 5
+          done
+          test "$booted" -eq 1
+          adb shell getprop ro.build.version.sdk | tr -d '\r' | tee "$out/guest-api.txt"
+          adb shell getprop ro.product.cpu.abi | tr -d '\r' | tee "$out/guest-abi.txt"
+          grep -qx "35" "$out/guest-api.txt"
+          grep -qx "arm64-v8a" "$out/guest-abi.txt"
+          adb devices -l | tee "$out/adb-devices.txt"
+
+      - name: Upload compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g5-ubuntu-arm64-emulator-preflight-${{ github.run_id }}
+          path: ${{ runner.temp }}/g5-linux-arm64/**
+          if-no-files-found: warn
+          retention-days: 14
