@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from check import endpoint_url, local_http_probe, parse_ssh_alias, ssh_preflight
+from check import endpoint_url, local_http_probe, main, parse_ssh_alias, ssh_preflight
 
 
 class _ProbeHandler(BaseHTTPRequestHandler):
@@ -154,6 +154,7 @@ class SshConfigTests(unittest.TestCase):
             config = Path(tmp) / "config"
             config.write_text("Host !work *\n  User fallback\n", encoding="utf-8")
             result = parse_ssh_alias("work", config)
+        self.assertEqual(result["config_status"], "parsed")
         self.assertNotIn("user", result.get("target_config", {}))
 
     def test_quoted_unsupported_directive_is_refused(self):
@@ -244,6 +245,7 @@ class SshConfigTests(unittest.TestCase):
             config = Path(tmp) / "config"
             config.write_text("Host !prod\n  User fallback\n", encoding="utf-8")
             result = parse_ssh_alias("work", config)
+        self.assertEqual(result["config_status"], "parsed")
         self.assertNotIn("user", result.get("target_config", {}))
 
     def test_bracket_host_pattern_is_not_treated_as_wildcard(self):
@@ -251,6 +253,7 @@ class SshConfigTests(unittest.TestCase):
             config = Path(tmp) / "config"
             config.write_text("Host work[1]\n  User fallback\n", encoding="utf-8")
             result = parse_ssh_alias("work1", config)
+        self.assertEqual(result["config_status"], "parsed")
         self.assertNotIn("user", result.get("target_config", {}))
 
     def test_invalid_utf8_ssh_config_is_reported(self):
@@ -271,6 +274,22 @@ class SshConfigTests(unittest.TestCase):
         self.assertEqual(result["status"], "reachable")
         self.assertEqual(result["http_status"], 503)
         self.assertTrue(result["body_read_error"])
+
+    def test_main_passes_validated_ollama_endpoint_to_version_command(self):
+        captured = []
+        def fake_command_version(name, args, env=None):
+            captured.append((name, args, env))
+            return {"available": True, "exit_code": 0, "version": "test"}
+        with patch("check.sys.argv", ["check.py", "--ollama-endpoint", "127.0.0.1:11435"]), patch(
+            "check.command_version", side_effect=fake_command_version
+        ), patch("check.resources", return_value={"cpu_count": 1}), patch(
+            "check.local_http_probe", return_value={"status": "not_running"}
+        ), patch("check.ssh_preflight", return_value={
+            "ssh": {"available": False}, "scp": {"available": False}
+        }), patch("builtins.print"):
+            self.assertEqual(main(), 0)
+        ollama_call = next(call for call in captured if call[0] == "ollama")
+        self.assertEqual(ollama_call[2]["OLLAMA_HOST"], "http://127.0.0.1:11435")
 
     def test_ollama_version_command_receives_validated_loopback_environment(self):
         from check import command_version
