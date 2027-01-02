@@ -22,7 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from threading import Timer
+from threading import Event, Timer
 
 
 def endpoint_url(value: str, default_port: int) -> str:
@@ -91,15 +91,19 @@ class _RejectRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _read_response_body(response, limit: int, deadline: float) -> bytes:
-    """Read at most limit bytes, enforcing one deadline across all reads."""
-    body = bytearray()
+def _read_response_body(
+    response, body: bytearray, limit: int, deadline: float, expired: Event
+) -> None:
+    """Append up to limit bytes to body, enforcing one deadline across reads.
+
+    The caller owns body so that bytes already read survive an exception.
+    """
     fp = getattr(response, "fp", None)
     raw = getattr(fp, "raw", None)
     sock = getattr(raw, "_sock", None) or getattr(fp, "_sock", None)
     while len(body) < limit:
         remaining = deadline - time.monotonic()
-        if remaining <= 0:
+        if expired.is_set() or remaining <= 0:
             raise TimeoutError("HTTP probe total deadline exceeded")
         if sock is not None:
             sock.settimeout(remaining)
@@ -107,9 +111,12 @@ def _read_response_body(response, limit: int, deadline: float) -> bytes:
         # absolute deadline even when a peer trickles a response very slowly.
         chunk = response.read(1)
         if not chunk:
+            # The deadline timer shuts the socket down, which reads as a clean
+            # EOF. Do not mistake that for a complete response.
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise TimeoutError("HTTP probe total deadline exceeded")
             break
         body.extend(chunk)
-    return bytes(body)
 
 
 def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
@@ -120,7 +127,10 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     # Ignore HTTP(S)_PROXY and related environment settings. Redirects are
     # refused rather than risking a hop from loopback to a remote host.
     socket_holder = {}
+    expired = Event()
+    body = bytearray()
     def abort_at_deadline():
+        expired.set()
         active_socket = socket_holder.get("socket")
         if active_socket is not None:
             try:
@@ -142,15 +152,15 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     try:
         with opener.open(request, timeout=timeout) as response:
             try:
-                body = _read_response_body(response, 4096, deadline)
+                _read_response_body(response, body, 4096, deadline, expired)
             except (http.client.HTTPException, OSError, TimeoutError, ValueError) as exc:
-                # IncompleteRead carries bytes received before the framing
-                # error. Preserve that evidence instead of reporting zero.
-                partial = getattr(exc, "partial", b"")
+                # Count bytes from earlier reads as well as any carried by
+                # IncompleteRead.
+                body.extend(getattr(exc, "partial", b""))
                 return {
                     "status": "reachable",
                     "http_status": response.status,
-                    "response_bytes": len(partial),
+                    "response_bytes": len(body),
                     "body_read_error": True,
                     "reason": type(exc).__name__,
                 }
@@ -162,11 +172,10 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     except urllib.error.HTTPError as exc:
         # HTTPError is also a URLError: preserve server responses such as 404
         # and 503 instead of misreporting a listening endpoint as stopped.
-        body = b""
         body_read_error = False
         try:
-            body = _read_response_body(exc, 4096, deadline)
-        except (http.client.HTTPException, OSError, TimeoutError):
+            _read_response_body(exc, body, 4096, deadline, expired)
+        except (http.client.HTTPException, OSError, TimeoutError, ValueError):
             # The endpoint is still reachable even if its error body is
             # truncated or stalls; preserve the HTTP status for diagnosis.
             body_read_error = True
