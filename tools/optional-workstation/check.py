@@ -154,7 +154,8 @@ def _host_patterns_match(patterns: list[str], alias: str) -> bool:
 
 def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
     """Parse a deliberately small SSH config subset; refuse unknown directives."""
-    if not alias or alias.startswith("-") or any(ch.isspace() for ch in alias):
+    if (not alias or alias.startswith("-") or any(ch.isspace() for ch in alias)
+            or "@" in alias or "://" in alias):
         return {"config_status": "invalid_alias"}
     path = config_path if config_path is not None else Path.home() / ".ssh" / "config"
     try:
@@ -236,7 +237,7 @@ def ssh_preflight(alias: str | None, probe: bool) -> dict:
         "connection_attempted": False,
         "identity_files_may_be_read": False,
     }
-    if not alias:
+    if alias is None:
         return result
     if not ssh.get("available"):
         result["config_status"] = "SKIP: ssh executable unavailable"
@@ -329,8 +330,8 @@ def main() -> int:
         print(f"Refusing unsafe endpoint: {exc}", file=sys.stderr)
         return 2
 
-    remote_alias = args.probe_ssh or args.ssh_alias
-    remote = ssh_preflight(remote_alias, bool(args.probe_ssh))
+    remote_alias = args.probe_ssh if args.probe_ssh is not None else args.ssh_alias
+    remote = ssh_preflight(remote_alias, args.probe_ssh is not None)
     report = {
         "schema": 1,
         "policy": {
@@ -355,7 +356,7 @@ def main() -> int:
         "model_load_test": "NOT_RUN: requires an explicit model selection and separate resource approval",
     }
     print(json.dumps(report, indent=2) if args.json else _text_report(report))
-    if args.probe_ssh and remote.get("probe_status") != "PASS":
+    if args.probe_ssh is not None and remote.get("probe_status") != "PASS":
         return 1
     return 0
 
