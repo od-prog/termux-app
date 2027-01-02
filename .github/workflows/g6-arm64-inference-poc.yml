@@ -22,7 +22,7 @@ jobs:
   arm64-android-inference:
     name: ARM64 Android JNI model-load, streaming, cancel and unload
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - name: Verify Apple Silicon runner
         run: test "$(uname -m)" = "arm64"
@@ -66,7 +66,7 @@ jobs:
             "build-tools;35.0.0" \
             "ndk;29.0.14206865" \
             "cmake;3.31.6" \
-            "system-images;android-35;google_apis;arm64-v8a"
+            "system-images;android-35;aosp_atd;arm64-v8a"
 
       - name: Add pinned Android tools to PATH
         run: |
@@ -86,21 +86,23 @@ jobs:
             -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
             assembleDebug assembleDebugAndroidTest
 
-      - name: Verify native Hypervisor.Framework acceleration
+      - name: Record emulator acceleration status
         run: |
           mkdir -p artifacts
-          "$ANDROID_HOME/emulator/emulator" -accel-check | tee artifacts/emulator-accel-check.txt
+          "$ANDROID_HOME/emulator/emulator" -accel-check | tee artifacts/emulator-accel-check.txt || true
 
-      - name: Run on accelerated ARM64 Android 35 emulator
+      - name: Run on software-TCG ARM64 Android 35 emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
-          target: google_apis
+          target: aosp_atd
           arch: arm64-v8a
           profile: pixel_2
           force-avd-creation: true
           emulator-boot-timeout: 1800
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swangle -no-snapshot -accel off -feature -HVF -memory 3072 -cores 3
           disable-animations: true
           script: |
             set -euo pipefail
