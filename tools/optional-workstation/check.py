@@ -10,6 +10,8 @@ import argparse
 import fnmatch
 import ipaddress
 import json
+import re
+import http.client
 import os
 from pathlib import Path
 import shutil
@@ -122,7 +124,7 @@ def _host_patterns_match(patterns: list[str], alias: str) -> bool:
 
 
 def _ssh_pattern_match(alias: str, pattern: str) -> bool:
-    expression = re.escape(pattern).replace(r"\\*", ".*").replace(r"\\?", ".")
+    expression = re.escape(pattern).replace(r"\*", ".*").replace(r"\?", ".")
     return re.fullmatch(expression, alias, flags=re.IGNORECASE) is not None
 
 

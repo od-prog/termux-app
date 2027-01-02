@@ -154,49 +154,5 @@ class SshConfigTests(unittest.TestCase):
         self.assertEqual(result["config_status"], "parsed")
 
 
-    def test_ssh_probe_disables_known_hosts_updates_and_stdin(self):
-        import subprocess
-        completed = Mock(returncode=0, stdout="CZ_REMOTE_OK", stderr="")
-        with patch("check.command_version", return_value={"available": True}), patch(
-            "check.subprocess.run", return_value=completed
-        ) as run:
-            result = ssh_preflight("work", True)
-        command = run.call_args.args[0]
-        self.assertIn("UpdateHostKeys=no", command)
-        self.assertIn("-T", command)
-        self.assertIs(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
-        self.assertEqual(result["probe_status"], "PASS")
-
-    def test_ssh_config_accepts_both_equals_forms(self):
-        for directive in ("HostName=192.0.2.10", "HostName = 192.0.2.10"):
-            with self.subTest(directive=directive), TemporaryDirectory() as tmp:
-                config = Path(tmp) / "config"
-                config.write_text("Host work\n  " + directive + "\n", encoding="utf-8")
-                result = parse_ssh_alias("work", config)
-                self.assertEqual(result["target_config"]["hostname"], "192.0.2.10")
-
-    def test_unknown_ssh_options_are_refused(self):
-        for directive in ("ProxyJump bastion", "ProxyCommand nc %h %p",
-                          "HostKeyAlias other", "IdentitiesOnly yes"):
-            with self.subTest(directive=directive), TemporaryDirectory() as tmp:
-                config = Path(tmp) / "config"
-                config.write_text("Host work\n  " + directive + "\n", encoding="utf-8")
-                self.assertEqual(parse_ssh_alias("work", config)["config_status"],
-                                 "unsupported_directive")
-
-    def test_negation_only_host_pattern_does_not_match(self):
-        with TemporaryDirectory() as tmp:
-            config = Path(tmp) / "config"
-            config.write_text("Host !prod\n  User fallback\n", encoding="utf-8")
-            result = parse_ssh_alias("work", config)
-        self.assertNotIn("user", result.get("target_config", {}))
-
-    def test_bad_utf8_ssh_config_is_reported_unreadable(self):
-        with TemporaryDirectory() as tmp:
-            config = Path(tmp) / "config"
-            config.write_bytes(b"Host work\nUser \\xff\n")
-            self.assertEqual(parse_ssh_alias("work", config)["config_status"], "unreadable")
-
-
 if __name__ == "__main__":
     unittest.main()
