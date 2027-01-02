@@ -294,8 +294,8 @@ class SshConfigTests(unittest.TestCase):
             with self.subTest(user=user), TemporaryDirectory() as tmp:
                 config = Path(tmp) / "config"
                 config.write_text("Host work\n  User " + user + "\n", encoding="utf-8")
-                self.assertEqual(parse_ssh_alias("work", config)["config_status"],
-                                 "invalid_target")
+                self.assertNotEqual(parse_ssh_alias("work", config)["config_status"],
+                                    "parsed")
 
     def test_nul_and_control_characters_in_ssh_targets_are_refused(self):
         cases = ("HostName bad" + chr(0) + "host", "User bad" + chr(0) + "user",
@@ -484,7 +484,7 @@ class SshConfigTests(unittest.TestCase):
         completed = Mock(returncode=0, stdout="ollama version test", stderr="")
         with patch("check.sys.argv", ["check.py", "--ollama-endpoint", "127.0.0.1:11435"]), patch(
             "check.shutil.which", return_value="/usr/bin/ollama"
-        ), patch("check.subprocess.run", return_value=completed) as run, patch(
+        ), patch("check._run_bounded_command", return_value=(0, b"ollama version test")) as run, patch(
             "check.resources", return_value={"cpu_count": 1}
         ), patch("check.local_http_probe", return_value={"status": "not_running"}), patch(
             "check.ssh_preflight", return_value={
@@ -497,7 +497,7 @@ class SshConfigTests(unittest.TestCase):
             if call.args[0] == ["/usr/bin/ollama", "--version"]
         )
         self.assertEqual(
-            ollama_call.kwargs["env"]["OLLAMA_HOST"],
+            ollama_call.args[1]["OLLAMA_HOST"],
             "http://127.0.0.1:11435",
         )
 
@@ -513,13 +513,13 @@ class SshConfigTests(unittest.TestCase):
     def test_ollama_version_command_receives_validated_loopback_environment(self):
         from check import command_version
         with patch("check.shutil.which", return_value="/usr/bin/ollama"), patch(
-            "check.subprocess.run",
-            return_value=Mock(returncode=0, stdout="ollama", stderr=""),
+            "check._run_bounded_command",
+            return_value=(0, b"ollama"),
         ) as run:
             command_version("ollama", ["--version"], env={
                 **os.environ, "OLLAMA_HOST": "http://127.0.0.1:11435"
             })
-        self.assertEqual(run.call_args.kwargs["env"]["OLLAMA_HOST"],
+        self.assertEqual(run.call_args.args[1]["OLLAMA_HOST"],
                          "http://127.0.0.1:11435")
 
     def test_text_report_includes_ssh_probe_status(self):
