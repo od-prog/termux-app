@@ -261,6 +261,7 @@ def _host_patterns_match(patterns: list[str], alias: str) -> bool:
 def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
     """Parse a deliberately small SSH config subset; refuse unknown directives."""
     if (not alias or alias.startswith("-") or any(ch.isspace() for ch in alias)
+            or any(ord(ch) < 32 or 0x7f <= ord(ch) <= 0x9f for ch in alias)
             or "@" in alias or "://" in alias):
         return {"config_status": "invalid_alias"}
     path = config_path if config_path is not None else Path.home() / ".ssh" / "config"
