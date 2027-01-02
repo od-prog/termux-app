@@ -81,7 +81,7 @@ jobs:
           ./gradlew --no-daemon \
             -PczAiPoc=true \
             -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
-            assembleDebug assembleDebugAndroidTest
+            :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Upload ARM64 debug APKs
         uses: actions/upload-artifact@v6
