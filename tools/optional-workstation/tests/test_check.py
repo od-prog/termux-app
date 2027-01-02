@@ -89,7 +89,12 @@ class LocalHttpProbeTests(unittest.TestCase):
         self.assertTrue(result["redirect_refused"])
 
     def test_loopback_probe_ignores_configured_proxy(self):
-        with patch.dict(os.environ, {"http_proxy": "http://127.0.0.1:1", "HTTP_PROXY": "http://127.0.0.1:1"}):
+        with patch.dict(os.environ, {
+            "http_proxy": "http://127.0.0.1:1",
+            "HTTP_PROXY": "http://127.0.0.1:1",
+            "no_proxy": "",
+            "NO_PROXY": "",
+        }):
             result = local_http_probe(self.base, "/ok")
         self.assertEqual(result["status"], "reachable")
         self.assertEqual(result["http_status"], 200)
@@ -136,12 +141,16 @@ class SshConfigTests(unittest.TestCase):
     def test_probe_uses_strict_host_key_checking_and_is_explicit(self):
         completed = Mock(returncode=0, stdout="CZ_REMOTE_OK", stderr="")
         with patch("check.command_version", return_value={"available": True}), patch(
-            "check.subprocess.run", return_value=completed
-        ) as run:
+            "check.parse_ssh_alias",
+            return_value={"config_status": "parsed", "target_config": {"hostname": "work"}},
+        ), patch("check.subprocess.run", return_value=completed) as run:
             result = ssh_preflight("work", True)
         command = run.call_args.args[0]
         self.assertIn("StrictHostKeyChecking=yes", command)
-        self.assertIn("-F", command)
+        self.assertIn("UpdateHostKeys=no", command)
+        self.assertIn("BatchMode=yes", command)
+        self.assertIn("-T", command)
+        self.assertEqual(command[command.index("-F") + 1], os.devnull)
         self.assertEqual(result["probe_status"], "PASS")
         self.assertTrue(result["identity_files_may_be_read"])
 
@@ -152,6 +161,86 @@ class SshConfigTests(unittest.TestCase):
             with patch("check.subprocess.run", side_effect=AssertionError("must not invoke ssh")):
                 result = parse_ssh_alias("work", config)
         self.assertEqual(result["config_status"], "parsed")
+
+
+    def test_ssh_config_accepts_equals_syntax(self):
+        for option in ("HostName=192.0.2.10", "HostName = 192.0.2.10"):
+            with self.subTest(option=option), TemporaryDirectory() as tmp:
+                config = Path(tmp) / "config"
+                config.write_text("Host work\n  " + option + "\n", encoding="utf-8")
+                result = parse_ssh_alias("work", config)
+                self.assertEqual(result["target_config"]["hostname"], "192.0.2.10")
+
+    def test_unsupported_ssh_directives_are_refused(self):
+        for option in ("ProxyJump bastion", "ProxyCommand nc %h %p",
+                       "HostKeyAlias other", "IdentitiesOnly yes"):
+            with self.subTest(option=option), TemporaryDirectory() as tmp:
+                config = Path(tmp) / "config"
+                config.write_text("Host work\n  " + option + "\n", encoding="utf-8")
+                self.assertEqual(parse_ssh_alias("work", config)["config_status"],
+                                 "unsupported_directive")
+
+    def test_negation_only_host_pattern_does_not_match(self):
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            config.write_text("Host !prod\n  User fallback\n", encoding="utf-8")
+            result = parse_ssh_alias("work", config)
+        self.assertNotIn("user", result.get("target_config", {}))
+
+    def test_bracket_host_pattern_is_not_treated_as_wildcard(self):
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            config.write_text("Host work[1]\n  User fallback\n", encoding="utf-8")
+            result = parse_ssh_alias("work1", config)
+        self.assertNotIn("user", result.get("target_config", {}))
+
+    def test_invalid_utf8_ssh_config_is_reported(self):
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            config.write_bytes(b"Host work\nUser " + bytes([255]) + b"\n")
+            self.assertEqual(parse_ssh_alias("work", config)["config_status"], "unreadable")
+
+    def test_http_error_body_read_failure_preserves_status(self):
+        from urllib.error import HTTPError
+        import http.client
+        error = HTTPError("http://127.0.0.1", 503, "Unavailable", {}, None)
+        error.read = Mock(side_effect=http.client.IncompleteRead(b""))
+        error.close = Mock()
+        with patch("check.urllib.request.build_opener") as opener:
+            opener.return_value.open.side_effect = error
+            result = local_http_probe("http://127.0.0.1:1", "/")
+        self.assertEqual(result["status"], "reachable")
+        self.assertEqual(result["http_status"], 503)
+        self.assertTrue(result["body_read_error"])
+
+    def test_ollama_version_command_receives_validated_loopback_environment(self):
+        from check import command_version
+        with patch("check.shutil.which", return_value="/usr/bin/ollama"), patch(
+            "check.subprocess.run",
+            return_value=Mock(returncode=0, stdout="ollama", stderr=""),
+        ) as run:
+            command_version("ollama", ["--version"], env={
+                **os.environ, "OLLAMA_HOST": "http://127.0.0.1:11435"
+            })
+        self.assertEqual(run.call_args.kwargs["env"]["OLLAMA_HOST"],
+                         "http://127.0.0.1:11435")
+
+    def test_text_report_includes_ssh_probe_status(self):
+        from check import _text_report
+        report = {
+            "resources": {"cpu_count": 1},
+            "runtimes": {
+                "ollama_local_api": {"status": "not_running"},
+                "llama_server_local_api": {"status": "not_running"},
+            },
+            "remote_development": {
+                "ssh": {"available": True}, "scp": {"available": True},
+                "config_status": "parsed", "probe_status": "FAIL",
+            },
+        }
+        rendered = _text_report(report)
+        self.assertIn("SSH probe: FAIL", rendered)
+        self.assertIn("SSH config: parsed", rendered)
 
 
 if __name__ == "__main__":
