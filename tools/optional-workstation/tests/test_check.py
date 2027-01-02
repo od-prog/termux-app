@@ -4,12 +4,13 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from threading import Thread
 import unittest
 from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from check import endpoint_url, local_http_probe, main, parse_ssh_alias, ssh_preflight
+from check import endpoint_url, local_http_probe, main, parse_ssh_alias, resources, ssh_preflight
 
 
 class _ProbeHandler(BaseHTTPRequestHandler):
@@ -201,6 +202,28 @@ class LocalHttpProbeTests(unittest.TestCase):
         self.assertEqual(result["http_status"], 200)
 
 
+class ResourceTests(unittest.TestCase):
+    def test_unreadable_meminfo_does_not_abort_resource_report(self):
+        with patch("check.Path.is_file", return_value=True), patch(
+            "check.Path.read_text", side_effect=PermissionError
+        ), patch("check.shutil.disk_usage", return_value=SimpleNamespace(total=100, free=40)):
+            result = resources()
+        self.assertEqual(result["memory_status"], "unavailable")
+        self.assertEqual(result["home_storage_status"], "available")
+        self.assertEqual(result["home_storage_free_bytes"], 40)
+
+    def test_unreadable_home_does_not_abort_memory_observation(self):
+        with patch("check.Path.is_file", return_value=True), patch(
+            "check.Path.read_text",
+            return_value="MemTotal: 100 kB\nMemAvailable: 50 kB\n",
+        ), patch("check.shutil.disk_usage", side_effect=PermissionError):
+            result = resources()
+        self.assertEqual(result["memory_status"], "available")
+        self.assertEqual(result["memtotal"], 102400)
+        self.assertEqual(result["home_storage_status"], "unavailable")
+        self.assertNotIn("home_storage_free_bytes", result)
+
+
 class SshConfigTests(unittest.TestCase):
     def test_simple_host_alias_is_parsed_without_ssh_execution(self):
         with TemporaryDirectory() as tmp:
@@ -216,6 +239,37 @@ class SshConfigTests(unittest.TestCase):
             result["target_config"],
             {"hostname": "192.0.2.10", "user": "wesley", "port": "2222"},
         )
+
+    def test_symlinked_ssh_config_is_refused(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sensitive = root / "private-key"
+            sensitive.write_text("PRIVATE KEY MATERIAL\n", encoding="utf-8")
+            config = root / "config"
+            try:
+                config.symlink_to(sensitive)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable on this platform")
+            result = parse_ssh_alias("work", config)
+        self.assertEqual(result["config_status"], "symlink_refused")
+
+    def test_nul_and_control_characters_in_ssh_targets_are_refused(self):
+        cases = ("HostName bad" + chr(0) + "host", "User bad" + chr(0) + "user",
+                 "HostName bad" + chr(127) + "host", "User bad" + chr(31) + "user")
+        for directive in cases:
+            with self.subTest(directive=repr(directive)), TemporaryDirectory() as tmp:
+                config = Path(tmp) / "config"
+                config.write_text("Host work\n  " + directive + "\n", encoding="utf-8")
+                result = parse_ssh_alias("work", config)
+                self.assertEqual(result["config_status"], "invalid_target")
+
+    def test_ssh_port_requires_ascii_decimal_digits(self):
+        for value in ("2_2", "+22", "22x", "２２"):
+            with self.subTest(value=value), TemporaryDirectory() as tmp:
+                config = Path(tmp) / "config"
+                config.write_text("Host work\n  Port " + value + "\n", encoding="utf-8")
+                self.assertEqual(parse_ssh_alias("work", config)["config_status"],
+                                 "invalid_target")
 
     def test_negative_host_pattern_excludes_alias(self):
         with TemporaryDirectory() as tmp:
@@ -374,21 +428,26 @@ class SshConfigTests(unittest.TestCase):
         self.assertEqual(result["http_status"], 503)
         self.assertTrue(result["body_read_error"])
 
-    def test_main_passes_validated_ollama_endpoint_to_version_command(self):
-        captured = []
-        def fake_command_version(name, args, env=None):
-            captured.append((name, args, env))
-            return {"available": True, "exit_code": 0, "version": "test"}
+    def test_main_passes_validated_endpoint_to_ollama_subprocess(self):
+        completed = Mock(returncode=0, stdout="ollama version test", stderr="")
         with patch("check.sys.argv", ["check.py", "--ollama-endpoint", "127.0.0.1:11435"]), patch(
-            "check.command_version", side_effect=fake_command_version
-        ), patch("check.resources", return_value={"cpu_count": 1}), patch(
-            "check.local_http_probe", return_value={"status": "not_running"}
-        ), patch("check.ssh_preflight", return_value={
-            "ssh": {"available": False}, "scp": {"available": False}
-        }), patch("builtins.print"):
+            "check.shutil.which", return_value="/usr/bin/ollama"
+        ), patch("check.subprocess.run", return_value=completed) as run, patch(
+            "check.resources", return_value={"cpu_count": 1}
+        ), patch("check.local_http_probe", return_value={"status": "not_running"}), patch(
+            "check.ssh_preflight", return_value={
+                "ssh": {"available": False}, "scp": {"available": False}
+            }
+        ), patch("builtins.print"):
             self.assertEqual(main(), 0)
-        ollama_call = next(call for call in captured if call[0] == "ollama")
-        self.assertEqual(ollama_call[2]["OLLAMA_HOST"], "http://127.0.0.1:11435")
+        ollama_call = next(
+            call for call in run.call_args_list
+            if call.args[0] == ["/usr/bin/ollama", "--version"]
+        )
+        self.assertEqual(
+            ollama_call.kwargs["env"]["OLLAMA_HOST"],
+            "http://127.0.0.1:11435",
+        )
 
     def test_ollama_version_command_receives_validated_loopback_environment(self):
         from check import command_version
