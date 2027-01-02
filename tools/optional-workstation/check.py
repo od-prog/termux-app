@@ -216,16 +216,31 @@ def command_version(name: str, args: list[str], env: dict[str, str] | None = Non
 
 
 def resources() -> dict:
-    data = {"cpu_count": os.cpu_count() or 0}
+    # Resource observations are best-effort: restricted containers and
+    # sandboxed environments must still receive the runtime/SSH preflight.
+    data = {
+        "cpu_count": os.cpu_count() or 0,
+        "memory_status": "unavailable",
+        "home_storage_status": "unavailable",
+    }
     meminfo = Path("/proc/meminfo")
-    if meminfo.is_file():
-        for line in meminfo.read_text(encoding="ascii", errors="ignore").splitlines():
-            if line.startswith(("MemTotal:", "MemAvailable:")):
-                key, value = line.split(":", 1)
-                data[key.lower()] = int(value.strip().split()[0]) * 1024
-    usage = shutil.disk_usage(Path.home())
-    data["home_storage_total_bytes"] = usage.total
-    data["home_storage_free_bytes"] = usage.free
+    try:
+        if meminfo.is_file():
+            for line in meminfo.read_text(encoding="ascii", errors="ignore").splitlines():
+                if line.startswith(("MemTotal:", "MemAvailable:")):
+                    key, value = line.split(":", 1)
+                    data[key.lower()] = int(value.strip().split()[0]) * 1024
+            if "memtotal" in data or "memavailable" in data:
+                data["memory_status"] = "available"
+    except (OSError, UnicodeError, ValueError, IndexError):
+        pass
+    try:
+        usage = shutil.disk_usage(Path.home())
+        data["home_storage_total_bytes"] = usage.total
+        data["home_storage_free_bytes"] = usage.free
+        data["home_storage_status"] = "available"
+    except (OSError, ValueError):
+        pass
     return data
 
 
@@ -250,7 +265,14 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
         return {"config_status": "invalid_alias"}
     path = config_path if config_path is not None else Path.home() / ".ssh" / "config"
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        # SSH config is untrusted input. Refuse symlinks so a config path
+        # cannot redirect this parser into a private key or another file.
+        if path.is_symlink():
+            return {"config_status": "symlink_refused"}
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, flags)
+        with os.fdopen(fd, "r", encoding="utf-8") as stream:
+            lines = stream.read().splitlines()
     except FileNotFoundError:
         return {"config_status": "not_found", "target_config": {"hostname": alias}}
     except (OSError, UnicodeError) as exc:
@@ -315,15 +337,18 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
             fields.setdefault(key, values[0])
 
     hostname = fields.get("hostname", alias)
-    if not hostname or hostname.startswith("-") or any(ch.isspace() for ch in hostname):
+    user = fields.get("user", "")
+    has_control = lambda value: any(ord(ch) < 32 or 0x7f <= ord(ch) <= 0x9f for ch in value)
+    if (not hostname or hostname.startswith("-") or any(ch.isspace() for ch in hostname)
+            or "@" in hostname or "://" in hostname or has_control(hostname)
+            or has_control(user)):
         return {"config_status": "invalid_target"}
     if "%" in hostname:
         return {"config_status": "unsupported_target_token"}
     if "port" in fields:
-        try:
-            port = int(fields["port"])
-        except ValueError:
+        if not re.fullmatch(r"[0-9]+", fields["port"]):
             return {"config_status": "invalid_target"}
+        port = int(fields["port"])
         if not 1 <= port <= 65535:
             return {"config_status": "invalid_target"}
         fields["port"] = str(port)
