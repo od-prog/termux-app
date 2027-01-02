@@ -96,8 +96,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p g6-artifacts
-          cp app/build/outputs/apk/debug/app-debug.apk g6-artifacts/
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk g6-artifacts/
+          arm64_apk="$(find app/build/outputs/apk/debug -type f -name '*arm64-v8a.apk' -print -quit)"
+          test -n "$arm64_apk"
+          cp "$arm64_apk" g6-artifacts/app-debug-arm64.apk
+          test_apk="$(find app/build/outputs/apk/androidTest -type f -name '*.apk' -print -quit)"
+          test -n "$test_apk"
+          cp "$test_apk" g6-artifacts/app-debug-androidTest.apk
           cp model/SmolLM2-135M-Instruct-Q4_K_M.gguf g6-artifacts/
           ls -lh g6-artifacts
 

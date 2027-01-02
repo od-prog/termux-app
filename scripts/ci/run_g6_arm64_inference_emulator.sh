@@ -187,7 +187,7 @@ adb shell settings put global animator_duration_scale 0 || true
 } | tee "$artifacts_dir/emulator-boot-info.txt"
 
 echo "stage=install t=$(now)"
-adb install -r -t apks/app-debug.apk | tee "$artifacts_dir/app-install.txt"
+adb install -r -t apks/app-debug-arm64.apk | tee "$artifacts_dir/app-install.txt"
 adb install -r -t apks/app-debug-androidTest.apk | tee "$artifacts_dir/test-apk-install.txt"
 runner="$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\).*/\1/p' | head -n 1)"
 echo "$runner" | tee "$artifacts_dir/instrumentation-runner.txt"
