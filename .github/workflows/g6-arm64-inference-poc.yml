@@ -9,9 +9,6 @@ on:
       - "app/src/main/java/com/termux/app/ai/poc/**"
       - "app/src/androidTest/java/com/termux/app/ai/poc/**"
       - ".github/workflows/g6-arm64-inference-poc.yml"
-  push:
-    branches:
-      - milestone/g6-arm64-inference-poc
   workflow_dispatch:
 
 permissions:
