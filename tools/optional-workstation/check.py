@@ -55,6 +55,10 @@ class _DeadlineHTTPConnection(http.client.HTTPConnection):
         self._socket_holder = socket_holder
 
     def connect(self):
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("HTTP probe total deadline exceeded")
+        self.timeout = remaining
         super().connect()
         self._socket_holder["socket"] = self.sock
         remaining = self._deadline - time.monotonic()
