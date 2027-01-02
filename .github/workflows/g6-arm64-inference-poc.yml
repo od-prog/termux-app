@@ -19,14 +19,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  arm64-android-inference:
-    name: ARM64 Android JNI model-load, streaming, cancel and unload
-    runs-on: macos-15
-    timeout-minutes: 360
+  build-apks:
+    name: Build ARM64 JNI library and instrumentation APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - name: Verify Apple Silicon runner
-        run: test "$(uname -m)" = "arm64"
-
       - name: Checkout CZ app
         uses: actions/checkout@v6
 
@@ -63,12 +60,10 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install \
             "platform-tools" \
-            "emulator" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "ndk;29.0.14206865" \
-            "cmake;3.31.6" \
-            "system-images;android-35;aosp_atd;arm64-v8a"
+            "cmake;3.31.6"
 
       - name: Add pinned Android tools to PATH
         run: |
@@ -81,12 +76,55 @@ jobs:
           cmake --version
           test -d "$ANDROID_HOME/ndk/29.0.14206865"
 
-      - name: Build ARM64 JNI library and instrumentation APK
+      - name: Build ARM64 JNI library and instrumentation APKs
         run: |
           ./gradlew --no-daemon \
             -PczAiPoc=true \
             -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
             assembleDebug assembleDebugAndroidTest
+
+      - name: Upload ARM64 debug APKs
+        uses: actions/upload-artifact@v6
+        with:
+          name: g6-arm64-debug-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  arm64-android-inference:
+    name: ARM64 Android JNI model-load, streaming, cancel and unload
+    needs: build-apks
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = "arm64"
+
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install emulator and ARM64 API 35 system image
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "emulator" \
+            "system-images;android-35;aosp_atd;arm64-v8a"
+
+      - name: Download ARM64 debug APKs
+        uses: actions/download-artifact@v6
+        with:
+          name: g6-arm64-debug-apks
+          path: apks
 
       - name: Record emulator acceleration status
         run: |
@@ -116,18 +154,24 @@ jobs:
             echo "$api" | tee artifacts/emulator-api.txt
             test "$abi" = "arm64-v8a"
             test "$api" = "35"
+            adb install -r -t apks/app-debug.apk | tee artifacts/app-install.txt
+            adb install -r -t apks/app-debug-androidTest.apk | tee artifacts/test-apk-install.txt
+            runner="$(adb shell pm list instrumentation | tr -d "\r" | sed -n 's/^instrumentation:\([^ ]*\).*/\1/p' | head -n 1)"
+            echo "$runner" | tee artifacts/instrumentation-runner.txt
+            test -n "$runner"
+            adb shell run-as com.termux rm -f files/g6-inference-poc-report.json || true
             set +e
-            ./gradlew --no-daemon \
-              -PczAiPoc=true \
-              -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
-              connectedDebugAndroidTest
-            test_exit=$?
-            set -e
+            adb shell am instrument -w -r \
+              -e class com.termux.app.ai.poc.LlamaCppPocInstrumentedTest \
+              "$runner" | tee artifacts/instrumentation.txt
+            test_exit=${PIPESTATUS[0]}
             adb shell run-as com.termux cat files/g6-inference-poc-report.json > artifacts/g6-inference-poc-report.json 2> artifacts/report-pull-error.txt
+            report_exit=$?
             adb shell dumpsys thermalservice > artifacts/thermalservice.txt 2>&1
             adb shell dumpsys meminfo com.termux > artifacts/meminfo-after-test.txt 2>&1
             adb logcat -d -s CZ_G6_POC:I > artifacts/g6-poc-logcat.txt
-            test "$test_exit" -eq 0
+            set -e
+            test "$report_exit" -eq 0
             test -s artifacts/g6-inference-poc-report.json
             python3 - <<'PY'
             import json
@@ -141,7 +185,7 @@ jobs:
             assert report["tokens_before_cancel"] > 0
             assert report["live_native_engines_after_unload"] == 0
             PY
-            exit "$test_exit"
+            test "$test_exit" -eq 0
 
       - name: Upload G6.1 inference evidence
         if: always()
