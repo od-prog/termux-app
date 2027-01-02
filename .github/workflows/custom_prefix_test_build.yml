@@ -174,14 +174,14 @@ jobs:
           set -euo pipefail
           test -f packages/libmd/build.sh
           python3 ../termux-app/scripts/ci/patch_upstream_bootstrap.py --libmd-source packages/libmd/build.sh
-          grep -n 'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd-' packages/libmd/build.sh
+          grep -n 'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_' packages/libmd/build.sh
           grep -qx 'TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706' <(grep '^TERMUX_PKG_SHA256=' packages/libmd/build.sh)
           bash -n packages/libmd/build.sh
           libmd_archive="$RUNNER_TEMP/libmd-1.3.0.tar.xz"
           curl --fail --silent --show-error --location --connect-timeout 20 --max-time 180 \
             --retry 3 --retry-delay 5 --retry-all-errors \
             --output "$libmd_archive" \
-            https://deb.debian.org/debian/pool/main/libm/libmd/libmd-1.3.0.orig.tar.xz
+            https://deb.debian.org/debian/pool/main/libm/libmd/libmd_1.3.0.orig.tar.xz
           echo "Downloaded libmd 1.3.0 SHA-256:"
           sha256sum "$libmd_archive"
           echo 'fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706  '"$libmd_archive" \

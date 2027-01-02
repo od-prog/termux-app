@@ -139,7 +139,7 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
         )
         result = patch_libmd_source(source)
         self.assertIn(
-            'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd-${TERMUX_PKG_VERSION}.orig.tar.xz"',
+            'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz"',
             result,
         )
         self.assertIn("TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706", result)
@@ -152,7 +152,7 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
             )
         with self.assertRaises(SystemExit):
             patch_libmd_source(
-                'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd-${TERMUX_PKG_VERSION}.orig.tar.xz"\n'
+                'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz"\n'
                 "TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706\n"
             )
 
