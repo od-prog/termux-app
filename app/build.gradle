@@ -2,6 +2,8 @@ plugins {
     id "com.android.application"
 }
 
+def g6PocEnabled = providers.gradleProperty("czAiPoc").orNull == "true"
+
 ext {
     // The packageVariant defines the bootstrap variant that will be included in the app APK.
     // This must be supported by com.termux.shared.termux.TermuxBootstrap.PackageVariant or app will
@@ -43,6 +45,7 @@ android {
     defaultConfig {
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         versionCode 118
         versionName "0.118.0"
 
@@ -112,6 +115,14 @@ android {
         }
     }
 
+    sourceSets {
+        main {
+            // Include generated JNI only in explicit G6.1 proof builds. A stale build/
+            // directory must never cause normal APK builds to package the proof library.
+            if (g6PocEnabled) jniLibs.srcDir "$buildDir/generated/czAiJniLibs"
+        }
+    }
+
     lint {
         disable 'ProtectedPermissions'
     }
@@ -148,6 +159,8 @@ android {
 dependencies {
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.robolectric:robolectric:4.10"
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:1.1.5"
 }
 
@@ -239,5 +252,50 @@ task downloadBootstraps() {
 afterEvaluate {
     android.applicationVariants.all { variant ->
         variant.javaCompileProvider.get().dependsOn(downloadBootstraps)
+    }
+}
+
+
+// G6.1 is deliberately opt-in. It builds llama.cpp separately from the existing
+// ndkBuild bootstrap library and stages only the ARM64 JNI proof into jniLibs.
+def g6LlamaSource = providers.gradleProperty("czAiLlamaSourceDir").orNull
+def g6NativeBuildDir = layout.buildDirectory.dir("g6-native-poc").get().asFile
+def g6JniOutputDir = layout.buildDirectory.dir("generated/czAiJniLibs/arm64-v8a").get().asFile
+def g6NdkDir = android.ndkDirectory.absolutePath
+
+tasks.register("configureG6NativePoc", Exec) {
+    onlyIf { g6PocEnabled }
+    doFirst {
+        if (!g6LlamaSource || !file(g6LlamaSource).isDirectory()) {
+            throw new GradleException("Pass -PczAiLlamaSourceDir=<pinned llama.cpp checkout>")
+        }
+        g6JniOutputDir.mkdirs()
+    }
+    commandLine "cmake",
+        "-S", rootProject.file("ai-native").absolutePath,
+        "-B", g6NativeBuildDir.absolutePath,
+        "-DCMAKE_TOOLCHAIN_FILE=${g6NdkDir}/build/cmake/android.toolchain.cmake",
+        "-DANDROID_ABI=arm64-v8a",
+        "-DANDROID_PLATFORM=android-21",
+        "-DLLAMA_CPP_SOURCE_DIR=${g6LlamaSource}",
+        "-DCZAI_JNI_OUTPUT_DIR=${g6JniOutputDir.absolutePath}",
+        "-DCMAKE_BUILD_TYPE=Release"
+}
+
+tasks.register("compileG6NativePoc", Exec) {
+    onlyIf { g6PocEnabled }
+    dependsOn "configureG6NativePoc"
+    commandLine "cmake", "--build", g6NativeBuildDir.absolutePath,
+        "--target", "czai-poc", "--parallel", Runtime.runtime.availableProcessors().toString()
+}
+
+tasks.register("buildG6NativePoc") {
+    onlyIf { g6PocEnabled }
+    dependsOn "compileG6NativePoc"
+}
+
+if (g6PocEnabled) {
+    tasks.named("preBuild").configure {
+        dependsOn "buildG6NativePoc"
     }
 }

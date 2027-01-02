@@ -1,0 +1,169 @@
+name: G6 ARM64 native inference proof
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "ai-native/**"
+      - "app/build.gradle"
+      - "app/src/main/java/com/termux/app/ai/poc/**"
+      - "app/src/androidTest/java/com/termux/app/ai/poc/**"
+      - ".github/workflows/g6-arm64-inference-poc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: g6-arm64-inference-poc-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-apks:
+    name: Build ARM64 JNI library and instrumentation APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout CZ app
+        uses: actions/checkout@v6
+
+      - name: Checkout pinned llama.cpp release
+        uses: actions/checkout@v6
+        with:
+          repository: ggml-org/llama.cpp
+          ref: f1abd29bce8675f9c57a8d970e8a520b37f87b2a
+          path: llama.cpp
+
+      - name: Verify llama.cpp revision
+        working-directory: llama.cpp
+        run: |
+          test "$(git rev-parse HEAD)" = "f1abd29bce8675f9c57a8d970e8a520b37f87b2a"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install pinned Android SDK and NDK packages
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;29.0.14206865" \
+            "cmake;3.31.6"
+
+      - name: Add pinned Android tools to PATH
+        run: |
+          echo "$ANDROID_HOME/cmake/3.31.6/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+      - name: Verify Android toolchain
+        run: |
+          cmake --version
+          test -d "$ANDROID_HOME/ndk/29.0.14206865"
+
+      - name: Build ARM64 JNI library and instrumentation APKs
+        run: |
+          ./gradlew --no-daemon \
+            -PczAiPoc=true \
+            -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
+            :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Download pinned GGUF model
+        run: |
+          set -euo pipefail
+          mkdir -p model
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 30 \
+            -o model/SmolLM2-135M-Instruct-Q4_K_M.gguf \
+            "https://huggingface.co/unsloth/SmolLM2-135M-Instruct-GGUF/resolve/8637628433dc3df4a2d363adc89e4c3917f299dc/SmolLM2-135M-Instruct-Q4_K_M.gguf"
+          echo "ed5fa30c487b282ec156c29062f1222e5c20875a944ac98289dbd242e947f747  model/SmolLM2-135M-Instruct-Q4_K_M.gguf" | sha256sum -c -
+
+      - name: Stage APKs and pinned model for emulator job
+        run: |
+          set -euo pipefail
+          mkdir -p g6-artifacts
+          arm64_apk="$(find app/build/outputs/apk/debug -type f -name '*arm64-v8a.apk' -print -quit)"
+          test -n "$arm64_apk"
+          cp "$arm64_apk" g6-artifacts/app-debug-arm64.apk
+          test_apk="$(find app/build/outputs/apk/androidTest -type f -name '*.apk' -print -quit)"
+          test -n "$test_apk"
+          cp "$test_apk" g6-artifacts/app-debug-androidTest.apk
+          cp model/SmolLM2-135M-Instruct-Q4_K_M.gguf g6-artifacts/
+          ls -lh g6-artifacts
+
+      - name: Upload ARM64 debug APKs and pinned model
+        uses: actions/upload-artifact@v6
+        with:
+          name: g6-arm64-poc-inputs
+          path: g6-artifacts/
+          if-no-files-found: error
+          retention-days: 7
+
+  arm64-android-inference:
+    name: ARM64 Android JNI model-load, streaming, cancel and unload
+    needs: build-apks
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - name: Verify Apple Silicon runner
+        run: test "$(uname -m)" = "arm64"
+
+      - name: Checkout CZ app
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install emulator and ARM64 API 35 system image
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "emulator" \
+            "system-images;android-35;aosp_atd;arm64-v8a"
+
+      - name: Download ARM64 debug APKs and pinned model
+        uses: actions/download-artifact@v6
+        with:
+          name: g6-arm64-poc-inputs
+          path: apks
+
+      - name: Run on software-TCG ARM64 Android 35 emulator
+        shell: bash
+        run: bash scripts/ci/run_g6_arm64_inference_emulator.sh
+
+      - name: Upload G6.1 inference evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: g6-arm64-inference-poc-evidence
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
