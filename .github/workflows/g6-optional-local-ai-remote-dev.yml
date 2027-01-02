@@ -1,0 +1,31 @@
+name: G6 optional local AI and remote development preflight
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'tools/optional-workstation/**'
+      - 'docs/g6-optional-local-ai-remote-dev.md'
+      - '.github/workflows/g6-optional-local-ai-remote-dev.yml'
+  push:
+    branches: ["**"]
+    paths:
+      - 'tools/optional-workstation/**'
+      - 'docs/g6-optional-local-ai-remote-dev.md'
+      - '.github/workflows/g6-optional-local-ai-remote-dev.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  optional-workstation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Unit-test local endpoint safety
+        run: python3 -m unittest discover -s tools/optional-workstation/tests -v
+      - name: Run read-only host preflight
+        run: python3 tools/optional-workstation/check.py --json
