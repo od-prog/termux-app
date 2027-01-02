@@ -99,8 +99,9 @@ public class LlamaCppPocInstrumentedTest {
 
         NativeInference cancellable = new NativeInference(model, CONTEXT_SIZE, 2);
         ExecutorService executor = Executors.newSingleThreadExecutor();
+        CountDownLatch firstToken = new CountDownLatch(1);
+        CountDownLatch allowTokenCallbackToReturn = new CountDownLatch(1);
         try {
-            CountDownLatch firstToken = new CountDownLatch(1);
             AtomicInteger cancellationTokenCount = new AtomicInteger();
             Future<Integer> generation = executor.submit(() -> cancellable.generate(
                     "<|im_start|>user\nWrite a long story with many sentences about a robot exploring a library.<|im_end|>\n" +
@@ -109,11 +110,20 @@ public class LlamaCppPocInstrumentedTest {
                     token -> {
                         cancellationTokenCount.incrementAndGet();
                         firstToken.countDown();
+                        try {
+                            if (!allowTokenCallbackToReturn.await(45, TimeUnit.SECONDS)) {
+                                throw new AssertionError("Test did not release the first token callback");
+                            }
+                        } catch (InterruptedException error) {
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError("First token callback was interrupted", error);
+                        }
                     }));
 
             assertTrue("Generation did not produce a token in 45 seconds",
                     firstToken.await(45, TimeUnit.SECONDS));
             cancellable.cancel();
+            allowTokenCallbackToReturn.countDown();
             int cancelResult = generation.get(45, TimeUnit.SECONDS);
             assertEquals("Cancellation must be observed by the native generation loop",
                     NativeInference.RESULT_CANCELLED, cancelResult);
@@ -123,6 +133,7 @@ public class LlamaCppPocInstrumentedTest {
             snapshots.put(snapshot(context, "after-cancel-before-unload"));
         } finally {
             cancellable.cancel();
+            allowTokenCallbackToReturn.countDown();
             executor.shutdownNow();
             cancellable.close();
         }
