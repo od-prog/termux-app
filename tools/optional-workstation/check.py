@@ -27,13 +27,15 @@ def endpoint_url(value: str, default_port: int) -> str:
     if "://" not in raw:
         raw = "http://" + raw
     parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme and parsed.scheme.lower() != "http":
+        raise ValueError("AI runtime endpoint must use plain HTTP; HTTPS and other schemes are not supported")
     host = parsed.hostname or ""
     try:
         loopback = ipaddress.ip_address(host).is_loopback
     except ValueError:
-        loopback = host.lower() == "localhost"
+        loopback = False
     if not loopback:
-        raise ValueError("AI runtime endpoint must resolve to localhost/loopback; remote and cloud endpoints are refused")
+        raise ValueError("AI runtime endpoint must use a numeric loopback address; hostnames and remote endpoints are refused")
     port = parsed.port if parsed.port is not None else default_port
     if not 1 <= port <= 65535:
         raise ValueError("invalid endpoint port")
@@ -272,15 +274,14 @@ def ssh_preflight(alias: str | None, probe: bool) -> dict:
     # read key contents ourselves and report this possibility explicitly.
     result["identity_files_may_be_read"] = True
     try:
+        # Discard remote output instead of buffering untrusted stdout/stderr.
+        # A successful exit status is the bounded probe signal.
         check = subprocess.run(
-            command, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=8, check=False
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL, timeout=8, check=False
         )
         result["probe_exit_code"] = check.returncode
-        result["probe_status"] = (
-            "PASS"
-            if check.returncode == 0 and "CZ_REMOTE_OK" in check.stdout
-            else "FAIL"
-        )
+        result["probe_status"] = "PASS" if check.returncode == 0 else "FAIL"
     except (OSError, subprocess.TimeoutExpired) as exc:
         result["probe_status"] = "FAIL"
         result["probe_error"] = type(exc).__name__
@@ -299,6 +300,8 @@ def _text_report(report: dict) -> str:
         f"SCP available: {remote['scp'].get('available', False)}",
         *([f"SSH config: {remote['config_status']}"] if "config_status" in remote else []),
         *([f"SSH probe: {remote['probe_status']}"] if "probe_status" in remote else []),
+        *(["WARNING: OpenSSH may read default identity files during this explicitly requested SSH probe."]
+          if remote.get("identity_files_may_be_read") else []),
         "Model inference: NOT RUN (requires separate approval)",
     ]
     return "\n".join(lines)

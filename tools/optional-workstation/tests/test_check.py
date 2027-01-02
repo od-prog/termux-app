@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -46,8 +47,14 @@ class EndpointPolicyTests(unittest.TestCase):
     def test_ipv6_loopback(self):
         self.assertEqual(endpoint_url("[::1]:11434", 11434), "http://[::1]:11434")
 
-    def test_localhost(self):
-        self.assertEqual(endpoint_url("localhost", 11434), "http://localhost:11434")
+    def test_hostname_localhost_is_refused_to_avoid_unverified_resolution(self):
+        with self.assertRaises(ValueError):
+            endpoint_url("localhost", 11434)
+
+    def test_https_and_other_schemes_are_refused_not_downgraded(self):
+        for value in ("https://127.0.0.1:11434", "ftp://127.0.0.1:11434"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                endpoint_url(value, 11434)
 
     def test_public_ip_refused(self):
         with self.assertRaises(ValueError):
@@ -217,7 +224,7 @@ class SshConfigTests(unittest.TestCase):
         self.assertEqual(result["config_status"], "invalid_target")
 
     def test_probe_uses_strict_host_key_checking_and_is_explicit(self):
-        completed = Mock(returncode=0, stdout="CZ_REMOTE_OK", stderr="")
+        completed = Mock(returncode=0)
         with patch("check.command_version", return_value={"available": True}), patch(
             "check.parse_ssh_alias",
             return_value={"config_status": "parsed", "target_config": {"hostname": "work"}},
@@ -229,6 +236,8 @@ class SshConfigTests(unittest.TestCase):
         self.assertIn("BatchMode=yes", command)
         self.assertIn("-T", command)
         self.assertEqual(command[command.index("-F") + 1], os.devnull)
+        self.assertEqual(run.call_args.kwargs["stdout"], subprocess.DEVNULL)
+        self.assertEqual(run.call_args.kwargs["stderr"], subprocess.DEVNULL)
         self.assertEqual(result["probe_status"], "PASS")
         self.assertTrue(result["identity_files_may_be_read"])
 
@@ -332,11 +341,13 @@ class SshConfigTests(unittest.TestCase):
             "remote_development": {
                 "ssh": {"available": True}, "scp": {"available": True},
                 "config_status": "parsed", "probe_status": "FAIL",
+                "identity_files_may_be_read": True,
             },
         }
         rendered = _text_report(report)
         self.assertIn("SSH probe: FAIL", rendered)
         self.assertIn("SSH config: parsed", rendered)
+        self.assertIn("may read default identity files", rendered)
 
 
 if __name__ == "__main__":
