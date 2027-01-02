@@ -195,7 +195,7 @@ def patch_dash_source(source: str) -> str:
 
 def patch_libmd_source(source: str) -> str:
     old = 'TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"'
-    new = 'TERMUX_PKG_SRCURL="https://libbsd.freedesktop.org/releases/libmd-${TERMUX_PKG_VERSION}.tar.xz"'
+    new = 'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd-${TERMUX_PKG_VERSION}.orig.tar.xz"'
     if source.count(old) != 1:
         raise SystemExit("Expected exactly one pinned libmd 1.3.0 source URL; upstream drift or an already-applied mirror patch was detected.")
     if "TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706" not in source:
