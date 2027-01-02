@@ -102,6 +102,21 @@ class LocalHttpProbeTests(unittest.TestCase):
         self.assertEqual(result["http_status"], 200)
         self.assertTrue(result["body_read_error"])
 
+    def test_incomplete_success_body_preserves_partial_response_bytes(self):
+        import http.client
+        response = Mock(status=200)
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.side_effect = http.client.IncompleteRead(b"abc", 5)
+        opener = Mock()
+        opener.open.return_value = response
+        with patch("check.urllib.request.build_opener", return_value=opener):
+            result = local_http_probe("http://127.0.0.1:1", "/")
+        self.assertEqual(result["status"], "reachable")
+        self.assertEqual(result["http_status"], 200)
+        self.assertEqual(result["response_bytes"], 3)
+        self.assertTrue(result["body_read_error"])
+
     def test_non_http_service_response_does_not_crash(self):
         import socket
         listener = socket.socket()
@@ -169,12 +184,15 @@ class SshConfigTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             config = Path(tmp) / "config"
             config.write_text(
-                "Host work" + chr(10) + "  HostName work.example" + chr(10)
+                "Host work" + chr(10)
                 + '  "Host" other' + chr(10) + "  HostName other.example" + chr(10),
                 encoding="utf-8",
             )
             result = parse_ssh_alias("work", config)
-        self.assertEqual(result["target_config"]["hostname"], "work.example")
+        self.assertEqual(result["config_status"], "parsed")
+        # If the quoted Host directive were ignored, this would resolve to
+        # other.example instead of leaving the alias as the target hostname.
+        self.assertEqual(result["target_config"]["hostname"], "work")
 
     def test_host_pattern_matching_is_case_sensitive(self):
         with TemporaryDirectory() as tmp:
@@ -224,7 +242,7 @@ class SshConfigTests(unittest.TestCase):
 
 
     def test_ssh_config_accepts_equals_syntax(self):
-        for option in ("HostName=192.0.2.10", "HostName = 192.0.2.10"):
+        for option in ("HostName=192.0.2.10", "HostName = 192.0.2.10", "HostName =192.0.2.10"):
             with self.subTest(option=option), TemporaryDirectory() as tmp:
                 config = Path(tmp) / "config"
                 config.write_text("Host work\n  " + option + "\n", encoding="utf-8")

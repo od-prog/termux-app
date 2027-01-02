@@ -62,10 +62,13 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
             try:
                 body = response.read(4096)
             except (http.client.HTTPException, OSError, TimeoutError, ValueError) as exc:
+                # IncompleteRead carries bytes received before the framing
+                # error. Preserve that evidence instead of reporting zero.
+                partial = getattr(exc, "partial", b"")
                 return {
                     "status": "reachable",
                     "http_status": response.status,
-                    "response_bytes": 0,
+                    "response_bytes": len(partial),
                     "body_read_error": True,
                     "reason": type(exc).__name__,
                 }
@@ -174,7 +177,12 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
             values = ([first_value] if first_value else []) + parts
         else:
             key = first
-            if parts and parts[0] == "=":
+            if parts and parts[0].startswith("="):
+                # Accept both "Keyword =value" and "Keyword = value".
+                parts[0] = parts[0][1:]
+                if not parts[0]:
+                    parts.pop(0)
+            elif parts and parts[0] == "=":
                 parts.pop(0)
             values = parts
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", key):
