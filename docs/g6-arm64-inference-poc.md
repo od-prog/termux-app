@@ -1,7 +1,7 @@
 # G6.1 — ARM64 llama.cpp JNI inference proof of concept
 
-**Status:** Implementation spike; acceptance pending execution evidence  
-**Branch:** `milestone/g6-arm64-inference-poc`  
+**Status:** Implementation spike; acceptance pending execution evidence
+**Branch:** `milestone/g6-arm64-inference-poc`
 **Scope:** Native inference only. No chat UI, model manager, OpenCode integration, autonomous agent, or background service.
 
 ## Pinned inputs
