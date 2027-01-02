@@ -20,6 +20,10 @@ on:
         description: App commit the APK was built from
         required: true
         type: string
+      expected_signer_sha256:
+        description: SHA-256 fingerprint of the established CZ signing certificate
+        required: true
+        type: string
       source_ref:
         description: Pinned termux-packages revision
         required: true
@@ -38,7 +42,7 @@ on:
       scripts_ref:
         description: Git ref containing the release-gate scripts
         required: true
-        default: feat/custom-prefix-apt-repository
+        default: master
         type: string
 
 permissions:
@@ -48,12 +52,13 @@ permissions:
 jobs:
   release-gate:
     name: Dispatch custom-prefix release gate
-    uses: od-prog/termux-app/.github/workflows/custom_prefix_release_gate.yml@feat/custom-prefix-apt-repository
+    uses: od-prog/termux-app/.github/workflows/custom_prefix_release_gate.yml@master
     with:
       apk_run_id: ${{ inputs.apk_run_id }}
       publish_run_id: ${{ inputs.publish_run_id }}
       device_run_id: ${{ inputs.device_run_id }}
       expected_commit: ${{ inputs.expected_commit }}
+      expected_signer_sha256: ${{ inputs.expected_signer_sha256 }}
       source_ref: ${{ inputs.source_ref }}
       repository_url: ${{ inputs.repository_url }}
       workstation_ready: ${{ inputs.workstation_ready }}

@@ -20,4 +20,7 @@ jobs:
         distribution: 'temurin'
         java-version: 17
     - name: Generate and submit dependency graph
+      # Dependency graph submission is optional; the repository-level graph is currently disabled.
+      # Keep producing the report, but do not fail app CI when GitHub rejects submission.
+      continue-on-error: true
       uses: gradle/actions/dependency-submission@v6
