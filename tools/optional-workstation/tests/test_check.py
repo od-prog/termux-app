@@ -243,7 +243,7 @@ class SshConfigTests(unittest.TestCase):
     def test_oversized_ssh_config_is_refused_without_reading_entire_file(self):
         with TemporaryDirectory() as tmp:
             config = Path(tmp) / "config"
-            config.write_text("Host work\\n" + ("# large config padding\\n" * 4096),
+            config.write_text("Host work\n" + ("# large config padding\n" * 4096),
                               encoding="utf-8")
             result = parse_ssh_alias("work", config)
         self.assertEqual(result["config_status"], "too_large")
@@ -282,7 +282,7 @@ class SshConfigTests(unittest.TestCase):
     def test_extremely_long_digit_only_ssh_port_is_invalid_not_an_exception(self):
         with TemporaryDirectory() as tmp:
             config = Path(tmp) / "config"
-            config.write_text("Host work\\n  Port " + ("9" * 5000) + "\\n",
+            config.write_text("Host work\n  Port " + ("9" * 5000) + "\\n",
                               encoding="utf-8")
             result = parse_ssh_alias("work", config)
         self.assertEqual(result["config_status"], "invalid_target")
