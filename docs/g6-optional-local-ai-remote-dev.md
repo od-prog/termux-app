@@ -25,6 +25,8 @@ python3 -m unittest discover -s tools/optional-workstation/tests -v
 - A remote command is attempted only when the user explicitly supplies --probe-ssh NAME. The probe uses an isolated SSH config (-F null device), batch mode, a short timeout and strict host-key checking. It does not disable host-key verification.
 - An explicit SSH probe delegates authentication to OpenSSH; default identity files may be inspected during authentication. Both JSON and text reports warn about this possibility. Remote stdout and stderr are discarded rather than buffered. The checker itself never opens private-key files or prints identity-file paths.
 
+A symlinked or non-regular SSH config file is refused, including symlinks created by dotfile managers.
+
 ## Safety and limits
 
 This is a read-only preflight, not a claim that Ollama, llama.cpp or any model is supported on every Android/arm64 device. It never edits SSH configuration, keys, shell startup files, app data or package state. It has no cloud fallback. Core terminal, APT and package management must continue to work when all optional AI tools are absent.

@@ -604,5 +604,31 @@ class SshConfigTests(unittest.TestCase):
                 self.assertEqual(main(), 1)
 
 
+
+class BoundedRunnerTests(unittest.TestCase):
+    def test_grandchild_holding_pipes_cannot_outlast_the_timeout(self):
+        import subprocess
+        import time
+        from check import _run_bounded_command
+        started = time.monotonic()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            _run_bounded_command(["/bin/sh", "-c", "sleep 10 & echo v1"], None, timeout=0.5)
+        self.assertLess(time.monotonic() - started, 5)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires mkfifo")
+    def test_fifo_ssh_config_is_refused_without_blocking(self):
+        import subprocess
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            os.mkfifo(config)
+            code = ("import sys; from pathlib import Path; import check; "
+                    "print(check.parse_ssh_alias('work', Path(sys.argv[1]))['config_status'])")
+            result = subprocess.run(
+                [sys.executable, "-c", code, str(config)],
+                cwd=Path(__file__).resolve().parents[1],
+                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.stdout.strip(), "unreadable")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,10 @@ import http.client
 import os
 from pathlib import Path
 import shutil
+import selectors
 import shlex
+import signal
+import stat
 import socket
 import subprocess
 import sys
@@ -217,55 +220,34 @@ class _OutputLimitExceeded(Exception):
 
 def _run_bounded_command(command: list[str], env: dict[str, str] | None,
                          timeout: float, output_limit: int = COMMAND_OUTPUT_LIMIT):
-    """Run a command while bounding combined stdout/stderr in memory."""
-    from threading import Thread
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    """Run a command with one deadline and a cap on combined output."""
+    deadline = time.monotonic() + timeout
     output = bytearray()
-    lock = __import__("threading").Lock()
-    overflow = Event()
-
-    def drain(pipe):
-        while True:
-            chunk = pipe.read(4096)
-            if not chunk:
-                return
-            with lock:
-                remaining = output_limit - len(output)
-                if len(chunk) > remaining:
-                    if remaining > 0:
-                        output.extend(chunk[:remaining])
-                    overflow.set()
-                    try:
-                        process.kill()
-                    except OSError:
-                        pass
-                    return
-                output.extend(chunk)
-
-    readers = [
-        Thread(target=drain, args=(process.stdout,), daemon=True),
-        Thread(target=drain, args=(process.stderr,), daemon=True),
-    ]
-    for reader in readers:
-        reader.start()
+    process = subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, env=env, start_new_session=True)
     try:
-        return_code = process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()
-        raise
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    raise subprocess.TimeoutExpired(command, timeout)
+                chunk = os.read(process.stdout.fileno(), 4096)
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if len(output) > output_limit:
+                    raise _OutputLimitExceeded()
+        return_code = process.wait(timeout=max(0, deadline - time.monotonic()))
+        return return_code, bytes(output)
     finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait()
-        for reader in readers:
-            reader.join(timeout=2)
-        for pipe in (process.stdout, process.stderr):
-            if pipe:
-                pipe.close()
-    if overflow.is_set():
-        raise _OutputLimitExceeded()
-    return return_code, bytes(output)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        process.stdout.close()
+        process.wait()
 
 
 def command_version(name: str, args: list[str], env: dict[str, str] | None = None) -> dict:
@@ -340,7 +322,10 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
         if path.is_symlink():
             return {"config_status": "symlink_refused"}
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(path, flags)
+        fd = os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            return {"config_status": "unreadable", "reason": "NotRegularFile"}
         with os.fdopen(fd, "r", encoding="utf-8") as stream:
             # Bound untrusted configuration input before decoding/parsing it.
             text = stream.read(64 * 1024 + 1)
