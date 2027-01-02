@@ -40,7 +40,7 @@ def endpoint_url(value: str, default_port: int) -> str:
     if host.lower() == "localhost":
         host = "127.0.0.1"
     display_host = f"[{host}]" if ":" in host else host
-    return f"http://{display_host}:{port}
+    return f"http://{display_host}:{port}"
 
 
 class _RejectRedirects(urllib.request.HTTPRedirectHandler):
