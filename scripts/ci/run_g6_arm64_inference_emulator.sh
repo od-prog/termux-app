@@ -196,7 +196,7 @@ test -n "$runner"
 echo "stage=model-push t=$(now)"
 adb push apks/SmolLM2-135M-Instruct-Q4_K_M.gguf /data/local/tmp/g6-model.gguf | tee "$artifacts_dir/model-push.txt"
 adb shell chmod 644 /data/local/tmp/g6-model.gguf
-adb shell run-as com.termux sh -c 'mkdir -p cache && cat /data/local/tmp/g6-model.gguf > cache/SmolLM2-135M-Instruct-Q4_K_M.gguf' | tee "$artifacts_dir/model-copy.txt"
+adb shell "run-as com.termux sh -c 'mkdir -p cache && cat /data/local/tmp/g6-model.gguf > cache/SmolLM2-135M-Instruct-Q4_K_M.gguf'" | tee "$artifacts_dir/model-copy.txt"
 adb shell rm -f /data/local/tmp/g6-model.gguf
 adb shell run-as com.termux rm -f files/g6-inference-poc-report.json || true
 
