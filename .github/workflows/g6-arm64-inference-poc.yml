@@ -83,13 +83,23 @@ jobs:
             -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
             :app:assembleDebug :app:assembleDebugAndroidTest
 
-      - name: Upload ARM64 debug APKs
+      - name: Download pinned GGUF model
+        run: |
+          set -euo pipefail
+          mkdir -p model
+          curl -fL --retry 5 --retry-delay 5 --connect-timeout 30 \
+            -o model/SmolLM2-135M-Instruct-Q4_K_M.gguf \
+            "https://huggingface.co/unsloth/SmolLM2-135M-Instruct-GGUF/resolve/8637628433dc3df4a2d363adc89e4c3917f299dc/SmolLM2-135M-Instruct-Q4_K_M.gguf"
+          echo "ed5fa30c487b282ec156c29062f1222e5c20875a944ac98289dbd242e947f747  model/SmolLM2-135M-Instruct-Q4_K_M.gguf" | sha256sum -c -
+
+      - name: Upload ARM64 debug APKs and pinned model
         uses: actions/upload-artifact@v6
         with:
-          name: g6-arm64-debug-apks
+          name: g6-arm64-poc-inputs
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            model/SmolLM2-135M-Instruct-Q4_K_M.gguf
           if-no-files-found: error
           retention-days: 7
 
@@ -120,10 +130,10 @@ jobs:
             "emulator" \
             "system-images;android-35;aosp_atd;arm64-v8a"
 
-      - name: Download ARM64 debug APKs
+      - name: Download ARM64 debug APKs and pinned model
         uses: actions/download-artifact@v6
         with:
-          name: g6-arm64-debug-apks
+          name: g6-arm64-poc-inputs
           path: apks
 
       - name: Record emulator acceleration status
@@ -147,6 +157,7 @@ jobs:
           script: |
             set -euo pipefail
             mkdir -p artifacts
+            echo "stage=wait-for-device t=$(date -u +%FT%TZ)"
             adb wait-for-device
             abi="$(adb shell getprop ro.product.cpu.abi | tr -d "\r")"
             api="$(adb shell getprop ro.build.version.sdk | tr -d "\r")"
@@ -154,17 +165,24 @@ jobs:
             echo "$api" | tee artifacts/emulator-api.txt
             test "$abi" = "arm64-v8a"
             test "$api" = "35"
+            echo "stage=install t=$(date -u +%FT%TZ)"
             adb install -r -t apks/app-debug.apk | tee artifacts/app-install.txt
             adb install -r -t apks/app-debug-androidTest.apk | tee artifacts/test-apk-install.txt
             runner="$(adb shell pm list instrumentation | tr -d "\r" | sed -n 's/^instrumentation:\([^ ]*\).*/\1/p' | head -n 1)"
             echo "$runner" | tee artifacts/instrumentation-runner.txt
             test -n "$runner"
+            echo "stage=model-push t=$(date -u +%FT%TZ)"
+            adb push apks/model/SmolLM2-135M-Instruct-Q4_K_M.gguf /data/local/tmp/g6-model.gguf | tee artifacts/model-push.txt
+            adb shell run-as com.termux sh -c 'mkdir -p cache && cat /data/local/tmp/g6-model.gguf > cache/SmolLM2-135M-Instruct-Q4_K_M.gguf' | tee artifacts/model-copy.txt
+            adb shell rm -f /data/local/tmp/g6-model.gguf
             adb shell run-as com.termux rm -f files/g6-inference-poc-report.json || true
+            echo "stage=instrumentation t=$(date -u +%FT%TZ)"
             set +e
-            adb shell am instrument -w -r \
+            perl -e 'alarm shift; exec @ARGV' 1800 adb shell am instrument -w -r \
               -e class com.termux.app.ai.poc.LlamaCppPocInstrumentedTest \
               "$runner" | tee artifacts/instrumentation.txt
             test_exit=${PIPESTATUS[0]}
+            echo "stage=instrumentation-complete exit=${test_exit} t=$(date -u +%FT%TZ)"
             adb shell run-as com.termux cat files/g6-inference-poc-report.json > artifacts/g6-inference-poc-report.json 2> artifacts/report-pull-error.txt
             report_exit=$?
             adb shell dumpsys thermalservice > artifacts/thermalservice.txt 2>&1
