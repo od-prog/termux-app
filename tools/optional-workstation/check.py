@@ -17,6 +17,7 @@ import shutil
 import shlex
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,7 +51,29 @@ class _RejectRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _read_response_body(response, limit: int, deadline: float) -> bytes:
+    """Read at most limit bytes, enforcing one deadline across all reads."""
+    body = bytearray()
+    fp = getattr(response, "fp", None)
+    raw = getattr(fp, "raw", None)
+    sock = getattr(raw, "_sock", None) or getattr(fp, "_sock", None)
+    while len(body) < limit:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("HTTP probe total deadline exceeded")
+        if sock is not None:
+            sock.settimeout(remaining)
+        # One-byte reads let us refresh the socket timeout against the same
+        # absolute deadline even when a peer trickles a response very slowly.
+        chunk = response.read(1)
+        if not chunk:
+            break
+        body.extend(chunk)
+    return bytes(body)
+
+
 def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
+    deadline = time.monotonic() + timeout
     request = urllib.request.Request(
         url.rstrip("/") + path, headers={"Accept": "application/json"}
     )
@@ -62,7 +85,7 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     try:
         with opener.open(request, timeout=timeout) as response:
             try:
-                body = response.read(4096)
+                body = _read_response_body(response, 4096, deadline)
             except (http.client.HTTPException, OSError, TimeoutError, ValueError) as exc:
                 # IncompleteRead carries bytes received before the framing
                 # error. Preserve that evidence instead of reporting zero.
@@ -85,7 +108,7 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
         body = b""
         body_read_error = False
         try:
-            body = exc.read(4096)
+            body = _read_response_body(exc, 4096, deadline)
         except (http.client.HTTPException, OSError, TimeoutError):
             # The endpoint is still reachable even if its error body is
             # truncated or stalls; preserve the HTTP status for diagnosis.
@@ -169,6 +192,10 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
         text = line.strip()
         if not text or text.startswith("#"):
             return []
+        # OpenSSH treats backslashes and mid-token comment markers specially.
+        # Refuse these forms rather than letting shlex silently change values.
+        if "\\" in text or re.search(r"\\S#", text):
+            raise ValueError("ambiguous comment or escape syntax")
         parts = shlex.split(text, comments=True, posix=True)
         if not parts:
             return []
@@ -205,12 +232,18 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
         key, *values = tokens
         key = key.lower()
         if key == "host":
+            if not values or any(not value for value in values):
+                return {"config_status": "unsupported_syntax"}
             patterns = values
             continue
         if key not in recognized:
             return {"config_status": "unsupported_directive", "directive": key}
+        # The supported OpenSSH directives each take exactly one non-empty
+        # value. Never silently ignore extras or accept an omitted value.
+        if len(values) != 1 or not values[0]:
+            return {"config_status": "unsupported_syntax", "directive": key}
         applies = patterns is None or _host_patterns_match(patterns, alias)
-        if applies and values:
+        if applies:
             fields.setdefault(key, values[0])
 
     hostname = fields.get("hostname", alias)
