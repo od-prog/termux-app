@@ -240,6 +240,14 @@ class SshConfigTests(unittest.TestCase):
             {"hostname": "192.0.2.10", "user": "wesley", "port": "2222"},
         )
 
+    def test_oversized_ssh_config_is_refused_without_reading_entire_file(self):
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            config.write_text("Host work\\n" + ("# large config padding\\n" * 4096),
+                              encoding="utf-8")
+            result = parse_ssh_alias("work", config)
+        self.assertEqual(result["config_status"], "too_large")
+
     def test_symlinked_ssh_config_is_refused(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -270,6 +278,14 @@ class SshConfigTests(unittest.TestCase):
                 config.write_text("Host work\n  Port " + value + "\n", encoding="utf-8")
                 self.assertEqual(parse_ssh_alias("work", config)["config_status"],
                                  "invalid_target")
+
+    def test_extremely_long_digit_only_ssh_port_is_invalid_not_an_exception(self):
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            config.write_text("Host work\\n  Port " + ("9" * 5000) + "\\n",
+                              encoding="utf-8")
+            result = parse_ssh_alias("work", config)
+        self.assertEqual(result["config_status"], "invalid_target")
 
     def test_negative_host_pattern_excludes_alias(self):
         with TemporaryDirectory() as tmp:
@@ -464,7 +480,12 @@ class SshConfigTests(unittest.TestCase):
     def test_text_report_includes_ssh_probe_status(self):
         from check import _text_report
         report = {
-            "resources": {"cpu_count": 1},
+            "resources": {
+                "cpu_count": 1,
+                "memtotal": 102400,
+                "memavailable": 51200,
+                "home_storage_free_bytes": 4096,
+            },
             "runtimes": {
                 "ollama_local_api": {"status": "not_running"},
                 "llama_server_local_api": {"status": "not_running"},
@@ -476,6 +497,9 @@ class SshConfigTests(unittest.TestCase):
             },
         }
         rendered = _text_report(report)
+        self.assertIn("Memory total bytes: 102400", rendered)
+        self.assertIn("Memory available bytes: 51200", rendered)
+        self.assertIn("Home storage free bytes: 4096", rendered)
         self.assertIn("SSH probe: FAIL", rendered)
         self.assertIn("SSH config: parsed", rendered)
         self.assertIn("may read default identity files", rendered)
