@@ -15,12 +15,14 @@ import os
 from pathlib import Path
 import shutil
 import shlex
+import socket
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from threading import Timer
 
 
 def endpoint_url(value: str, default_port: int) -> str:
@@ -42,6 +44,40 @@ def endpoint_url(value: str, default_port: int) -> str:
         raise ValueError("invalid endpoint port")
     display_host = f"[{host}]" if ":" in host else host
     return f"http://{display_host}:{port}"
+
+
+class _DeadlineHTTPConnection(http.client.HTTPConnection):
+    """HTTP connection whose socket is forcibly closed at an absolute deadline."""
+
+    def __init__(self, host, *, deadline: float, socket_holder: dict, **kwargs):
+        super().__init__(host, **kwargs)
+        self._deadline = deadline
+        self._socket_holder = socket_holder
+
+    def connect(self):
+        super().connect()
+        self._socket_holder["socket"] = self.sock
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            self.sock.close()
+            raise TimeoutError("HTTP probe total deadline exceeded")
+        self.sock.settimeout(remaining)
+
+
+class _DeadlineHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, deadline: float, socket_holder: dict):
+        super().__init__()
+        self.deadline = deadline
+        self.socket_holder = socket_holder
+
+    def http_open(self, request):
+        return self.do_open(
+            lambda host, **kwargs: _DeadlineHTTPConnection(
+                host, deadline=self.deadline,
+                socket_holder=self.socket_holder, **kwargs
+            ),
+            request,
+        )
 
 
 class _RejectRedirects(urllib.request.HTTPRedirectHandler):
@@ -79,8 +115,25 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     )
     # Ignore HTTP(S)_PROXY and related environment settings. Redirects are
     # refused rather than risking a hop from loopback to a remote host.
+    socket_holder = {}
+    def abort_at_deadline():
+        active_socket = socket_holder.get("socket")
+        if active_socket is not None:
+            try:
+                active_socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                active_socket.close()
+            except OSError:
+                pass
+
+    deadline_timer = Timer(timeout, abort_at_deadline)
+    deadline_timer.daemon = True
+    deadline_timer.start()
     opener = urllib.request.build_opener(
-        urllib.request.ProxyHandler({}), _RejectRedirects()
+        urllib.request.ProxyHandler({}), _RejectRedirects(),
+        _DeadlineHTTPHandler(deadline, socket_holder),
     )
     try:
         with opener.open(request, timeout=timeout) as response:
@@ -127,6 +180,8 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
         }
     except (http.client.HTTPException, OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
         return {"status": "not_running", "reason": type(exc).__name__}
+    finally:
+        deadline_timer.cancel()
 
 
 def command_version(name: str, args: list[str], env: dict[str, str] | None = None) -> dict:
