@@ -194,7 +194,7 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
             return []
         # OpenSSH treats backslashes and mid-token comment markers specially.
         # Refuse these forms rather than letting shlex silently change values.
-        if "\\" in text or re.search(r"\\S#", text):
+        if "\\" in text or re.search(r"\S#", text):
             raise ValueError("ambiguous comment or escape syntax")
         parts = shlex.split(text, comments=True, posix=True)
         if not parts:
