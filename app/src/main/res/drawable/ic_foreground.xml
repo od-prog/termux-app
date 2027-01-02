@@ -1,28 +1,21 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:height="108dp"
     android:width="108dp"
+    android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Keep in sync with non-adaptive ic_launcher.xml -->
+    <!-- CZ: one continuous terminal-prompt / C-Z monogram. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,38
-                          h6
-                          l12,16
-                          l-12,16
-                          h-6
-                          l12,-16
-                          "
-        />
-
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M27.75,43.875 L39,54 L27.75,64.125 L34.5,64.125 C38,64.125 39.5,62.55 42,60.075 L50.375,51.675 C52.175,49.875 53.675,49.125 56.3,49.125 L76.25,49.125" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M56,66
-                          h18
-                          v4
-                          h-18
-                          "
-        />
-
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#00F77F"
+        android:strokeWidth="4.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M76.25,49.125 L61.25,64.125 L76.25,64.125" />
 </vector>
