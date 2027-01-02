@@ -480,8 +480,8 @@ class SshConfigTests(unittest.TestCase):
         self.assertIn("SSH config: parsed", rendered)
         self.assertIn("may read default identity files", rendered)
 
-    def test_aliases_with_user_prefix_or_url_syntax_are_refused(self):
-        for alias in ("me@work", "ssh://work"):
+    def test_aliases_with_user_prefix_url_or_control_syntax_are_refused(self):
+        for alias in ("me@work", "ssh://work", "bad" + chr(0), "bad" + chr(127)):
             with self.subTest(alias=alias):
                 self.assertEqual(parse_ssh_alias(alias)["config_status"], "invalid_alias")
 
