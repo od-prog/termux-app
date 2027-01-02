@@ -81,13 +81,13 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
         return {"status": "not_running", "reason": type(exc).__name__}
 
 
-def command_version(name: str, args: list[str]) -> dict:
+def command_version(name: str, args: list[str], env: dict[str, str] | None = None) -> dict:
     path = shutil.which(name)
     if not path:
         return {"available": False}
     try:
         result = subprocess.run(
-            [path, *args], capture_output=True, text=True, timeout=4, check=False
+            [path, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=4, check=False
         )
         line = (result.stdout or result.stderr).strip().splitlines()
         return {
@@ -214,6 +214,8 @@ def ssh_preflight(alias: str | None, probe: bool) -> dict:
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=5",
         "-o", "StrictHostKeyChecking=yes",
+        "-o", "UpdateHostKeys=no",
+        "-T",
     ]
     if target.get("user"):
         command.extend(["-o", f"User={target['user']}"])
@@ -226,7 +228,7 @@ def ssh_preflight(alias: str | None, probe: bool) -> dict:
     result["identity_files_may_be_read"] = True
     try:
         check = subprocess.run(
-            command, capture_output=True, text=True, timeout=8, check=False
+            command, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=8, check=False
         )
         result["probe_exit_code"] = check.returncode
         result["probe_status"] = (
@@ -294,7 +296,7 @@ def main() -> int:
         },
         "resources": resources(),
         "runtimes": {
-            "ollama_cli": command_version("ollama", ["--version"]),
+            "ollama_cli": command_version("ollama", ["--version"], env={**os.environ, "OLLAMA_HOST": ollama_url}),
             "ollama_local_api": local_http_probe(ollama_url, "/api/version"),
             "llama_server": command_version("llama-server", ["--version"]),
             "llama_server_local_api": local_http_probe(llama_url, "/health"),
