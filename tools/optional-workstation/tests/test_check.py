@@ -271,7 +271,7 @@ class SshConfigTests(unittest.TestCase):
         for directive in cases:
             with self.subTest(directive=directive), TemporaryDirectory() as tmp:
                 config = Path(tmp) / "config"
-                config.write_text("Host work\\n  " + directive + "\\n", encoding="utf-8")
+                config.write_text("Host work\n  " + directive + "\n", encoding="utf-8")
                 self.assertEqual(parse_ssh_alias("work", config)["config_status"],
                                  "unsupported_syntax")
 
@@ -281,7 +281,7 @@ class SshConfigTests(unittest.TestCase):
         for directive in cases:
             with self.subTest(directive=directive), TemporaryDirectory() as tmp:
                 config = Path(tmp) / "config"
-                config.write_text("Host work\\n  " + directive + "\\n", encoding="utf-8")
+                config.write_text("Host work\n  " + directive + "\n", encoding="utf-8")
                 self.assertEqual(parse_ssh_alias("work", config)["config_status"],
                                  "unsupported_syntax")
 
