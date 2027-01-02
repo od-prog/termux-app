@@ -15,6 +15,8 @@ from patch_upstream_bootstrap import (
     PATCH,
     TERMUX_EXEC_INSTALL_LICENSE_ANCHOR,
     TERMUX_TOOLS_PRE_CONFIGURE_ANCHOR,
+    patch_dash_source,
+    patch_libmd_source,
     patch_nano_source,
     patch_termux_exec_prefix,
     patch_termux_tools_env,
@@ -105,6 +107,54 @@ class BootstrapCompatibilityPatchTests(unittest.TestCase):
                                      capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Refusing symlinked built-packages cleanup directory", result.stderr)
+
+    def test_patch_dash_source_uses_official_release_archive_with_verified_hash(self):
+        snapshot_sha = "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
+        release_sha = "26aac476f476cef391c600cb064417d82a5465d8fc7c4fd56158c276e86538c1"
+        source = (
+            'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"\n'
+            f"TERMUX_PKG_SHA256={snapshot_sha}\n"
+        )
+        result = patch_dash_source(source)
+        self.assertIn('TERMUX_PKG_SRCURL="http://gondor.apana.org.au/~herbert/dash/files/dash-${TERMUX_PKG_VERSION}.tar.gz"', result)
+        self.assertIn(f"TERMUX_PKG_SHA256={release_sha}", result)
+        self.assertNotIn(snapshot_sha, result)
+
+    def test_patch_dash_source_refuses_checksum_drift(self):
+        source = (
+            'TERMUX_PKG_SRCURL="https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-${TERMUX_PKG_VERSION}.tar.gz"\n'
+            "TERMUX_PKG_SHA256=" + "0" * 64 + "\n"
+        )
+        with self.assertRaises(SystemExit):
+            patch_dash_source(source)
+
+    def test_patch_dash_source_refuses_unexpected_source(self):
+        with self.assertRaises(SystemExit):
+            patch_dash_source('TERMUX_PKG_SRCURL="https://example.com/dash.tar.gz"\n')
+
+    def test_patch_libmd_source_uses_debian_mirror_with_unchanged_hash(self):
+        source = (
+            'TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"\n'
+            "TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706\n"
+        )
+        result = patch_libmd_source(source)
+        self.assertIn(
+            'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz"',
+            result,
+        )
+        self.assertIn("TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706", result)
+
+    def test_patch_libmd_source_refuses_checksum_drift_or_already_applied_source(self):
+        with self.assertRaises(SystemExit):
+            patch_libmd_source(
+                'TERMUX_PKG_SRCURL="https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz"\n'
+                "TERMUX_PKG_SHA256=" + "0" * 64 + "\n"
+            )
+        with self.assertRaises(SystemExit):
+            patch_libmd_source(
+                'TERMUX_PKG_SRCURL="https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz"\n'
+                "TERMUX_PKG_SHA256=fc0f1eb6b6766470326f2c014693809190e67dba84274a6fbae9d4912d066706\n"
+            )
 
     def test_patch_nano_source_uses_canonical_gnu_ftp(self):
         for host in ("nano-editor.org", "www.nano-editor.org"):
