@@ -238,6 +238,9 @@ class SshConfigTests(unittest.TestCase):
         self.assertEqual(command[command.index("-F") + 1], os.devnull)
         self.assertEqual(run.call_args.kwargs["stdout"], subprocess.DEVNULL)
         self.assertEqual(run.call_args.kwargs["stderr"], subprocess.DEVNULL)
+        self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+        self.assertEqual(run.call_args.kwargs["timeout"], 8)
+        self.assertIn("ConnectTimeout=5", command)
         self.assertEqual(result["probe_status"], "PASS")
         self.assertTrue(result["identity_files_may_be_read"])
 
@@ -348,6 +351,42 @@ class SshConfigTests(unittest.TestCase):
         self.assertIn("SSH probe: FAIL", rendered)
         self.assertIn("SSH config: parsed", rendered)
         self.assertIn("may read default identity files", rendered)
+
+    def test_aliases_with_user_prefix_or_url_syntax_are_refused(self):
+        for alias in ("me@work", "ssh://work"):
+            with self.subTest(alias=alias):
+                self.assertEqual(parse_ssh_alias(alias)["config_status"], "invalid_alias")
+
+    def test_non_probe_ssh_preflight_never_runs_connection_command(self):
+        with patch("check.command_version", return_value={"available": True}), patch(
+            "check.parse_ssh_alias",
+            return_value={"config_status": "parsed", "target_config": {"hostname": "work"}},
+        ), patch("check.subprocess.run") as run:
+            result = ssh_preflight("work", False)
+        run.assert_not_called()
+        self.assertFalse(result["connection_attempted"])
+        self.assertNotIn("probe_status", result)
+
+    def test_main_empty_probe_target_is_a_failure_not_a_skipped_success(self):
+        with patch("check.sys.argv", ["check.py", "--probe-ssh", ""]), patch(
+            "check.command_version", return_value={"available": True}
+        ), patch("check.resources", return_value={"cpu_count": 1}), patch(
+            "check.local_http_probe", return_value={"status": "not_running"}
+        ), patch("builtins.print"):
+            self.assertEqual(main(), 1)
+
+    def test_main_returns_failure_when_explicit_probe_fails_or_is_skipped(self):
+        for status in ("FAIL", "SKIP: SSH alias cannot be safely resolved"):
+            with self.subTest(status=status), patch(
+                "check.sys.argv", ["check.py", "--probe-ssh", "work"]
+            ), patch("check.command_version", return_value={"available": True}), patch(
+                "check.resources", return_value={"cpu_count": 1}
+            ), patch("check.local_http_probe", return_value={"status": "not_running"}), patch(
+                "check.ssh_preflight",
+                return_value={"ssh": {"available": True}, "scp": {"available": True},
+                              "probe_status": status},
+            ), patch("builtins.print"):
+                self.assertEqual(main(), 1)
 
 
 if __name__ == "__main__":
