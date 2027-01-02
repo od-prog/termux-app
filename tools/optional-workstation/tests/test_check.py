@@ -31,6 +31,19 @@ class _ProbeHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
             self.close_connection = True
             return
+        elif self.path == "/slow-trickle":
+            self.send_response(200)
+            self.send_header("Content-Length", "8")
+            self.end_headers()
+            try:
+                for byte in b"12345678":
+                    import time
+                    time.sleep(0.25)
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+            except OSError:
+                pass
+            return
         else:
             self.send_response(200)
         self.end_headers()
@@ -124,6 +137,17 @@ class LocalHttpProbeTests(unittest.TestCase):
         self.assertEqual(result["response_bytes"], 3)
         self.assertTrue(result["body_read_error"])
 
+    def test_slow_trickle_body_obeys_one_overall_deadline(self):
+        import time
+        started = time.monotonic()
+        result = local_http_probe(self.base, "/slow-trickle", timeout=0.6)
+        elapsed = time.monotonic() - started
+        self.assertEqual(result["status"], "reachable")
+        self.assertEqual(result["http_status"], 200)
+        self.assertTrue(result["body_read_error"])
+        self.assertEqual(result["reason"], "TimeoutError")
+        self.assertLess(elapsed, 1.5)
+
     def test_non_http_service_response_does_not_crash(self):
         import socket
         listener = socket.socket()
@@ -215,6 +239,29 @@ class SshConfigTests(unittest.TestCase):
                 config.write_text(directive + "\n", encoding="utf-8")
                 result = parse_ssh_alias("work", config)
                 self.assertEqual(result["config_status"], "unsupported_directive")
+
+    def test_ssh_config_refuses_backslashes_and_mid_word_comments(self):
+        cases = (
+            "User bob#1",
+            "HostName a#b",
+            r"User DOM\\bob",
+        )
+        for directive in cases:
+            with self.subTest(directive=directive), TemporaryDirectory() as tmp:
+                config = Path(tmp) / "config"
+                config.write_text("Host work\\n  " + directive + "\\n", encoding="utf-8")
+                self.assertEqual(parse_ssh_alias("work", config)["config_status"],
+                                 "unsupported_syntax")
+
+    def test_ssh_config_refuses_missing_or_extra_values(self):
+        cases = ("User", "User bob extra", "HostName", "HostName a b",
+                 "Port", "Port 22 extra")
+        for directive in cases:
+            with self.subTest(directive=directive), TemporaryDirectory() as tmp:
+                config = Path(tmp) / "config"
+                config.write_text("Host work\\n  " + directive + "\\n", encoding="utf-8")
+                self.assertEqual(parse_ssh_alias("work", config)["config_status"],
+                                 "unsupported_syntax")
 
     def test_invalid_configured_port_is_refused(self):
         with TemporaryDirectory() as tmp:
