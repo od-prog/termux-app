@@ -69,15 +69,25 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     except urllib.error.HTTPError as exc:
         # HTTPError is also a URLError: preserve server responses such as 404
         # and 503 instead of misreporting a listening endpoint as stopped.
+        body = b""
+        body_read_error = False
         try:
             body = exc.read(4096)
+        except (http.client.HTTPException, OSError, TimeoutError):
+            # The endpoint is still reachable even if its error body is
+            # truncated or stalls; preserve the HTTP status for diagnosis.
+            body_read_error = True
         finally:
-            exc.close()
+            try:
+                exc.close()
+            except (http.client.HTTPException, OSError, TimeoutError):
+                body_read_error = True
         return {
             "status": "reachable",
             "http_status": exc.code,
             "response_bytes": len(body),
             "redirect_refused": 300 <= exc.code < 400,
+            "body_read_error": body_read_error,
         }
     except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
         return {"status": "not_running", "reason": type(exc).__name__}
@@ -262,6 +272,8 @@ def _text_report(report: dict) -> str:
         f"llama-server API: {runtimes['llama_server_local_api']['status']}",
         f"SSH available: {remote['ssh'].get('available', False)}",
         f"SCP available: {remote['scp'].get('available', False)}",
+        *([f"SSH config: {remote['config_status']}"] if "config_status" in remote else []),
+        *([f"SSH probe: {remote['probe_status']}"] if "probe_status" in remote else []),
         "Model inference: NOT RUN (requires separate approval)",
     ]
     return "\n".join(lines)
@@ -315,6 +327,8 @@ def main() -> int:
         "model_load_test": "NOT_RUN: requires an explicit model selection and separate resource approval",
     }
     print(json.dumps(report, indent=2) if args.json else _text_report(report))
+    if args.probe_ssh and remote.get("probe_status") != "PASS":
+        return 1
     return 0
 
 
