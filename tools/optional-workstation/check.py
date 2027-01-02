@@ -7,11 +7,10 @@ connections occur unless --probe-ssh HOST is explicitly supplied.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import ipaddress
+import http.client
 import json
 import re
-import http.client
 import os
 from pathlib import Path
 import shutil
@@ -38,8 +37,10 @@ def endpoint_url(value: str, default_port: int) -> str:
     port = parsed.port if parsed.port is not None else default_port
     if not 1 <= port <= 65535:
         raise ValueError("invalid endpoint port")
+    if host.lower() == "localhost":
+        host = "127.0.0.1"
     display_host = f"[{host}]" if ":" in host else host
-    return f"http://{display_host}:{port}"
+    return f"http://{display_host}:{port}
 
 
 class _RejectRedirects(urllib.request.HTTPRedirectHandler):
@@ -60,7 +61,11 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     )
     try:
         with opener.open(request, timeout=timeout) as response:
-            body = response.read(4096)
+            try:
+                body = response.read(4096)
+            except (http.client.HTTPException, OSError, TimeoutError):
+                return {"status": "reachable", "http_status": response.status,
+                        "response_bytes": 0, "body_read_error": True}
             return {
                 "status": "reachable",
                 "http_status": response.status,
@@ -70,16 +75,23 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
         # HTTPError is also a URLError: preserve server responses such as 404
         # and 503 instead of misreporting a listening endpoint as stopped.
         try:
-            body = exc.read(4096)
+            try:
+                body = exc.read(4096)
+                body_bytes = len(body)
+                body_error = False
+            except (http.client.HTTPException, OSError, TimeoutError):
+                body_bytes = 0
+                body_error = True
         finally:
             exc.close()
         return {
             "status": "reachable",
             "http_status": exc.code,
-            "response_bytes": len(body),
+            "response_bytes": body_bytes,
+            "body_read_error": body_error,
             "redirect_refused": 300 <= exc.code < 400,
         }
-    except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
+    except (OSError, urllib.error.URLError, TimeoutError, ValueError, http.client.HTTPException) as exc:
         return {"status": "not_running", "reason": type(exc).__name__}
 
 
@@ -113,14 +125,6 @@ def resources() -> dict:
     data["home_storage_total_bytes"] = usage.total
     data["home_storage_free_bytes"] = usage.free
     return data
-
-
-def _host_patterns_match(patterns: list[str], alias: str) -> bool:
-    positive = [p for p in patterns if not p.startswith("!")]
-    negative = [p[1:] for p in patterns if p.startswith("!")]
-    if any(fnmatch.fnmatchcase(alias, p) for p in negative):
-        return False
-    return not positive or any(fnmatch.fnmatchcase(alias, p) for p in positive)
 
 
 def _ssh_pattern_match(alias: str, pattern: str) -> bool:
@@ -262,6 +266,8 @@ def _text_report(report: dict) -> str:
         f"llama-server API: {runtimes['llama_server_local_api']['status']}",
         f"SSH available: {remote['ssh'].get('available', False)}",
         f"SCP available: {remote['scp'].get('available', False)}",
+        f"SSH config: {remote.get('config_status', 'not_requested')}",
+        f"SSH probe: {remote.get('probe_status', 'not_requested')}",
         "Model inference: NOT RUN (requires separate approval)",
     ]
     return "\n".join(lines)
@@ -315,6 +321,8 @@ def main() -> int:
         "model_load_test": "NOT_RUN: requires an explicit model selection and separate resource approval",
     }
     print(json.dumps(report, indent=2) if args.json else _text_report(report))
+    if args.probe_ssh and remote.get("probe_status") != "PASS":
+        return 1
     return 0
 
 
