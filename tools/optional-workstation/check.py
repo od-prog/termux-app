@@ -5,7 +5,9 @@ No model downloads, cloud fallback, configuration edits, key reads, or remote
 connections occur unless --probe-ssh HOST is explicitly supplied.
 """
 from __future__ import annotations
+
 import argparse
+import fnmatch
 import ipaddress
 import json
 import os
@@ -17,6 +19,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+
 
 def endpoint_url(value: str, default_port: int) -> str:
     raw = value.strip()
@@ -30,33 +33,71 @@ def endpoint_url(value: str, default_port: int) -> str:
         loopback = host.lower() == "localhost"
     if not loopback:
         raise ValueError("AI runtime endpoint must resolve to localhost/loopback; remote and cloud endpoints are refused")
-    port = parsed.port or default_port
+    port = parsed.port if parsed.port is not None else default_port
     if not 1 <= port <= 65535:
         raise ValueError("invalid endpoint port")
     display_host = f"[{host}]" if ":" in host else host
     return f"http://{display_host}:{port}"
 
+
+class _RejectRedirects(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect from a supposedly loopback-only probe."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
-    request = urllib.request.Request(url.rstrip("/") + path, headers={"Accept": "application/json"})
+    request = urllib.request.Request(
+        url.rstrip("/") + path, headers={"Accept": "application/json"}
+    )
+    # Ignore HTTP(S)_PROXY and related environment settings. Redirects are
+    # refused rather than risking a hop from loopback to a remote host.
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _RejectRedirects()
+    )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with opener.open(request, timeout=timeout) as response:
             body = response.read(4096)
-            return {"status": "reachable", "http_status": response.status,
-                    "response_bytes": len(body)}
-    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+            return {
+                "status": "reachable",
+                "http_status": response.status,
+                "response_bytes": len(body),
+            }
+    except urllib.error.HTTPError as exc:
+        # HTTPError is also a URLError: preserve server responses such as 404
+        # and 503 instead of misreporting a listening endpoint as stopped.
+        try:
+            body = exc.read(4096)
+        finally:
+            exc.close()
+        return {
+            "status": "reachable",
+            "http_status": exc.code,
+            "response_bytes": len(body),
+            "redirect_refused": 300 <= exc.code < 400,
+        }
+    except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
         return {"status": "not_running", "reason": type(exc).__name__}
+
 
 def command_version(name: str, args: list[str]) -> dict:
     path = shutil.which(name)
     if not path:
         return {"available": False}
     try:
-        result = subprocess.run([path, *args], capture_output=True, text=True, timeout=4, check=False)
+        result = subprocess.run(
+            [path, *args], capture_output=True, text=True, timeout=4, check=False
+        )
         line = (result.stdout or result.stderr).strip().splitlines()
-        return {"available": True, "exit_code": result.returncode,
-                "version": line[0][:160] if line else "version output unavailable"}
+        return {
+            "available": True,
+            "exit_code": result.returncode,
+            "version": line[0][:160] if line else "version output unavailable",
+        }
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"available": True, "error": type(exc).__name__}
+
 
 def resources() -> dict:
     data = {"cpu_count": os.cpu_count() or 0}
@@ -71,46 +112,163 @@ def resources() -> dict:
     data["home_storage_free_bytes"] = usage.free
     return data
 
+
+def _host_patterns_match(patterns: list[str], alias: str) -> bool:
+    positive = [p for p in patterns if not p.startswith("!")]
+    negative = [p[1:] for p in patterns if p.startswith("!")]
+    if any(fnmatch.fnmatchcase(alias, p) for p in negative):
+        return False
+    return not positive or any(fnmatch.fnmatchcase(alias, p) for p in positive)
+
+
+def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
+    """Parse only simple Host sections; never invoke ssh or evaluate Match/Include."""
+    if not alias or alias.startswith("-") or any(ch.isspace() for ch in alias):
+        return {"config_status": "invalid_alias"}
+    path = config_path if config_path is not None else Path.home() / ".ssh" / "config"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return {"config_status": "not_found", "target_config": {"hostname": alias}}
+    except OSError as exc:
+        return {"config_status": "unreadable", "reason": type(exc).__name__}
+
+    for line in lines:
+        try:
+            tokens = __import__("shlex").split(line, comments=True, posix=True)
+        except ValueError:
+            return {"config_status": "unsupported_syntax"}
+        if tokens and tokens[0].lower() in ("match", "include"):
+            # Match exec can execute shell commands; Include can pull in
+            # additional, uninspected configuration. Refuse to guess.
+            return {
+                "config_status": "unsupported_directive",
+                "directive": tokens[0].lower(),
+            }
+
+    fields: dict[str, str] = {}
+    patterns: list[str] | None = None
+    recognized = {"hostname", "user", "port"}
+    for line in lines:
+        try:
+            tokens = __import__("shlex").split(line, comments=True, posix=True)
+        except ValueError:
+            return {"config_status": "unsupported_syntax"}
+        if not tokens:
+            continue
+        key = tokens[0].lower()
+        values = tokens[1:]
+        if key == "host":
+            patterns = values
+            continue
+        if key in recognized and values:
+            applies = patterns is None or _host_patterns_match(patterns, alias)
+            if applies:
+                fields.setdefault(key, values[0])
+
+    hostname = fields.get("hostname", alias)
+    if not hostname or hostname.startswith("-") or any(ch.isspace() for ch in hostname):
+        return {"config_status": "invalid_target"}
+    if "port" in fields:
+        try:
+            port = int(fields["port"])
+        except ValueError:
+            return {"config_status": "invalid_target"}
+        if not 1 <= port <= 65535:
+            return {"config_status": "invalid_target"}
+        fields["port"] = str(port)
+    return {"config_status": "parsed", "target_config": {"hostname": hostname, **fields}}
+
+
 def ssh_preflight(alias: str | None, probe: bool) -> dict:
     ssh = command_version("ssh", ["-V"])
     scp = command_version("scp", ["-V"])
-    result = {"ssh": ssh, "scp": scp, "connection_attempted": False}
+    result = {
+        "ssh": ssh,
+        "scp": scp,
+        "connection_attempted": False,
+        "identity_files_may_be_read": False,
+    }
     if not alias:
         return result
     if not ssh.get("available"):
         result["config_status"] = "SKIP: ssh executable unavailable"
         return result
-    config = subprocess.run(["ssh", "-G", alias], capture_output=True, text=True, timeout=5, check=False)
-    if config.returncode:
-        result["config_status"] = "invalid_or_unknown_alias"
+
+    parsed = parse_ssh_alias(alias)
+    result.update(parsed)
+    if parsed["config_status"] not in ("parsed", "not_found"):
+        result["probe_status"] = "SKIP: SSH alias cannot be safely resolved"
         return result
-    fields = {}
-    for line in config.stdout.splitlines():
-        parts = line.split(None, 1)
-        if len(parts) == 2 and parts[0] in ("hostname", "user", "port"):
-            fields[parts[0]] = parts[1]
-    result["config_status"] = "parsed"
-    result["target_config"] = fields
-    if probe:
-        result["connection_attempted"] = True
-        try:
-            check = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
-                "-o", "StrictHostKeyChecking=yes", alias, "printf CZ_REMOTE_OK"],
-                capture_output=True, text=True, timeout=8, check=False)
-            result["probe_exit_code"] = check.returncode
-            result["probe_status"] = "PASS" if check.returncode == 0 and "CZ_REMOTE_OK" in check.stdout else "FAIL"
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            result["probe_status"] = "FAIL"
-            result["probe_error"] = type(exc).__name__
+    if not probe:
+        return result
+
+    target = parsed.get("target_config", {})
+    hostname = target.get("hostname", alias)
+    if not hostname or hostname.startswith("-") or any(ch.isspace() for ch in hostname):
+        result["probe_status"] = "SKIP: invalid SSH target"
+        return result
+    command = [
+        shutil.which("ssh") or "ssh",
+        "-F", os.devnull,
+        "-o", "BatchMode=yes",
+        "-o", "ConnectTimeout=5",
+        "-o", "StrictHostKeyChecking=yes",
+    ]
+    if target.get("user"):
+        command.extend(["-o", f"User={target['user']}"])
+    if target.get("port"):
+        command.extend(["-p", target["port"]])
+    command.extend([hostname, "printf CZ_REMOTE_OK"])
+    result["connection_attempted"] = True
+    # SSH may inspect default identity files while authenticating. We do not
+    # read key contents ourselves and report this possibility explicitly.
+    result["identity_files_may_be_read"] = True
+    try:
+        check = subprocess.run(
+            command, capture_output=True, text=True, timeout=8, check=False
+        )
+        result["probe_exit_code"] = check.returncode
+        result["probe_status"] = (
+            "PASS"
+            if check.returncode == 0 and "CZ_REMOTE_OK" in check.stdout
+            else "FAIL"
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        result["probe_status"] = "FAIL"
+        result["probe_error"] = type(exc).__name__
     return result
+
+
+def _text_report(report: dict) -> str:
+    runtimes = report["runtimes"]
+    remote = report["remote_development"]
+    lines = [
+        "CZ optional workstation preflight",
+        f"CPU cores: {report['resources'].get('cpu_count', 0)}",
+        f"Ollama API: {runtimes['ollama_local_api']['status']}",
+        f"llama-server API: {runtimes['llama_server_local_api']['status']}",
+        f"SSH available: {remote['ssh'].get('available', False)}",
+        f"SCP available: {remote['scp'].get('available', False)}",
+        "Model inference: NOT RUN (requires separate approval)",
+    ]
+    return "\n".join(lines)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ollama-endpoint", default=os.environ.get("OLLAMA_HOST", "127.0.0.1:11434"))
+    parser.add_argument(
+        "--ollama-endpoint",
+        default=os.environ.get("OLLAMA_HOST", "127.0.0.1:11434"),
+    )
     parser.add_argument("--llama-server-endpoint", default="127.0.0.1:8080")
-    parser.add_argument("--ssh-alias", help="parse an existing SSH host alias without connecting")
-    parser.add_argument("--probe-ssh", metavar="ALIAS", help="explicitly attempt a batch-mode SSH command")
-    parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--ssh-alias", help="safely parse a simple SSH Host alias without connecting"
+    )
+    parser.add_argument(
+        "--probe-ssh", metavar="ALIAS", help="explicitly attempt a batch-mode SSH command"
+    )
+    parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
     try:
         ollama_url = endpoint_url(args.ollama_endpoint, 11434)
@@ -118,11 +276,22 @@ def main() -> int:
     except ValueError as exc:
         print(f"Refusing unsafe endpoint: {exc}", file=sys.stderr)
         return 2
+
+    remote_alias = args.probe_ssh or args.ssh_alias
+    remote = ssh_preflight(remote_alias, bool(args.probe_ssh))
     report = {
         "schema": 1,
-        "policy": {"inference_mode": "local-only", "cloud_fallback": False,
-                   "model_download_attempted": False, "existing_keys_read": False,
-                   "configuration_modified": False},
+        "policy": {
+            "inference_mode": "local-only",
+            "cloud_fallback": False,
+            "model_download_attempted": False,
+            "existing_keys_read": (
+                "possible during an explicitly requested SSH probe"
+                if args.probe_ssh
+                else "not attempted"
+            ),
+            "configuration_modified": False,
+        },
         "resources": resources(),
         "runtimes": {
             "ollama_cli": command_version("ollama", ["--version"]),
@@ -130,11 +299,12 @@ def main() -> int:
             "llama_server": command_version("llama-server", ["--version"]),
             "llama_server_local_api": local_http_probe(llama_url, "/health"),
         },
-        "remote_development": ssh_preflight(args.probe_ssh or args.ssh_alias, bool(args.probe_ssh)),
+        "remote_development": remote,
         "model_load_test": "NOT_RUN: requires an explicit model selection and separate resource approval",
     }
-    print(json.dumps(report, indent=2) if args.json else json.dumps(report, indent=2))
+    print(json.dumps(report, indent=2) if args.json else _text_report(report))
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
