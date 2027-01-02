@@ -42,6 +42,10 @@ set(LLAMA_BUILD_APP OFF CACHE BOOL "" FORCE)
 
 add_subdirectory("${LLAMA_CPP_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama.cpp")
 
+target_compile_options(llama PRIVATE
+    -include "${CMAKE_CURRENT_SOURCE_DIR}/include/czai_android_posix_madvise_compat.h"
+)
+
 add_library(czai-poc SHARED src/czai_jni.cpp)
 target_include_directories(czai-poc PRIVATE "${LLAMA_CPP_SOURCE_DIR}/include")
 target_compile_options(czai-poc PRIVATE -Wall -Wextra -Werror=return-type)
