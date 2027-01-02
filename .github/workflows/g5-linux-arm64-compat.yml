@@ -1,6 +1,9 @@
 name: G5 Ubuntu ARM64 emulator compatibility experiment
 
 on:
+  push:
+    branches:
+      - experiment/g5-ubuntu-arm64-emulator-preflight
   pull_request:
     branches:
       - master
