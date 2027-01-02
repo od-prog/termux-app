@@ -121,8 +121,21 @@ def _host_patterns_match(patterns: list[str], alias: str) -> bool:
     return not positive or any(fnmatch.fnmatchcase(alias, p) for p in positive)
 
 
+def _ssh_pattern_match(alias: str, pattern: str) -> bool:
+    expression = re.escape(pattern).replace(r"\\*", ".*").replace(r"\\?", ".")
+    return re.fullmatch(expression, alias, flags=re.IGNORECASE) is not None
+
+
+def _host_patterns_match(patterns: list[str], alias: str) -> bool:
+    positive = [p for p in patterns if not p.startswith("!")]
+    negative = [p[1:] for p in patterns if p.startswith("!")]
+    if not positive or any(_ssh_pattern_match(alias, p) for p in negative):
+        return False
+    return any(_ssh_pattern_match(alias, p) for p in positive)
+
+
 def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
-    """Parse only simple Host sections; never invoke ssh or evaluate Match/Include."""
+    """Parse a deliberately small SSH config subset; refuse unknown directives."""
     if not alias or alias.startswith("-") or any(ch.isspace() for ch in alias):
         return {"config_status": "invalid_alias"}
     path = config_path if config_path is not None else Path.home() / ".ssh" / "config"
@@ -130,45 +143,41 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
         lines = path.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
         return {"config_status": "not_found", "target_config": {"hostname": alias}}
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         return {"config_status": "unreadable", "reason": type(exc).__name__}
 
-    for line in lines:
-        try:
-            tokens = shlex.split(line, comments=True, posix=True)
-        except ValueError:
-            return {"config_status": "unsupported_syntax"}
-        if tokens and tokens[0].lower() in ("match", "include"):
-            # Match exec can execute shell commands; Include can pull in
-            # additional, uninspected configuration. Refuse to guess.
-            return {
-                "config_status": "unsupported_directive",
-                "directive": tokens[0].lower(),
-            }
+    def tokenize(line: str) -> list[str]:
+        match = re.match(r"^\s*([A-Za-z][A-Za-z0-9]*)\s*(?:=\s*|\s+)(.*)$", line)
+        if not match:
+            return []
+        return [match.group(1), *shlex.split(match.group(2), comments=True, posix=True)]
 
     fields: dict[str, str] = {}
     patterns: list[str] | None = None
     recognized = {"hostname", "user", "port"}
     for line in lines:
         try:
-            tokens = shlex.split(line, comments=True, posix=True)
+            tokens = tokenize(line)
         except ValueError:
             return {"config_status": "unsupported_syntax"}
         if not tokens:
             continue
-        key = tokens[0].lower()
-        values = tokens[1:]
+        key, *values = tokens
+        key = key.lower()
         if key == "host":
             patterns = values
             continue
-        if key in recognized and values:
-            applies = patterns is None or _host_patterns_match(patterns, alias)
-            if applies:
-                fields.setdefault(key, values[0])
+        if key not in recognized:
+            return {"config_status": "unsupported_directive", "directive": key}
+        applies = patterns is None or _host_patterns_match(patterns, alias)
+        if applies and values:
+            fields.setdefault(key, values[0])
 
     hostname = fields.get("hostname", alias)
     if not hostname or hostname.startswith("-") or any(ch.isspace() for ch in hostname):
         return {"config_status": "invalid_target"}
+    if "%" in hostname:
+        return {"config_status": "unsupported_target_token"}
     if "port" in fields:
         try:
             port = int(fields["port"])
@@ -178,7 +187,6 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
             return {"config_status": "invalid_target"}
         fields["port"] = str(port)
     return {"config_status": "parsed", "target_config": {"hostname": hostname, **fields}}
-
 
 def ssh_preflight(alias: str | None, probe: bool) -> dict:
     ssh = command_version("ssh", ["-V"])
