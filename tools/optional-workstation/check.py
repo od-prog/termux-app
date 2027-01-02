@@ -115,6 +115,17 @@ def _read_response_body(
             # EOF. Do not mistake that for a complete response.
             if expired.is_set() or time.monotonic() >= deadline:
                 raise TimeoutError("HTTP probe total deadline exceeded")
+            remaining_length = getattr(response, "length", None)
+            if remaining_length is None:
+                headers = getattr(response, "headers", None)
+                declared = headers.get("Content-Length") if headers is not None else None
+                if declared is not None:
+                    try:
+                        remaining_length = max(0, int(declared) - len(body))
+                    except (TypeError, ValueError):
+                        remaining_length = None
+            if isinstance(remaining_length, int) and remaining_length > 0:
+                raise http.client.IncompleteRead(b"", remaining_length)
             break
         body.extend(chunk)
 
@@ -197,21 +208,79 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
         deadline_timer.cancel()
 
 
+COMMAND_OUTPUT_LIMIT = 64 * 1024
+
+
+class _OutputLimitExceeded(Exception):
+    pass
+
+
+def _run_bounded_command(command: list[str], env: dict[str, str] | None,
+                         timeout: float, output_limit: int = COMMAND_OUTPUT_LIMIT):
+    """Run a command while bounding combined stdout/stderr in memory."""
+    from threading import Thread
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    output = bytearray()
+    lock = __import__("threading").Lock()
+    overflow = Event()
+
+    def drain(pipe):
+        while True:
+            chunk = pipe.read(4096)
+            if not chunk:
+                return
+            with lock:
+                remaining = output_limit - len(output)
+                if len(chunk) > remaining:
+                    if remaining > 0:
+                        output.extend(chunk[:remaining])
+                    overflow.set()
+                    try:
+                        process.kill()
+                    except OSError:
+                        pass
+                    return
+                output.extend(chunk)
+
+    readers = [
+        Thread(target=drain, args=(process.stdout,), daemon=True),
+        Thread(target=drain, args=(process.stderr,), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+    try:
+        return_code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        for reader in readers:
+            reader.join(timeout=2)
+        for pipe in (process.stdout, process.stderr):
+            if pipe:
+                pipe.close()
+    if overflow.is_set():
+        raise _OutputLimitExceeded()
+    return return_code, bytes(output)
+
+
 def command_version(name: str, args: list[str], env: dict[str, str] | None = None) -> dict:
     path = shutil.which(name)
     if not path:
         return {"available": False}
     try:
-        result = subprocess.run(
-            [path, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=4, check=False
-        )
-        line = (result.stdout or result.stderr).strip().splitlines()
+        return_code, output = _run_bounded_command([path, *args], env, timeout=4)
+        lines = output.decode("utf-8", errors="replace").strip().splitlines()
         return {
             "available": True,
-            "exit_code": result.returncode,
-            "version": line[0][:160] if line else "version output unavailable",
+            "exit_code": return_code,
+            "version": lines[0][:160] if lines else "version output unavailable",
         }
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, subprocess.TimeoutExpired, _OutputLimitExceeded) as exc:
         return {"available": True, "error": type(exc).__name__}
 
 
@@ -260,9 +329,7 @@ def _host_patterns_match(patterns: list[str], alias: str) -> bool:
 
 def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
     """Parse a deliberately small SSH config subset; refuse unknown directives."""
-    if (not alias or alias.startswith("-") or any(ch.isspace() for ch in alias)
-            or any(ord(ch) < 32 or 0x7f <= ord(ch) <= 0x9f for ch in alias)
-            or "@" in alias or "://" in alias):
+    if not alias or not re.fullmatch(r"[A-Za-z0-9_.-]+", alias):
         return {"config_status": "invalid_alias"}
     path = config_path if config_path is not None else Path.home() / ".ssh" / "config"
     try:
@@ -346,7 +413,7 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
     has_control = lambda value: any(ord(ch) < 32 or 0x7f <= ord(ch) <= 0x9f for ch in value)
     if (not hostname or hostname.startswith("-") or any(ch.isspace() for ch in hostname)
             or "@" in hostname or "://" in hostname or has_control(hostname)
-            or has_control(user)):
+            or (user and not re.fullmatch(r"[A-Za-z0-9._-]+", user))):
         return {"config_status": "invalid_target"}
     if "%" in hostname:
         return {"config_status": "unsupported_target_token"}

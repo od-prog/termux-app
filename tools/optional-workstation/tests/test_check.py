@@ -40,6 +40,14 @@ class _ProbeHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
             self.close_connection = True
             return
+        elif self.path in ("/short-success", "/short-error"):
+            self.send_response(503 if self.path == "/short-error" else 200)
+            self.send_header("Content-Length", "10")
+            self.end_headers()
+            self.wfile.write(b"abc")
+            self.wfile.flush()
+            self.close_connection = True
+            return
         elif self.path == "/slow-trickle":
             self.send_response(200)
             self.send_header("Content-Length", "8")
@@ -79,8 +87,8 @@ class EndpointPolicyTests(unittest.TestCase):
                 endpoint_url(value, 11434)
 
     def test_public_ip_refused(self):
-        with self.assertRaises(ValueError):
-            endpoint_url("https://203.0.113.8:11434", 11434)
+        with self.assertRaisesRegex(ValueError, "numeric loopback"):
+            endpoint_url("http://203.0.113.8:11434", 11434)
 
     def test_remote_hostname_refused(self):
         with self.assertRaises(ValueError):
@@ -143,6 +151,21 @@ class LocalHttpProbeTests(unittest.TestCase):
             result = local_http_probe("http://127.0.0.1:1", "/")
         self.assertEqual(result["status"], "reachable")
         self.assertEqual(result["http_status"], 200)
+        self.assertEqual(result["response_bytes"], 3)
+        self.assertTrue(result["body_read_error"])
+
+    def test_short_success_body_is_reported_as_incomplete(self):
+        result = local_http_probe(self.base, "/short-success")
+        self.assertEqual(result["status"], "reachable")
+        self.assertEqual(result["http_status"], 200)
+        self.assertEqual(result["response_bytes"], 3)
+        self.assertTrue(result["body_read_error"])
+        self.assertEqual(result["reason"], "IncompleteRead")
+
+    def test_short_http_error_body_is_reported_as_incomplete(self):
+        result = local_http_probe(self.base, "/short-error")
+        self.assertEqual(result["status"], "reachable")
+        self.assertEqual(result["http_status"], 503)
         self.assertEqual(result["response_bytes"], 3)
         self.assertTrue(result["body_read_error"])
 
@@ -260,6 +283,19 @@ class SshConfigTests(unittest.TestCase):
                 self.skipTest("symlinks are unavailable on this platform")
             result = parse_ssh_alias("work", config)
         self.assertEqual(result["config_status"], "symlink_refused")
+
+    def test_ssh_alias_rejects_wildcards_and_unsupported_syntax(self):
+        for alias in ("work*", "work?", "work[1]", "work,prod", "work/name"):
+            with self.subTest(alias=alias):
+                self.assertEqual(parse_ssh_alias(alias)["config_status"], "invalid_alias")
+
+    def test_ssh_user_rejects_whitespace_wildcards_and_unsupported_syntax(self):
+        for user in ("alice bob", "alice*", "alice?", "alice@example", "alice\\bob"):
+            with self.subTest(user=user), TemporaryDirectory() as tmp:
+                config = Path(tmp) / "config"
+                config.write_text("Host work\\n  User " + user + "\\n", encoding="utf-8")
+                self.assertEqual(parse_ssh_alias("work", config)["config_status"],
+                                 "invalid_target")
 
     def test_nul_and_control_characters_in_ssh_targets_are_refused(self):
         cases = ("HostName bad" + chr(0) + "host", "User bad" + chr(0) + "user",
@@ -464,6 +500,15 @@ class SshConfigTests(unittest.TestCase):
             ollama_call.kwargs["env"]["OLLAMA_HOST"],
             "http://127.0.0.1:11435",
         )
+
+    def test_command_version_bounds_output_and_terminates_noisy_process(self):
+        from check import command_version
+        with patch("check.shutil.which", return_value=sys.executable):
+            result = command_version(
+                "ollama",
+                ["-c", "import sys; sys.stdout.write('x' * 2000000)"],
+            )
+        self.assertEqual(result, {"available": True, "error": "_OutputLimitExceeded"})
 
     def test_ollama_version_command_receives_validated_loopback_environment(self):
         from check import command_version
