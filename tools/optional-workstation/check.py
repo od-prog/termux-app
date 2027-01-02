@@ -7,7 +7,6 @@ connections occur unless --probe-ssh HOST is explicitly supplied.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import ipaddress
 import json
 import re
@@ -60,7 +59,16 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
     )
     try:
         with opener.open(request, timeout=timeout) as response:
-            body = response.read(4096)
+            try:
+                body = response.read(4096)
+            except (http.client.HTTPException, OSError, TimeoutError, ValueError) as exc:
+                return {
+                    "status": "reachable",
+                    "http_status": response.status,
+                    "response_bytes": 0,
+                    "body_read_error": True,
+                    "reason": type(exc).__name__,
+                }
             return {
                 "status": "reachable",
                 "http_status": response.status,
@@ -89,7 +97,7 @@ def local_http_probe(url: str, path: str, timeout: float = 1.5) -> dict:
             "redirect_refused": 300 <= exc.code < 400,
             "body_read_error": body_read_error,
         }
-    except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
+    except (http.client.HTTPException, OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
         return {"status": "not_running", "reason": type(exc).__name__}
 
 
@@ -125,17 +133,10 @@ def resources() -> dict:
     return data
 
 
-def _host_patterns_match(patterns: list[str], alias: str) -> bool:
-    positive = [p for p in patterns if not p.startswith("!")]
-    negative = [p[1:] for p in patterns if p.startswith("!")]
-    if any(fnmatch.fnmatchcase(alias, p) for p in negative):
-        return False
-    return not positive or any(fnmatch.fnmatchcase(alias, p) for p in positive)
-
-
 def _ssh_pattern_match(alias: str, pattern: str) -> bool:
     expression = re.escape(pattern).replace(r"\*", ".*").replace(r"\?", ".")
-    return re.fullmatch(expression, alias, flags=re.IGNORECASE) is not None
+    # OpenSSH Host patterns are case-sensitive.
+    return re.fullmatch(expression, alias) is not None
 
 
 def _host_patterns_match(patterns: list[str], alias: str) -> bool:
@@ -159,10 +160,26 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
         return {"config_status": "unreadable", "reason": type(exc).__name__}
 
     def tokenize(line: str) -> list[str]:
-        match = re.match(r"^\s*([A-Za-z][A-Za-z0-9]*)\s*(?:=\s*|\s+)(.*)$", line)
-        if not match:
+        text = line.strip()
+        if not text or text.startswith("#"):
             return []
-        return [match.group(1), *shlex.split(match.group(2), comments=True, posix=True)]
+        parts = shlex.split(text, comments=True, posix=True)
+        if not parts:
+            return []
+        first = parts.pop(0)
+        if "=" in first:
+            key, first_value = first.split("=", 1)
+            if not key:
+                raise ValueError("missing directive")
+            values = ([first_value] if first_value else []) + parts
+        else:
+            key = first
+            if parts and parts[0] == "=":
+                parts.pop(0)
+            values = parts
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", key):
+            raise ValueError("unsupported directive syntax")
+        return [key, *values]
 
     fields: dict[str, str] = {}
     patterns: list[str] | None = None

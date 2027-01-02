@@ -22,6 +22,14 @@ class _ProbeHandler(BaseHTTPRequestHandler):
             self.send_header("Location", "http://192.0.2.99/remote")
             self.end_headers()
             return
+        elif self.path == "/bad-chunk":
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"not-a-chunk" + bytes([13, 10]))
+            self.wfile.flush()
+            self.close_connection = True
+            return
         else:
             self.send_response(200)
         self.end_headers()
@@ -88,6 +96,31 @@ class LocalHttpProbeTests(unittest.TestCase):
         self.assertEqual(result["http_status"], 302)
         self.assertTrue(result["redirect_refused"])
 
+    def test_malformed_chunked_success_response_does_not_crash(self):
+        result = local_http_probe(self.base, "/bad-chunk")
+        self.assertEqual(result["status"], "reachable")
+        self.assertEqual(result["http_status"], 200)
+        self.assertTrue(result["body_read_error"])
+
+    def test_non_http_service_response_does_not_crash(self):
+        import socket
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        def serve_garbage():
+            conn, _ = listener.accept()
+            with conn:
+                conn.recv(4096)
+                conn.sendall(b"THIS IS NOT HTTP" + bytes([13, 10, 13, 10]))
+            listener.close()
+        worker = Thread(target=serve_garbage, daemon=True)
+        worker.start()
+        result = local_http_probe(f"http://127.0.0.1:{port}", "/")
+        worker.join(timeout=2)
+        self.assertEqual(result["status"], "not_running")
+        self.assertEqual(result["reason"], "BadStatusLine")
+
     def test_loopback_probe_ignores_configured_proxy(self):
         with patch.dict(os.environ, {
             "http_proxy": "http://127.0.0.1:1",
@@ -122,6 +155,32 @@ class SshConfigTests(unittest.TestCase):
             config.write_text("Host !work *\n  User fallback\n", encoding="utf-8")
             result = parse_ssh_alias("work", config)
         self.assertNotIn("user", result.get("target_config", {}))
+
+    def test_quoted_unsupported_directive_is_refused(self):
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            config.write_text("Host work" + chr(10) + '  "ProxyJump" bastion' + chr(10), encoding="utf-8")
+            result = parse_ssh_alias("work", config)
+        self.assertEqual(result["config_status"], "unsupported_directive")
+        self.assertEqual(result["directive"], "proxyjump")
+
+    def test_quoted_host_keyword_starts_new_host_section(self):
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            config.write_text(
+                "Host work" + chr(10) + "  HostName work.example" + chr(10)
+                + '  "Host" other' + chr(10) + "  HostName other.example" + chr(10),
+                encoding="utf-8",
+            )
+            result = parse_ssh_alias("work", config)
+        self.assertEqual(result["target_config"]["hostname"], "work.example")
+
+    def test_host_pattern_matching_is_case_sensitive(self):
+        with TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config"
+            config.write_text("Host Work" + chr(10) + "  HostName upper.example" + chr(10), encoding="utf-8")
+            result = parse_ssh_alias("work", config)
+        self.assertEqual(result["target_config"]["hostname"], "work")
 
     def test_match_exec_and_include_are_refused(self):
         for directive in ("Match exec touch /tmp/should-not-run", "Include ~/.ssh/extra"):

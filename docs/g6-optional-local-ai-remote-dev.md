@@ -21,7 +21,7 @@ python3 -m unittest discover -s tools/optional-workstation/tests -v
 
 - SSH and SCP availability can be detected without connecting.
 - --ssh-alias NAME uses a small non-executing parser for simple Host sections in the user's SSH config. It never invokes ssh -G.
-- Configurations containing Match or Include directives are conservatively reported as unsupported; the checker does not evaluate commands or load additional configuration.
+- Configurations containing unsupported directives are conservatively reported as unsupported; quoted directive names are still recognized and refused. The checker does not evaluate commands or load additional configuration. Options such as ServerAliveInterval or IdentityFile are currently unsupported and therefore block parsing rather than being silently ignored.
 - A remote command is attempted only when the user explicitly supplies --probe-ssh NAME. The probe uses an isolated SSH config (-F null device), batch mode, a short timeout and strict host-key checking. It does not disable host-key verification.
 - An explicit SSH probe delegates authentication to OpenSSH; default identity files may be inspected during authentication. The report says this is possible. The checker itself never opens private-key files or prints identity-file paths.
 
