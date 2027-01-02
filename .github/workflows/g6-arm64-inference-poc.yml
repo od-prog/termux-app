@@ -61,6 +61,7 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install \
             "platform-tools" \
+            "emulator" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "ndk;29.0.14206865" \
@@ -85,10 +86,13 @@ jobs:
             -PczAiLlamaSourceDir="$GITHUB_WORKSPACE/llama.cpp" \
             assembleDebug assembleDebugAndroidTest
 
-      - name: Run on ARM64 Android 35 emulator (software fallback on hosted macOS)
+      - name: Verify native Hypervisor.Framework acceleration
+        run: |
+          mkdir -p artifacts
+          "$ANDROID_HOME/emulator/emulator" -accel-check | tee artifacts/emulator-accel-check.txt
+
+      - name: Run on accelerated ARM64 Android 35 emulator
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
@@ -96,7 +100,7 @@ jobs:
           profile: pixel_2
           force-avd-creation: true
           emulator-boot-timeout: 1800
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel off
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on
           disable-animations: true
           script: |
             set -euo pipefail
