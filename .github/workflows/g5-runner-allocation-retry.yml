@@ -1,0 +1,55 @@
+name: G5 bounded macOS runner-allocation retry
+
+on:
+  workflow_run:
+    workflows:
+      - Custom Prefix Side-by-Side Test Build
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry-runner-allocation:
+    name: Retry only an unallocated G5 emulator job
+    if: >-
+      github.event.workflow_run.run_attempt < 4 &&
+      github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect the completed G5 attempt and retry only a zero-step allocation cancellation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Inspecting G5 run $RUN_ID attempt $RUN_ATTEMPT"
+          jobs_json="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100")"
+
+          candidate="$(jq -r '
+            [
+              .jobs[]
+              | select(.name == "G5 custom-prefix ARM64 API 35 emulator acceptance")
+              | select(.conclusion == "cancelled")
+              | select((.steps | length) == 0)
+              | select((.runner_name // "") == "")
+              | select((.runner_group_name // "") == "")
+            ]
+            | if length == 1 then .[0].id else empty end
+          ' <<< "$jobs_json")"
+
+          if [[ -z "$candidate" ]]; then
+            echo "No qualifying runner-allocation cancellation found. No retry requested."
+            exit 0
+          fi
+
+          echo "Found unallocated zero-step emulator job $candidate."
+          echo "Requesting one job-only retry; build jobs and successful jobs will not be rerun."
+          gh api --method POST "repos/$GH_REPO/actions/jobs/$candidate/rerun" >/dev/null
+          echo "GitHub accepted the bounded G5 emulator job retry."
