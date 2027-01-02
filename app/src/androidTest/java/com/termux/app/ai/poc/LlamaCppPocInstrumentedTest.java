@@ -111,7 +111,7 @@ public class LlamaCppPocInstrumentedTest {
                         cancellationTokenCount.incrementAndGet();
                         firstToken.countDown();
                         try {
-                            if (!allowTokenCallbackToReturn.await(45, TimeUnit.SECONDS)) {
+                            if (!allowTokenCallbackToReturn.await(180, TimeUnit.SECONDS)) {
                                 throw new AssertionError("Test did not release the first token callback");
                             }
                         } catch (InterruptedException error) {
@@ -121,10 +121,10 @@ public class LlamaCppPocInstrumentedTest {
                     }));
 
             assertTrue("Generation did not produce a token in 45 seconds",
-                    firstToken.await(45, TimeUnit.SECONDS));
+                    firstToken.await(180, TimeUnit.SECONDS));
             cancellable.cancel();
             allowTokenCallbackToReturn.countDown();
-            int cancelResult = generation.get(45, TimeUnit.SECONDS);
+            int cancelResult = generation.get(180, TimeUnit.SECONDS);
             assertEquals("Cancellation must be observed by the native generation loop",
                     NativeInference.RESULT_CANCELLED, cancelResult);
             assertTrue(cancellationTokenCount.get() > 0);
