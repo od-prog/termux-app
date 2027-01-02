@@ -293,7 +293,7 @@ class SshConfigTests(unittest.TestCase):
         for user in ("alice bob", "alice*", "alice?", "alice@example", "alice\\bob"):
             with self.subTest(user=user), TemporaryDirectory() as tmp:
                 config = Path(tmp) / "config"
-                config.write_text("Host work\\n  User " + user + "\\n", encoding="utf-8")
+                config.write_text("Host work\n  User " + user + "\n", encoding="utf-8")
                 self.assertEqual(parse_ssh_alias("work", config)["config_status"],
                                  "invalid_target")
 
