@@ -10,7 +10,7 @@ python3 -m unittest discover -s tools/optional-workstation/tests -v
 
 ## Local AI policy
 
-- Ollama and llama.cpp's llama-server are optional integrations, not core CZ dependencies.
+- Ollama and llama.cpp's llama-server are optional integrations, not core dependencies of CZ (this repository’s custom Termux build).
 - The checker detects installed CLI tools, probes only numeric IPv4/IPv6 loopback HTTP endpoints and records CPU/RAM/home-storage capacity. Hostnames, including `localhost`, are refused so name resolution cannot redirect a probe to a non-loopback address.
 - It does not download models, start services, execute inference, select a model, or claim a model fits available memory.
 - Non-loopback AI endpoints are refused. There is no cloud provider or cloud fallback path.
