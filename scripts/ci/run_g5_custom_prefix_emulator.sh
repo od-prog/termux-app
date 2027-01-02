@@ -86,7 +86,7 @@ cat "$config"
 
 echo "=== Launching API 35 ARM64 emulator with software TCG ==="
 "$ANDROID_HOME/emulator/emulator" -avd "$avd_name" \
-  -accel off -feature -HVF -gpu swangle \
+  -accel off -feature -HVF -gpu swiftshader_indirect \
   -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
   -no-metrics -camera-back none -cores 3 -memory 3072 -verbose \
   </dev/null >"$log" 2>&1 &

@@ -625,7 +625,7 @@ jobs:
     if: github.event_name == 'pull_request'
     name: G5 custom-prefix ARM64 API 35 emulator acceptance
     needs: build-custom-prefix-arm64
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 360
     steps:
       - name: Checkout exact G5 revision
