@@ -273,7 +273,11 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(path, flags)
         with os.fdopen(fd, "r", encoding="utf-8") as stream:
-            lines = stream.read().splitlines()
+            # Bound untrusted configuration input before decoding/parsing it.
+            text = stream.read(64 * 1024 + 1)
+            if len(text) > 64 * 1024:
+                return {"config_status": "too_large"}
+            lines = text.splitlines()
     except FileNotFoundError:
         return {"config_status": "not_found", "target_config": {"hostname": alias}}
     except (OSError, UnicodeError) as exc:
@@ -349,7 +353,12 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
     if "port" in fields:
         if not re.fullmatch(r"[0-9]+", fields["port"]):
             return {"config_status": "invalid_target"}
-        port = int(fields["port"])
+        # Strip leading zeroes before conversion so even an enormous
+        # digit-only value cannot hit Python's integer-string digit limit.
+        port_text = fields["port"].lstrip("0") or "0"
+        if len(port_text) > 5:
+            return {"config_status": "invalid_target"}
+        port = int(port_text)
         if not 1 <= port <= 65535:
             return {"config_status": "invalid_target"}
         fields["port"] = str(port)
@@ -422,6 +431,9 @@ def _text_report(report: dict) -> str:
     lines = [
         "CZ optional workstation preflight",
         f"CPU cores: {report['resources'].get('cpu_count', 0)}",
+        f"Memory total bytes: {report['resources'].get('memtotal', 'unavailable')}",
+        f"Memory available bytes: {report['resources'].get('memavailable', 'unavailable')}",
+        f"Home storage free bytes: {report['resources'].get('home_storage_free_bytes', 'unavailable')}",
         f"Ollama API: {runtimes['ollama_local_api']['status']}",
         f"llama-server API: {runtimes['llama_server_local_api']['status']}",
         f"SSH available: {remote['ssh'].get('available', False)}",
