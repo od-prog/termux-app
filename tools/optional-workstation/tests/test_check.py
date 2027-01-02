@@ -31,6 +31,14 @@ class _ProbeHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
             self.close_connection = True
             return
+        elif self.path == "/chunk-then-garbage":
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"3\r\nabc\r\nnot-a-chunk\r\n")
+            self.wfile.flush()
+            self.close_connection = True
+            return
         elif self.path == "/slow-trickle":
             self.send_response(200)
             self.send_header("Content-Length", "8")
@@ -147,6 +155,20 @@ class LocalHttpProbeTests(unittest.TestCase):
         self.assertTrue(result["body_read_error"])
         self.assertEqual(result["reason"], "TimeoutError")
         self.assertLess(elapsed, 1.5)
+
+    def test_deadline_timer_eof_is_reported_as_timeout(self):
+        # Fire the abort timer before the socket timeout so that it always wins.
+        import threading
+        real_timer = threading.Timer
+        with patch("check.Timer", lambda delay, fn: real_timer(delay / 2, fn)):
+            result = local_http_probe(self.base, "/slow-trickle", timeout=0.6)
+        self.assertTrue(result.get("body_read_error"))
+        self.assertEqual(result["reason"], "TimeoutError")
+
+    def test_body_bytes_read_before_a_framing_error_are_counted(self):
+        result = local_http_probe(self.base, "/chunk-then-garbage")
+        self.assertTrue(result["body_read_error"])
+        self.assertEqual(result["response_bytes"], 3)
 
     def test_non_http_service_response_does_not_crash(self):
         import socket
