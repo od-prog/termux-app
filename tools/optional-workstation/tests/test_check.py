@@ -100,8 +100,8 @@ class SshConfigTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             config = Path(tmp) / "config"
             config.write_text(
-                "Host work\\n  HostName 192.0.2.10\\n  User wesley\\n  Port 2222\\n"
-                "Host *\\n  User fallback\\n",
+                "Host work\n  HostName 192.0.2.10\n  User wesley\n  Port 2222\n"
+                "Host *\n  User fallback\n",
                 encoding="utf-8",
             )
             result = parse_ssh_alias("work", config)
@@ -114,7 +114,7 @@ class SshConfigTests(unittest.TestCase):
     def test_negative_host_pattern_excludes_alias(self):
         with TemporaryDirectory() as tmp:
             config = Path(tmp) / "config"
-            config.write_text("Host !work *\\n  User fallback\\n", encoding="utf-8")
+            config.write_text("Host !work *\n  User fallback\n", encoding="utf-8")
             result = parse_ssh_alias("work", config)
         self.assertNotIn("user", result.get("target_config", {}))
 
@@ -122,14 +122,14 @@ class SshConfigTests(unittest.TestCase):
         for directive in ("Match exec touch /tmp/should-not-run", "Include ~/.ssh/extra"):
             with self.subTest(directive=directive), TemporaryDirectory() as tmp:
                 config = Path(tmp) / "config"
-                config.write_text(directive + "\\n", encoding="utf-8")
+                config.write_text(directive + "\n", encoding="utf-8")
                 result = parse_ssh_alias("work", config)
                 self.assertEqual(result["config_status"], "unsupported_directive")
 
     def test_invalid_configured_port_is_refused(self):
         with TemporaryDirectory() as tmp:
             config = Path(tmp) / "config"
-            config.write_text("Host work\\n  Port 0\\n", encoding="utf-8")
+            config.write_text("Host work\n  Port 0\n", encoding="utf-8")
             result = parse_ssh_alias("work", config)
         self.assertEqual(result["config_status"], "invalid_target")
 
@@ -148,7 +148,7 @@ class SshConfigTests(unittest.TestCase):
     def test_alias_parse_does_not_invoke_ssh(self):
         with TemporaryDirectory() as tmp:
             config = Path(tmp) / "config"
-            config.write_text("Host work\\n  HostName 192.0.2.10\\n", encoding="utf-8")
+            config.write_text("Host work\n  HostName 192.0.2.10\n", encoding="utf-8")
             with patch("check.subprocess.run", side_effect=AssertionError("must not invoke ssh")):
                 result = parse_ssh_alias("work", config)
         self.assertEqual(result["config_status"], "parsed")

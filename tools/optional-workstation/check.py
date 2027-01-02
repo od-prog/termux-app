@@ -13,7 +13,7 @@ import json
 import os
 from pathlib import Path
 import shutil
-import socket
+import shlex
 import subprocess
 import sys
 import urllib.error
@@ -135,7 +135,7 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
 
     for line in lines:
         try:
-            tokens = __import__("shlex").split(line, comments=True, posix=True)
+            tokens = shlex.split(line, comments=True, posix=True)
         except ValueError:
             return {"config_status": "unsupported_syntax"}
         if tokens and tokens[0].lower() in ("match", "include"):
@@ -151,7 +151,7 @@ def parse_ssh_alias(alias: str, config_path: Path | None = None) -> dict:
     recognized = {"hostname", "user", "port"}
     for line in lines:
         try:
-            tokens = __import__("shlex").split(line, comments=True, posix=True)
+            tokens = shlex.split(line, comments=True, posix=True)
         except ValueError:
             return {"config_status": "unsupported_syntax"}
         if not tokens:
